@@ -8,6 +8,24 @@ import * as C from './core/content'
 import * as G from './core/game'
 import * as R from './core/raid'
 import { hash } from './core/world'
+import * as PX from './pixel'
+
+const tex = (c: HTMLCanvasElement, rx = 1, ry = 1) => {
+  const t = new THREE.CanvasTexture(c)
+  t.magFilter = THREE.NearestFilter
+  t.minFilter = THREE.NearestFilter
+  t.colorSpace = THREE.SRGBColorSpace
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.repeat.set(rx, ry)
+  return t
+}
+const sprite = (c: HTMLCanvasElement, n: number) => {
+  const geo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0)
+  const m = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ map: tex(c), alphaTest: 0.5 }), n)
+  return m
+}
+const ISO = new THREE.Vector3(1, 1.25, 1).normalize()
+const SIN_E = ISO.y
 
 // The 3D view: the base (stations on a concrete plain under a brutalist skyline) and, during a raid, an arena off to
 // the side. Drawn at a low resolution and scaled up with hard pixels; only neon colours (> 1) bloom.
@@ -56,18 +74,25 @@ export class World {
   private composer: EffectComposer
   private bloom: UnrealBloomPass
   private scene = new THREE.Scene()
-  private camera = new THREE.PerspectiveCamera(35, 1, 0.5, 900)
-  private fog = new THREE.Fog(0x2a2c30, 60, 260)
+  private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 1200)
+  private fog = new THREE.Fog(0x15141c, 200, 360)
+  private target = new THREE.Vector3(-1, 0, 2)
+  private focusAt: THREE.Vector3 | null = null
+  private zoomK = 1
+  private halfH = 20
+  private hits: THREE.Mesh[] = []
+  private lights = {} as Record<C.StationId, THREE.PointLight>
+  private workers: THREE.InstancedMesh[] = []
+  private foeSprites = {} as Record<C.EnemyId, THREE.InstancedMesh>
+  private blobs: THREE.InstancedMesh
   private stations = {} as Record<C.StationId, StationView>
   private wheel!: THREE.Mesh
   private trees: THREE.InstancedMesh
-  private treeTips: THREE.InstancedMesh
   private cargoMesh: THREE.InstancedMesh
   private cargo: Cargo[] = []
   private cargoT: Record<string, number> = {}
   private beltMeshes: THREE.Mesh[] = []
   private droneMesh: THREE.InstancedMesh
-  private foeMesh: THREE.InstancedMesh
   private turretMesh: THREE.InstancedMesh
   private seal = new THREE.Group()
   private sealCore: THREE.Mesh
@@ -91,20 +116,34 @@ export class World {
     this.canvas = canvas
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
     this.renderer.setPixelRatio(1)
+    this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.type = THREE.BasicShadowMap
     this.scene.fog = this.fog
-    this.scene.background = new THREE.Color(0x2a2c30)
-    this.scene.add(new THREE.HemisphereLight(0xc9ccd2, 0x1c1d20, 1.1))
-    const sun = new THREE.DirectionalLight(0xffffff, 1.4)
-    sun.position.set(-30, 50, 25)
+    this.scene.background = tex(PX.sky())
+    this.scene.add(new THREE.HemisphereLight(0x8890b0, 0x151216, 1.1))
+    const sun = new THREE.DirectionalLight(0xffdcb4, 2.6)
+    sun.position.set(28, 46, 6)
+    sun.castShadow = true
+    sun.shadow.mapSize.set(1024, 1024)
+    Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, near: 1, far: 140 })
+    sun.shadow.bias = -0.002
     this.scene.add(sun)
+    for (const st of C.STATIONS) {
+      if (st.id === 'drill') continue
+      const l = new THREE.PointLight(new THREE.Color(C.TAGS[st.tag].css), 0, 20, 1.4)
+      l.position.set(SPOT[st.id][0], 4, SPOT[st.id][1] + 3)
+      this.scene.add(l)
+      this.lights[st.id] = l
+    }
 
     const conc = (v: number) => new THREE.MeshLambertMaterial({ color: new THREE.Color(v, v, v * 1.03) })
     const box = new THREE.BoxGeometry(1, 1, 1)
     // Ground and skyline
-    const ground = new THREE.Mesh(new THREE.BoxGeometry(1600, 1, 400), conc(0.2))
+    const ground = new THREE.Mesh(new THREE.BoxGeometry(1600, 1, 400), new THREE.MeshLambertMaterial({ map: tex(PX.concrete(3), 200, 50) }))
+    ground.receiveShadow = true
     ground.position.set(300, -0.5, -60)
     this.scene.add(ground)
-    const towers = conc(0.15)
+    const towers = conc(0.09)
     for (let i = 0; i < 70; i++) {
       const x = (hash(i, 1) - 0.5) * 260
       const z = -45 - hash(i, 2) * 140
@@ -121,7 +160,7 @@ export class World {
         this.scene.add(ledge)
       }
       if (hash(i, 8) > 0.78) {
-        const lamp = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 0.2, 0.2) }))
+        const lamp = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 0.2, 0.2), fog: false }))
         lamp.scale.setScalar(0.8)
         lamp.position.set(x + w * 0.3, h + 0.6, z)
         lamp.userData.blink = hash(i, 9) * 6
@@ -136,20 +175,23 @@ export class World {
       this.scene.add(wall)
     }
 
-    this.trees = new THREE.InstancedMesh(new THREE.ConeGeometry(0.7, 2.4, 5), new THREE.MeshLambertMaterial({ color: 0x3d4a40, flatShading: true }), 24)
-    this.treeTips = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.28, 0), new THREE.MeshBasicMaterial({ color: 0xffffff }), 24)
+    this.trees = sprite(PX.tree(7), 24)
+    this.workers = [sprite(PX.worker('#ffffff', 0), 40), sprite(PX.worker('#ffffff', 1), 40)]
+    this.blobs = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex(PX.blob()), transparent: true, depthWrite: false }), 100)
+    const seeds: Record<C.EnemyId, [number, number]> = { mote: [11, 7], crawler: [23, 9], spark: [5, 6], brute: [41, 12], seal: [77, 16] }
+    for (const id of Object.keys(seeds) as C.EnemyId[]) this.foeSprites[id] = sprite(PX.creature(...seeds[id]), MAX_FOES)
     this.cargoMesh = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ color: 0xffffff }), MAX_CARGO)
     this.droneMesh = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.45, 0), new THREE.MeshBasicMaterial({ color: 0xffffff }), 16)
-    this.foeMesh = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ color: 0xffffff }), MAX_FOES)
     this.turretMesh = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial({ color: 0xffffff }), R.TURRET_POS.length * 2)
-    for (const m of [this.trees, this.treeTips, this.cargoMesh, this.droneMesh, this.foeMesh, this.turretMesh]) {
+    const foeList = Object.values(this.foeSprites)
+    for (const m of [this.trees, ...this.workers, this.blobs, this.cargoMesh, this.droneMesh, ...foeList, this.turretMesh]) {
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
       m.frustumCulled = false
       for (let i = 0; i < m.count; i++) m.setColorAt(i, new THREE.Color(1, 1, 1))
       m.count = 0
       this.scene.add(m)
     }
-    this.scene.remove(this.foeMesh, this.turretMesh)
+    this.scene.remove(...foeList, this.turretMesh)
 
     this.buildStations(conc)
     this.buildArena(conc)
@@ -183,6 +225,8 @@ export class World {
       const mesh = new THREE.Mesh(box, m)
       mesh.scale.set(w, h, d)
       mesh.position.set(x, y, z)
+      mesh.castShadow = !(m instanceof THREE.MeshBasicMaterial)
+      mesh.receiveShadow = true
       g.add(mesh)
       return mesh
     }
@@ -243,6 +287,12 @@ export class World {
         add(built, 2.8, 1.4, 0.1, 0, 7.4, 1.72, m)
         add(built, 0.3, 0.3, 4.8, -3, 1.3, 0.6, m)
       }
+      const hit = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ visible: false }))
+      hit.scale.set(8, st.id === 'mine' ? 16 : 10, 8)
+      hit.position.y = hit.scale.y / 2
+      hit.userData.id = st.id
+      group.add(hit)
+      this.hits.push(hit)
       this.scene.add(group)
       this.stations[st.id] = { group, slab, built, glow: g, level: -1 }
     }
@@ -303,7 +353,7 @@ export class World {
       this.arena.add(pillar)
     }
     this.scene.add(this.arena)
-    this.arena.add(this.foeMesh, this.turretMesh)
+    this.arena.add(...Object.values(this.foeSprites), this.turretMesh)
   }
 
   resize(cssW: number, cssH: number, insetR: number, insetB: number) {
@@ -317,9 +367,37 @@ export class World {
     this.cssH = cssH
     this.insetR = insetR
     this.insetB = insetB
-    this.camera.aspect = cssW / cssH
-    this.camera.setViewOffset(cssW, cssH, insetR / 2, insetB / 2, cssW, cssH)
-    this.camera.updateProjectionMatrix()
+  }
+
+  /** Drag the map (css px). */
+  pan(dx: number, dy: number) {
+    if (this.mode !== 'base') return
+    const wpp = (2 * this.halfH) / this.cssH
+    this.focusAt = null
+    this.target.x += (-dx * wpp) / Math.SQRT2 + (-dy * wpp) / SIN_E / Math.SQRT2
+    this.target.z += (dx * wpp) / Math.SQRT2 + (-dy * wpp) / SIN_E / Math.SQRT2
+    this.target.x = THREE.MathUtils.clamp(this.target.x, -20, 20)
+    this.target.z = THREE.MathUtils.clamp(this.target.z, -16, 20)
+  }
+
+  zoom(f: number) {
+    this.zoomK = THREE.MathUtils.clamp(this.zoomK * f, 0.4, 1.5)
+  }
+
+  /** Centre a station (in the space the sheet leaves), or stop following. */
+  focus(id: C.StationId | null) {
+    this.focusAt = id ? new THREE.Vector3(SPOT[id][0], 0, SPOT[id][1]) : null
+  }
+
+  /** The station under a tap (css px), if any. */
+  pick(cx: number, cy: number): C.StationId | null {
+    if (this.mode !== 'base') return null
+    const r = this.canvas.getBoundingClientRect()
+    const ndc = new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1)
+    const ray = new THREE.Raycaster()
+    ray.setFromCamera(ndc, this.camera)
+    const hit = ray.intersectObjects(this.hits, false)[0]
+    return hit ? (hit.object.userData.id as C.StationId) : null
   }
 
   setMode(mode: 'base' | 'raid') {
@@ -396,7 +474,7 @@ export class World {
   update(dt: number, g: G.Game | null, s: C.Stats | null, raid: R.Raid | null) {
     this.time += dt
     this.shake = Math.max(0, this.shake - dt * 2.5)
-    // Camera: fit the base (or arena) into the area the panel leaves free.
+    // Camera: orthographic. Base: isometric diorama the player can pan and zoom. Raid: fit the arena.
     // On phones the panel hides during a raid, so the arena gets the whole screen, turned on its side.
     const raidFull = this.mode === 'raid' && this.insetB > 0
     const insetR = raidFull ? 0 : this.insetR
@@ -405,30 +483,33 @@ export class World {
     this.camera.updateProjectionMatrix()
     const freeW = Math.max(1, this.cssW - insetR)
     const freeH = Math.max(1, this.cssH - insetB)
-    const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))
     const sideways = this.mode === 'raid' && freeW < freeH
+    if (this.focusAt) this.target.lerp(this.focusAt, Math.min(1, dt * 5))
     const [halfW, halfH, look] = this.mode === 'raid'
-      ? sideways ? [11, 30, new THREE.Vector3(RAID_X, 0, 0)] : [34, 12, new THREE.Vector3(RAID_X, 0, 0)]
-      : [17, 13, new THREE.Vector3(0, 1, 2)]
+      ? sideways ? [11, 30, new THREE.Vector3(RAID_X, 0, 0)] : [34, 13, new THREE.Vector3(RAID_X, 0, 0)]
+      : [16 * this.zoomK, 14 * this.zoomK, this.target.clone()]
     const needHalfH = Math.max(halfH, halfW / (freeW / freeH)) * (this.cssH / freeH)
-    const dist = needHalfH / tan
-    const dir = sideways ? new THREE.Vector3(0, 1, 0.75).normalize() : new THREE.Vector3(0, 0.62, 1).normalize()
+    this.halfH += (needHalfH - this.halfH) * Math.min(1, dt * 8)
+    if (Math.abs(this.camPos.x - look.x) > RAID_X / 2) this.halfH = needHalfH
+    const aspect = this.cssW / this.cssH
+    Object.assign(this.camera, { left: -this.halfH * aspect, right: this.halfH * aspect, top: this.halfH, bottom: -this.halfH })
+    this.camera.updateProjectionMatrix()
+    const dist = 200
+    const dir = sideways ? new THREE.Vector3(0, 1, 0.75).normalize() : this.mode === 'raid' ? new THREE.Vector3(0, 1, 0.8).normalize() : ISO
     this.camera.up.set(sideways ? 1 : 0, sideways ? 0 : 1, 0)
     const target = look.clone().addScaledVector(dir, dist)
-    const k = Math.min(1, dt * 4)
+    const k = this.mode === 'base' ? 1 : Math.min(1, dt * 4)
     this.camPos.lerp(target, this.mode === 'raid' && this.camPos.x < RAID_X / 2 ? 1 : this.mode === 'base' && this.camPos.x > RAID_X / 2 ? 1 : k)
     this.camLook.lerp(look, this.mode === 'raid' && this.camLook.x < RAID_X / 2 ? 1 : this.mode === 'base' && this.camLook.x > RAID_X / 2 ? 1 : k)
-    const sh = this.shake * 0.5
+    const sh = this.shake * 0.25
     this.camera.position.copy(this.camPos).add(new THREE.Vector3((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh, 0))
     this.camera.lookAt(this.camLook)
-    this.fog.near = dist * 0.9
-    this.fog.far = dist * 3.5
 
     for (const child of this.scene.children) if (child.userData.blink !== undefined) child.visible = (this.time + child.userData.blink) % 2 < 1.2
 
     if (g && s) this.updateBase(dt, g, s)
     if (raid && s) this.updateRaid(raid, s)
-    else { this.foeMesh.count = 0; this.seal.visible = false }
+    else { for (const m of Object.values(this.foeSprites)) m.count = 0; this.seal.visible = false }
 
     // Lines
     let li = 0
@@ -468,6 +549,15 @@ export class World {
       const pulse = 0.55 + 0.45 * Math.sin(this.time * 3 + SPOT[st.id][0])
       const base = tmpC.setRGB(...C.TAGS[st.tag].neon)
       for (const mat of v.glow) mat.color.copy(base).multiplyScalar(0.25 + 0.75 * a * pulse)
+      this.lights[st.id].intensity = L > 0 ? 40 * (0.35 + 0.65 * a) * (0.8 + 0.2 * pulse) : 0
+    }
+    const cq = this.camera.quaternion
+    let nb = 0
+    const shadowAt = (x: number, z: number, r: number) => {
+      if (nb >= 100) return
+      p.set(x, 0.33, z)
+      sc.set(r, 1, r * 0.7)
+      this.blobs.setMatrixAt(nb++, m.compose(p, q, sc))
     }
     if (this.wheel) this.wheel.rotation.z += dt * (1 + Math.log2(1 + G.drillRate(g, s)) * 2)
 
@@ -478,16 +568,12 @@ export class World {
       const gx = (i % 5) - 2
       const gz = Math.floor(i / 5) - 2
       const h = 0.7 + 0.5 * hash(i, 31) + 0.1 * Math.sin(this.time * 0.8 + i)
-      p.set(fx + gx * 1.25 + (hash(i, 32) - 0.5) * 0.4, 1.2 * h + 0.5, fz + gz * 1.25)
-      sc.set(h, h, h)
-      this.trees.setMatrixAt(i, m.compose(p, q, sc))
-      p.y += 1.3 * h
-      sc.setScalar(0.8 + 0.3 * Math.sin(this.time * 2 + i))
-      this.treeTips.setMatrixAt(i, m.compose(p, q, sc))
-      this.treeTips.setColorAt(i, NEON.green)
+      p.set(fx + gx * 1.25 + (hash(i, 32) - 0.5) * 0.4, 0.45, fz + gz * 1.25)
+      shadowAt(p.x, p.z, 1.4 * h)
+      sc.set(2.2 * h, 3.3 * h, 1)
+      this.trees.setMatrixAt(i, m.compose(p, cq, sc))
     }
     this.trees.count = trees
-    this.treeTips.count = trees
 
     // Cargo on the belts, spawned in proportion to each flow (log scale so it never floods).
     const sellOn = (r: C.Res) => g.sell[r]
@@ -506,18 +592,35 @@ export class World {
       this.cargoT[key] = (this.cargoT[key] ?? 0) - dt * Math.min(5, 0.6 + Math.log10(1 + flow) * 1.2)
       if (this.cargoT[key] <= 0 && this.cargo.length < MAX_CARGO) {
         this.cargoT[key] = 1
-        this.cargo.push({ from: SPOT[b.from], to: SPOT[b.to], t: 0, speed: 0.35, c: RES_NEON[b.res] })
+        this.cargo.push({ from: SPOT[b.from], to: SPOT[b.to], t: 0, speed: b.to === 'market' ? 0.12 : 0.35, c: RES_NEON[b.res] })
       }
     }
     this.cargo = this.cargo.filter((c) => (c.t += dt * c.speed) < 1)
+    // Goods to the market are carried by little workers (2D sprites); the rest rides the conveyors.
+    const wc = [0, 0]
     for (let i = 0; i < this.cargo.length; i++) {
       const c = this.cargo[i]
-      p.set(c.from[0] + (c.to[0] - c.from[0]) * c.t, 0.55, c.from[1] + (c.to[1] - c.from[1]) * c.t)
-      sc.setScalar(0.42)
+      const walk = c.to === SPOT.market
+      const ox = walk ? (c.to[1] - c.from[1]) * 0.06 : 0
+      const oz = walk ? -(c.to[0] - c.from[0]) * 0.06 : 0
+      p.set(c.from[0] + (c.to[0] - c.from[0]) * c.t + ox, walk ? 2.05 : 0.55, c.from[1] + (c.to[1] - c.from[1]) * c.t + oz)
+      sc.setScalar(walk ? 0.5 : 0.42)
       this.cargoMesh.setMatrixAt(i, m.compose(p, q, sc))
       this.cargoMesh.setColorAt(i, c.c)
+      if (walk) {
+        const fr = Math.floor(this.time * 6 + i) % 2
+        if (wc[fr] < 40) {
+          p.y = 0.35
+          shadowAt(p.x, p.z, 0.9)
+          sc.set(1.25, 1.75, 1)
+          this.workers[fr].setMatrixAt(wc[fr]++, m.compose(p, cq, sc))
+        }
+      }
     }
     this.cargoMesh.count = this.cargo.length
+    this.workers[0].count = wc[0]
+    this.workers[1].count = wc[1]
+    this.blobs.count = nb
 
     // Ambient particles
     const P = this.particles
@@ -554,7 +657,7 @@ export class World {
     }
     this.droneMesh.count = n
 
-    for (const mesh of [this.trees, this.treeTips, this.cargoMesh, this.droneMesh]) {
+    for (const mesh of [this.trees, ...this.workers, this.blobs, this.cargoMesh, this.droneMesh]) {
       mesh.instanceMatrix.needsUpdate = true
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
     }
@@ -565,7 +668,8 @@ export class World {
     const q = new THREE.Quaternion()
     const sc = new THREE.Vector3()
     const p = new THREE.Vector3()
-    let i = 0
+    const counts = { mote: 0, crawler: 0, spark: 0, brute: 0, seal: 0 } as Record<C.EnemyId, number>
+    const cq = this.camera.quaternion
     this.seal.visible = false
     for (const f of r.foes) {
       const d = C.ENEMIES[f.type]
@@ -582,18 +686,19 @@ export class World {
         }
         continue
       }
+      const mesh = this.foeSprites[f.type]
+      const i = counts[f.type]
       if (i >= MAX_FOES) continue
-      const glitch = Math.random() < 0.08 ? 1.5 : 1
-      const vs = d.size * 1.6
-      p.set(f.x, vs / 2 + 0.3 + Math.abs(Math.sin(this.time * 8 + f.wob)) * 0.2, f.z)
-      sc.set(vs * glitch, vs / glitch, vs)
-      const eq = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, this.time * 2 + f.wob, 0))
-      this.foeMesh.setMatrixAt(i, m.compose(p, eq, sc))
-      this.foeMesh.setColorAt(i, f.flash > 0 ? NEON.white : f.burn > 0 ? tmpC.setRGB(2.6, 1.0, 0.2) : tmpC.setRGB(...d.color))
+      const glitch = Math.random() < 0.06 ? 1.4 : 1
+      const vs = d.size * 2.4
+      p.set(f.x, 0.3 + Math.abs(Math.sin(this.time * 8 + f.wob)) * 0.3, f.z)
+      sc.set(vs * glitch, vs / glitch, 1)
+      mesh.setMatrixAt(i, m.compose(p, cq, sc))
+      mesh.setColorAt(i, f.flash > 0 ? tmpC.setRGB(3, 3, 3) : f.burn > 0 ? tmpC.setRGB(2.6, 1.0, 0.2) : tmpC.setRGB(...d.color))
       if (f.burn > 0 && Math.random() < 0.3) this.particles.emit(RAID_X + f.x, vs + 0.4, f.z, 0, 2, 0, 0.4, NEON.orange, 1)
-      i++
+      counts[f.type] = i + 1
     }
-    this.foeMesh.count = i
+    for (const id of Object.keys(counts) as C.EnemyId[]) this.foeSprites[id].count = counts[id]
     for (let t = 0; t < R.TURRET_POS.length; t++) {
       const [x, z] = R.TURRET_POS[t]
       const on = t < s.turrets
@@ -617,17 +722,19 @@ export class World {
     }
     this.droneMesh.count = n
     if (s.slow > 0 && Math.random() < 0.5) this.particles.emit(RAID_X + (Math.random() - 0.5) * 50, 0.5, (Math.random() - 0.5) * 10, 0, 0.6, 0, 1, tmpC.copy(NEON.green).multiplyScalar(0.5), 1)
-    for (const mesh of [this.foeMesh, this.turretMesh, this.droneMesh]) {
+    for (const mesh of [...Object.values(this.foeSprites), this.turretMesh, this.droneMesh]) {
       mesh.instanceMatrix.needsUpdate = true
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
     }
   }
 
   /** Screen position (css px) of a station, for floating numbers. */
-  stationScreen(id: C.StationId) {
+  screenOf(id: C.StationId) {
     const [x, z] = SPOT[id]
-    const v = new THREE.Vector3(x, 6, z).project(this.camera)
-    return { x: ((v.x + 1) / 2) * this.cssW, y: ((1 - v.y) / 2) * this.cssH }
+    const v = new THREE.Vector3(x + (id === 'drill' ? 3 : 0), id === 'mine' ? 7 : id === 'drill' ? 15 : id === 'market' ? 11 : 8, z).project(this.camera)
+    const sx = ((v.x + 1) / 2) * this.cssW
+    const sy = ((1 - v.y) / 2) * this.cssH
+    return { x: sx, y: sy, on: this.mode === 'base' && sx > -40 && sx < this.cssW + 40 && sy > 0 && sy < this.cssH }
   }
 }
 

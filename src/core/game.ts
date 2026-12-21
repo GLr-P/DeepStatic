@@ -1,8 +1,7 @@
 import * as C from './content'
-import * as M from './meta'
 import { next } from './rng'
 
-// One cycle of the base: stations, stock, Cores, raids progress. Pure: no DOM, no Three.js.
+// The whole game state: stations, stock, Cores, raids, operators. Endless (no prestige). Pure: no DOM, no Three.js.
 
 export interface Game {
   time: number
@@ -21,8 +20,11 @@ export interface Game {
   shards: number
   decodes: number
   armory: Record<C.ArmoryId, number>
-  /** Next raid tier to fight this cycle. */
+  /** Next raid tier to fight. */
   raidTier: number
+  /** Operators found in raids and the station each one works at. */
+  operators: string[]
+  assign: Record<string, C.StationId | null>
   rng: number
   /** Smoothed per-second flows for the interface (not saved). */
   flow: Record<C.Res | 'money', number>
@@ -32,29 +34,29 @@ export interface Game {
 
 const zeroRes = (): Record<C.Res, number> => ({ ore: 0, wood: 0, bars: 0, parts: 0 })
 
-export function newGame(meta: M.Meta, seed = Date.now()): Game {
+export function newGame(seed = Date.now()): Game {
   const levels = {} as Record<C.StationId, number>
   const paused = {} as Record<C.StationId, boolean>
   for (const s of C.STATIONS) {
-    levels[s.id] = s.start > 0 ? Math.max(s.start, M.prefabLevel(meta)) : 0
+    levels[s.id] = s.start
     paused[s.id] = false
   }
   return {
-    time: 0, money: M.startMoney(meta), earned: 0, depth: 0, levels, paused,
+    time: 0, money: 0, earned: 0, depth: 0, levels, paused,
     stock: zeroRes(), sell: { ore: true, wood: true, bars: true, parts: true },
     cores: [], relics: [], pendingPicks: 0, offer: null, rerollsUsed: 0, shards: 0, decodes: 0,
-    armory: { guns: 0, feed: 0, turrets: 0, plating: 0 }, raidTier: 1, rng: seed >>> 0,
+    armory: { guns: 0, feed: 0, turrets: 0, plating: 0 }, raidTier: 1, operators: [], assign: {}, rng: seed >>> 0,
     flow: { ore: 0, wood: 0, bars: 0, parts: 0, money: 0 }, use: { smelter: 0, workshop: 0 },
   }
 }
 
-const SAVED: (keyof Game)[] = ['time', 'money', 'earned', 'depth', 'levels', 'paused', 'stock', 'sell', 'cores', 'relics', 'pendingPicks', 'offer', 'rerollsUsed', 'shards', 'decodes', 'armory', 'raidTier', 'rng']
+const SAVED: (keyof Game)[] = ['time', 'money', 'earned', 'depth', 'levels', 'paused', 'stock', 'sell', 'cores', 'relics', 'pendingPicks', 'offer', 'rerollsUsed', 'shards', 'decodes', 'armory', 'raidTier', 'operators', 'assign', 'rng']
 export const serializeGame = (g: Game) => Object.fromEntries(SAVED.map((k) => [k, g[k]]))
 
-export function loadGame(raw: unknown, meta: M.Meta): Game | null {
+export function loadGame(raw: unknown): Game | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
-  const g = newGame(meta, 1)
+  const g = newGame(1)
   const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d)
   g.time = num(r.time); g.money = num(r.money); g.earned = num(r.earned); g.depth = Math.max(0, num(r.depth))
   g.pendingPicks = Math.max(0, Math.floor(num(r.pendingPicks))); g.rerollsUsed = num(r.rerollsUsed); g.shards = num(r.shards); g.decodes = num(r.decodes)
@@ -72,6 +74,9 @@ export function loadGame(raw: unknown, meta: M.Meta): Game | null {
   if (Array.isArray(r.cores)) g.cores = r.cores.filter((c): c is string => typeof c === 'string' && !!C.coreDef(c))
   if (Array.isArray(r.relics)) g.relics = r.relics.filter((c): c is string => typeof c === 'string' && !!C.relicDef(c))
   if (Array.isArray(r.offer) && r.offer.every((c) => typeof c === 'string' && C.coreDef(c))) g.offer = r.offer as string[]
+  if (Array.isArray(r.operators)) g.operators = r.operators.filter((o): o is string => typeof o === 'string' && !!C.operatorDef(o))
+  const a = r.assign && typeof r.assign === 'object' ? (r.assign as Record<string, unknown>) : {}
+  for (const op of g.operators) g.assign[op] = typeof a[op] === 'string' && C.STATION_IDS.includes(a[op] as C.StationId) ? (a[op] as C.StationId) : null
   return g
 }
 
@@ -85,30 +90,37 @@ export function tagCounts(cores: string[]): Record<C.Tag, number> {
   return out
 }
 
-export function computeStats(meta: M.Meta, g: Game): C.Stats {
+export function unlockedTags(g: Game): C.Tag[] {
+  const st = stratumOf(g.depth)
+  return C.TAG_LIST.filter((t) => (C.TAG_UNLOCK[t] ?? 0) <= st)
+}
+
+/** Assign an operator to a station (or null). One operator per station. */
+export function assignOperator(g: Game, op: string, station: C.StationId | null) {
+  if (!g.operators.includes(op)) return
+  if (station) for (const k of Object.keys(g.assign)) if (g.assign[k] === station) g.assign[k] = null
+  g.assign[op] = station
+}
+
+export function operatorOn(g: Game, station: C.StationId): C.OperatorDef | undefined {
+  for (const op of g.operators) if (g.assign[op] === station) return C.operatorDef(op)
+  return undefined
+}
+
+export function computeStats(g: Game): C.Stats {
   const s = C.baseStats()
   const counts = tagCounts(g.cores)
   const ctx: C.Ctx = { st: stratumOf(g.depth), minutes: g.time / 60, counts, levels: g.levels }
-  // Blueprint tree
-  s.allPct += 0.2 * M.lvl(meta, 'output')
-  s.sellPct += 0.15 * M.lvl(meta, 'prices')
-  s.drillPct += 0.2 * M.lvl(meta, 'drill')
-  s.rerolls += M.lvl(meta, 'spares')
-  s.choices += M.lvl(meta, 'survey')
-  s.offlineMult += 0.25 * M.lvl(meta, 'night')
-  s.offlineCap += 4 * 3600 * M.lvl(meta, 'night')
-  // Station levels
   const L = g.levels
   const lv = (id: C.StationId) => (L[id] > 0 ? 1.15 ** (L[id] - 1) : 0)
   s.oreRate *= lv('mine')
-  s.drillSpeed *= L.drill > 0 ? 1.15 ** (L.drill - 1) : 0
+  s.drillSpeed *= lv('drill')
   s.woodRate *= lv('forestry')
   s.smeltRate *= lv('smelter')
   s.craftRate *= lv('workshop')
   s.sellMult *= 1.1 ** L.market
-  // Operators
   for (const id of C.STATION_IDS) {
-    const op = M.operatorOn(meta, id)
+    const op = operatorOn(g, id)
     if (!op) continue
     const m = C.operatorMult(op, id)
     if (id === 'mine') s.oreRate *= m
@@ -118,13 +130,11 @@ export function computeStats(meta: M.Meta, g: Game): C.Stats {
     else if (id === 'workshop') s.craftRate *= m
     else s.sellMult *= 1 + (m - 1) / 2
   }
-  // Cores, synergies, relics, armory
   for (const id of g.cores) C.coreDef(id)?.apply(s, ctx)
   for (const t of C.TAG_LIST) for (const syn of C.SYNERGY[t]) if (counts[t] >= syn.at) syn.apply(s, ctx)
   for (const id of g.relics) C.relicDef(id)?.apply(s)
   for (const a of C.ARMORY) a.apply(s, g.armory[a.id])
   s.allPct += 0.04 * s.drones
-  // Apply the stacking percentages once
   const all = 1 + s.allPct
   s.oreRate *= (1 + s.orePct) * all
   s.woodRate *= (1 + s.woodPct) * all
@@ -153,7 +163,6 @@ export function tick(g: Game, s: C.Stats, dt: number) {
   if (dt <= 0) return
   g.time += dt
   const before = stratumOf(g.depth)
-  // The drill slows per stratum; step across boundaries so hardness applies per layer.
   let left = dt
   while (left > 0) {
     const st = stratumOf(g.depth)
@@ -172,14 +181,12 @@ export function tick(g: Game, s: C.Stats, dt: number) {
   got.wood = s.woodRate * dt
   g.stock.ore += got.ore
   g.stock.wood += got.wood
-  // Smelter: ore → bars
   const smeltCap = g.paused.smelter ? 0 : s.smeltRate * dt
   const bars = Math.min(smeltCap, g.stock.ore / s.orePerBar)
   g.stock.ore -= bars * s.orePerBar
   g.stock.bars += bars
   got.bars = bars
   g.use.smelter = smeltCap > 0 ? bars / smeltCap : 0
-  // Workshop: 2 bars + 3 wood → part
   const craftCap = g.paused.workshop ? 0 : s.craftRate * dt
   const parts = Math.min(craftCap, g.stock.bars / 2, g.stock.wood / 3)
   g.stock.bars -= parts * 2
@@ -187,7 +194,6 @@ export function tick(g: Game, s: C.Stats, dt: number) {
   g.stock.parts += parts
   got.parts = parts
   g.use.workshop = craftCap > 0 ? parts / craftCap : 0
-  // Market: sell what is set to sell
   let cash = 0
   for (const r of C.RES_LIST) {
     if (!g.sell[r] || g.stock[r] <= 0) continue
@@ -202,35 +208,33 @@ export function tick(g: Game, s: C.Stats, dt: number) {
 }
 
 /** Progress while the game was closed, at the offline rate. */
-export function offline(g: Game, meta: M.Meta, seconds: number) {
-  const s0 = computeStats(meta, g)
+export function offline(g: Game, seconds: number) {
+  const s0 = computeStats(g)
   const t = Math.min(Math.max(0, seconds), s0.offlineCap)
   const money0 = g.money
   const depth0 = g.depth
   const steps = Math.min(4000, Math.max(1, Math.ceil(t / 5)))
   const dt = (t / steps) * s0.offlineMult
-  for (let i = 0; i < steps; i++) tick(g, i % 50 === 0 ? computeStats(meta, g) : s0, dt)
+  for (let i = 0; i < steps; i++) tick(g, i % 50 === 0 ? computeStats(g) : s0, dt)
   return { seconds: t, money: g.money - money0, depth: g.depth - depth0 }
 }
 
 // ------------------------------------------------------------------ buying
 
-export function stationCost(g: Game, id: C.StationId) {
-  return C.stationCost(id, g.levels[id])
-}
+export const stationCost = (g: Game, id: C.StationId) => C.stationCost(id, g.levels[id])
 
-export function buyStation(g: Game, meta: M.Meta, id: C.StationId): boolean {
+export function buyStation(g: Game, id: C.StationId): boolean {
   const cost = stationCost(g, id)
   if (g.money < cost) return false
   g.money -= cost
-  g.levels[id] = g.levels[id] === 0 ? Math.max(1, M.prefabLevel(meta)) : g.levels[id] + 1
+  g.levels[id]++
   return true
 }
 
 export type BuyMode = 1 | 10 | 'max'
 
 /** How many levels a buy button buys and what it costs (for 'max': as many as affordable, at least 1). */
-export function bulk(g: Game, meta: M.Meta, id: C.StationId, mode: BuyMode): { n: number; cost: number } {
+export function bulk(g: Game, id: C.StationId, mode: BuyMode): { n: number; cost: number } {
   let level = g.levels[id]
   let cost = 0
   let n = 0
@@ -240,19 +244,19 @@ export function bulk(g: Game, meta: M.Meta, id: C.StationId, mode: BuyMode): { n
     if (mode === 'max' && n > 0 && cost + c > g.money) break
     cost += c
     n++
-    level = level === 0 ? Math.max(1, M.prefabLevel(meta)) : level + 1
+    level++
   }
   return { n, cost }
 }
 
-export function buyBulk(g: Game, meta: M.Meta, id: C.StationId, mode: BuyMode): number {
-  const { n, cost } = bulk(g, meta, id, mode)
+export function buyBulk(g: Game, id: C.StationId, mode: BuyMode): number {
+  const { n, cost } = bulk(g, id, mode)
   if (g.money < cost) return 0
-  for (let i = 0; i < n; i++) buyStation(g, meta, id)
+  for (let i = 0; i < n; i++) buyStation(g, id)
   return n
 }
 
-export const armoryMaxed =(g: Game, id: C.ArmoryId) => {
+export const armoryMaxed = (g: Game, id: C.ArmoryId) => {
   const d = C.ARMORY.find((a) => a.id === id)!
   return d.max !== undefined && g.armory[id] >= d.max
 }
@@ -267,20 +271,19 @@ export function buyArmory(g: Game, id: C.ArmoryId): boolean {
 
 // ------------------------------------------------------------------ Core picks
 
-function corePool(g: Game, meta: M.Meta): C.CoreDef[] {
-  const tags = M.unlockedTags(meta)
+function corePool(g: Game): C.CoreDef[] {
+  const tags = unlockedTags(g)
   return C.CORES.filter((c) => {
     if (!c.tags.every((t) => tags.includes(t))) return false
     const owned = g.cores.includes(c.id)
     if (c.needs) return !owned && c.needs.every((n) => g.cores.includes(n))
     const copies = g.cores.filter((x) => x === c.id).length
-    if (copies >= (c.rarity === 'common' ? 3 : c.rarity === 'rare' ? 2 : 1)) return false
-    return true
+    return copies < (c.rarity === 'common' ? 3 : c.rarity === 'rare' ? 2 : 1)
   })
 }
 
-function rollOffer(g: Game, meta: M.Meta, s: C.Stats): string[] {
-  const pool = corePool(g, meta)
+function rollOffer(g: Game, s: C.Stats): string[] {
+  const pool = corePool(g)
   const out: string[] = []
   while (out.length < s.choices && out.length < pool.length) {
     const left = pool.filter((c) => !out.includes(c.id))
@@ -293,9 +296,9 @@ function rollOffer(g: Game, meta: M.Meta, s: C.Stats): string[] {
   return out
 }
 
-export function currentOffer(g: Game, meta: M.Meta, s: C.Stats): string[] | null {
+export function currentOffer(g: Game, s: C.Stats): string[] | null {
   if (g.pendingPicks <= 0) return null
-  if (!g.offer) g.offer = rollOffer(g, meta, s)
+  if (!g.offer) g.offer = rollOffer(g, s)
   return g.offer
 }
 
@@ -308,10 +311,13 @@ export function choose(g: Game, i: number): boolean {
   return true
 }
 
-export function reroll(g: Game, meta: M.Meta, s: C.Stats): boolean {
-  if (g.rerollsUsed >= s.rerolls || g.pendingPicks <= 0) return false
+/** Rerolls refill: one more every 5 strata on top of the base. */
+export const rerollsLeft = (g: Game, s: C.Stats) => s.rerolls + Math.floor(stratumOf(g.depth) / 5) - g.rerollsUsed
+
+export function reroll(g: Game, s: C.Stats): boolean {
+  if (rerollsLeft(g, s) <= 0 || g.pendingPicks <= 0) return false
   g.rerollsUsed++
-  g.offer = rollOffer(g, meta, s)
+  g.offer = rollOffer(g, s)
   return true
 }
 
@@ -326,11 +332,11 @@ export function decode(g: Game): boolean {
   return true
 }
 
-// ------------------------------------------------------------------ raid rewards and Collapse
+// ------------------------------------------------------------------ raid rewards
 
 export interface RaidReward { money: number; shards: number; relic?: string; operators: string[]; first: boolean }
 
-export function raidReward(g: Game, meta: M.Meta, s: C.Stats, tier: number, won: boolean): RaidReward {
+export function raidReward(g: Game, s: C.Stats, tier: number, won: boolean): RaidReward {
   const out: RaidReward = { money: 0, shards: 0, operators: [], first: false }
   if (!won) return out
   out.first = tier >= g.raidTier
@@ -341,33 +347,15 @@ export function raidReward(g: Game, meta: M.Meta, s: C.Stats, tier: number, won:
     const free = C.RELICS.filter((r) => !g.relics.includes(r.id))
     if (free.length) out.relic = free[Math.floor(next(g) * free.length)].id
   }
-  if (tier > meta.raidBest) for (const op of C.OPERATORS) if (op.unlockTier <= tier && !meta.operators.includes(op.id)) out.operators.push(op.id)
+  if (out.first) for (const op of C.OPERATORS) if (op.unlockTier <= tier && !g.operators.includes(op.id)) out.operators.push(op.id)
   return out
 }
 
-export function applyRaidReward(g: Game, meta: M.Meta, tier: number, r: RaidReward) {
+export function applyRaidReward(g: Game, tier: number, r: RaidReward) {
   g.money += r.money
   g.earned += r.money
   g.shards += r.shards
   if (r.relic) g.relics.push(r.relic)
   if (r.first) g.raidTier = tier + 1
-  meta.raidBest = Math.max(meta.raidBest, tier)
-  for (const op of r.operators) if (!meta.operators.includes(op)) { meta.operators.push(op); meta.assign[op] = null }
-}
-
-export const canCollapse = (g: Game) => g.depth >= C.COLLAPSE_DEPTH
-
-export function blueprintsFor(meta: M.Meta, g: Game): number {
-  const st = stratumOf(g.depth)
-  if (st < C.COLLAPSE_DEPTH / C.STRATUM_M) return 0
-  return Math.floor(((st * st) / 5 + (g.raidTier - 1) * 0.5) * (1 + 0.25 * M.lvl(meta, 'archive')))
-}
-
-export function collapse(meta: M.Meta, g: Game): { bp: number; game: Game } {
-  const bp = blueprintsFor(meta, g)
-  meta.blueprints += bp
-  meta.totalBlueprints += bp
-  meta.collapses++
-  meta.bestDepth = Math.max(meta.bestDepth, g.depth)
-  return { bp, game: newGame(meta) }
+  for (const op of r.operators) if (!g.operators.includes(op)) { g.operators.push(op); g.assign[op] = null }
 }

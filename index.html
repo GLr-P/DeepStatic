@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#16171a" />
+    <meta name="theme-color" content="#0b0c10" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -16,14 +16,16 @@
   <body>
     <canvas id="view"></canvas>
     <div id="hud">
+      <div id="labels"></div>
       <header id="top">
-        <div class="stat">
-          <span id="money" class="big">$0</span>
-          <small id="rate">+$0/s</small>
-        </div>
-        <div class="stat right">
-          <span id="depth" class="big">0 m</span>
-          <small id="stratum">Topsoil</small>
+        <div class="pill cash"><img data-ic="coin" alt=""><div><span id="money" class="big">$0</span><small id="rate">+$0/s</small></div></div>
+        <div class="pill depth"><div><span id="depth" class="big">0 m</span><small id="stratum">Topsoil</small></div></div>
+        <div class="resbar">
+          <span><img data-ic="ore" alt=""><b id="res-ore">0</b></span>
+          <span><img data-ic="wood" alt=""><b id="res-wood">0</b></span>
+          <span><img data-ic="bars" alt=""><b id="res-bars">0</b></span>
+          <span><img data-ic="parts" alt=""><b id="res-parts">0</b></span>
+          <span><img data-ic="shard" alt=""><b id="res-shard">0</b></span>
         </div>
       </header>
 
@@ -34,55 +36,46 @@
         <button id="rh-skip" type="button" class="ghost">Skip to result</button>
       </div>
 
+      <button id="pickbtn" class="pickbtn" type="button" hidden>
+        <span class="label">Choose a Core</span><b id="pickcount">1</b>
+      </button>
+
       <section id="panel">
-        <button id="pickbtn" class="pickbtn" type="button" hidden>
-          <span class="label">Choose a Core</span><b id="pickcount">1</b>
-        </button>
-        <nav class="tabs">
-          <button type="button" data-tab="base" class="on">Base</button>
-          <button type="button" data-tab="build">Build <span id="buildcount"></span></button>
-          <button type="button" data-tab="raids">Raids <span id="raiddot"></span></button>
-          <button type="button" data-tab="collapse">Collapse <span id="collapsedot"></span></button>
-        </nav>
-        <div id="tab-base" class="tab">
-          <div class="buymode" id="buymode">
-            <span>Buy</span>
-            <button type="button" data-mode="1" class="on">x1</button>
-            <button type="button" data-mode="10">x10</button>
-            <button type="button" data-mode="max">Max</button>
-          </div>
-          <div id="stations"></div>
-          <div id="operators"></div>
-        </div>
-        <div id="tab-build" class="tab" hidden></div>
-        <div id="tab-raids" class="tab" hidden>
-          <div class="raidhead">
-            <div><small>Next raid</small><b id="raid-tier">Tier 1</b><small id="raid-note"></small></div>
-            <div class="right"><small>Parts</small><b id="raid-parts">0</b><small id="raid-shards">0 shards</small></div>
-          </div>
-          <div class="row2">
-            <button id="raid-watch" type="button" class="primary">Watch raid</button>
-            <button id="raid-quick" type="button" class="ghost">Quick result</button>
-          </div>
-          <p id="raid-tip" class="tip"></p>
-          <h4>Armory <small>(costs parts)</small></h4>
-          <div id="armory"></div>
-          <button id="decode" type="button" class="decode">Decode signal</button>
-        </div>
-        <div id="tab-collapse" class="tab" hidden>
-          <div class="collapse-box">
-            <div class="base-stats">
-              <div><small>Blueprints</small><b id="bp">0</b></div>
-              <div><small>Best depth</small><b id="best">0 m</b></div>
-              <div><small>Collapses</small><b id="collapses">0</b></div>
+        <div class="sheet-head"><h3 id="sheet-title">Base</h3><button id="sheet-close" type="button" aria-label="Close">✕</button></div>
+        <div class="sheet-body">
+          <div id="tab-base" class="tab">
+            <div class="buymode" id="buymode">
+              <span>Buy</span>
+              <button type="button" data-mode="1" class="on">x1</button>
+              <button type="button" data-mode="10">x10</button>
+              <button type="button" data-mode="max">Max</button>
             </div>
-            <p class="tip">Collapse resets the base, Cores and raids for <b>Blueprints</b>: permanent upgrades. Deeper = more Blueprints. Operators stay.</p>
-            <button id="collapse" type="button" class="primary">Collapse</button>
+            <div id="stations"></div>
+            <div id="operators"></div>
           </div>
-          <h4>Blueprint upgrades</h4>
-          <div id="nodes" class="nodes"></div>
+          <div id="tab-build" class="tab" hidden><div id="build-list"></div></div>
+          <div id="tab-raids" class="tab" hidden>
+            <div class="raidhead">
+              <div><small>Next raid</small><b id="raid-tier">Tier 1</b><small id="raid-note"></small></div>
+              <div class="right"><small>Parts</small><b id="raid-parts">0</b><small id="raid-shards">0 shards</small></div>
+            </div>
+            <div class="row2">
+              <button id="raid-watch" type="button" class="primary">Watch raid</button>
+              <button id="raid-quick" type="button" class="ghost">Quick result</button>
+            </div>
+            <p id="raid-tip" class="tip"></p>
+            <h4>Armory <small>(costs parts)</small></h4>
+            <div id="armory"></div>
+            <button id="decode" type="button" class="decode">Decode signal</button>
+          </div>
         </div>
       </section>
+
+      <nav id="dock">
+        <button type="button" data-tab="base" data-icon="base"><img alt=""><span>Base</span></button>
+        <button type="button" data-tab="build" data-icon="core"><img alt=""><span>Cores</span><b id="dock-cores" class="badge" hidden></b></button>
+        <button type="button" data-tab="raids" data-icon="raid"><img alt=""><span>Raids</span><b id="dock-raids" class="badge" hidden></b></button>
+      </nav>
 
       <div id="floaters"></div>
       <div id="toast"></div>
@@ -104,17 +97,6 @@
           <h2 id="result-title">Raid won</h2>
           <div id="result-body" class="result-body"></div>
           <button id="result-ok" type="button" class="primary">Back to base</button>
-        </div>
-      </div>
-
-      <div id="confirm" class="overlay" hidden>
-        <div class="sheet center">
-          <h2 class="danger">Collapse?</h2>
-          <p id="confirm-text" class="sub"></p>
-          <div class="row">
-            <button id="confirm-no" type="button" class="ghost">Cancel</button>
-            <button id="confirm-yes" type="button" class="primary">Collapse</button>
-          </div>
         </div>
       </div>
 

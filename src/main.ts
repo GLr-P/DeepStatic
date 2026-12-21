@@ -1,56 +1,52 @@
 import './style.css'
 import * as C from './core/content'
 import * as G from './core/game'
-import * as M from './core/meta'
 import * as R from './core/raid'
 import { fmt, money } from './format'
 import { Hud } from './ui'
 import { World } from './scene'
 
-const SAVE_KEY = 'deepstatic.save.v4'
-interface Save { v: 4; meta: M.Meta; game: object; savedAt: number }
+const SAVE_KEY = 'deepstatic.save.v5'
+interface Save { v: 5; game: object; savedAt: number }
 
-function load(): { meta: M.Meta; game: G.Game; savedAt: number | null } {
+function load(): { game: G.Game; savedAt: number | null } {
   try {
     const raw = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as Save | null
-    if (raw?.v === 4) {
-      const meta = M.loadMeta(raw.meta)
-      const game = G.loadGame(raw.game, meta)
-      if (game) return { meta, game, savedAt: Number(raw.savedAt) || null }
+    if (raw?.v === 5) {
+      const game = G.loadGame(raw.game)
+      if (game) return { game, savedAt: Number(raw.savedAt) || null }
     }
   } catch { /* fresh start */ }
-  const meta = M.newMeta()
-  return { meta, game: G.newGame(meta), savedAt: null }
+  return { game: G.newGame(), savedAt: null }
 }
 
 const loaded = load()
-const meta = loaded.meta
-let g = loaded.game
-let s = G.computeStats(meta, g)
+const g = loaded.game
+let s = G.computeStats(g)
 let mode: G.BuyMode = 1
 let raid: R.Raid | null = null
 let raidStats: C.Stats | null = null
 let raidEndT = 0
 
 const save = () => {
-  const data: Save = { v: 4, meta, game: G.serializeGame(g), savedAt: Date.now() }
+  const data: Save = { v: 5, game: G.serializeGame(g), savedAt: Date.now() }
   localStorage.setItem(SAVE_KEY, JSON.stringify(data))
 }
-const refresh = () => { s = G.computeStats(meta, g) }
+const refresh = () => { s = G.computeStats(g) }
 
 const canvas = document.getElementById('view') as HTMLCanvasElement
 const world = new World(canvas)
 
 function openPick() {
-  const offer = G.currentOffer(g, meta, s)
+  const offer = G.currentOffer(g, s)
   if (offer?.length) hud.showPick(g, s, offer)
 }
 
 function finishRaid() {
   if (!raid || !raidStats) return
   const r = raid
-  const rw = G.raidReward(g, meta, raidStats, r.tier, r.won)
-  if (r.won) G.applyRaidReward(g, meta, r.tier, rw)
+  const rw = G.raidReward(g, raidStats, r.tier, r.won)
+  if (r.won) G.applyRaidReward(g, r.tier, rw)
   raid = null
   raidStats = null
   hud.raidHud(null)
@@ -66,6 +62,7 @@ function startRaid(watch: boolean) {
   raid = R.newRaid(g.raidTier, s, (Date.now() ^ (g.raidTier * 7919)) >>> 0)
   if (!watch) { R.resolve(raid, s); finishRaid(); return }
   raidEndT = 0
+  hud.close()
   world.setMode('raid')
   hud.raidHud(raid)
 }
@@ -74,22 +71,24 @@ const STATION_CYCLE: (C.StationId | null)[] = [null, ...C.STATION_IDS]
 
 const hud = new Hud({
   buy: (id) => {
-    const n = G.buyBulk(g, meta, id, mode)
+    const before = g.levels[id]
+    const n = G.buyBulk(g, id, mode)
     if (n > 0) {
       refresh()
-      world.pulse(id, g.levels[id] === n || n >= 10)
-      hud.update(g, s, meta, mode)
+      world.pulse(id, before === 0 || n >= 10)
+      const p = world.screenOf(id)
+      hud.float(before === 0 ? 'Built!' : `Lv ${g.levels[id]}`, p.x, p.y, C.TAGS[C.stationDef(id).tag].css, before === 0)
+      hud.update(g, s, mode)
     }
   },
-  mode: (m) => { mode = m; hud.update(g, s, meta, mode) },
-  toggleSell: (r) => { g.sell[r] = !g.sell[r]; hud.update(g, s, meta, mode) },
-  togglePause: (id) => { g.paused[id] = !g.paused[id]; hud.update(g, s, meta, mode) },
+  mode: (m) => { mode = m; hud.update(g, s, mode) },
+  toggleSell: (r) => { g.sell[r] = !g.sell[r]; hud.update(g, s, mode) },
+  togglePause: (id) => { g.paused[id] = !g.paused[id]; hud.update(g, s, mode) },
   cycleOperator: (op) => {
-    const at = meta.assign[op] ?? null
-    const next = STATION_CYCLE[(STATION_CYCLE.indexOf(at) + 1) % STATION_CYCLE.length]
-    M.assignOperator(meta, op, next)
+    const at = g.assign[op] ?? null
+    G.assignOperator(g, op, STATION_CYCLE[(STATION_CYCLE.indexOf(at) + 1) % STATION_CYCLE.length])
     refresh()
-    hud.update(g, s, meta, mode)
+    hud.update(g, s, mode)
     save()
   },
   openPick,
@@ -99,14 +98,15 @@ const hud = new Hud({
     hud.hidePick()
     const c = C.coreDef(g.cores[g.cores.length - 1])!
     hud.toast(c.name, C.TAGS[c.tags[0]].name + ' Core added', C.TAGS[c.tags[0]].css)
+    world.pulse('drill', true)
     if (g.pendingPicks > 0) openPick()
-    hud.update(g, s, meta, mode)
+    hud.update(g, s, mode)
     save()
   },
-  reroll: () => { if (G.reroll(g, meta, s)) openPick() },
+  reroll: () => { if (G.reroll(g, s)) openPick() },
   closePick: () => hud.hidePick(),
-  armory: (id) => { if (G.buyArmory(g, id)) { refresh(); hud.update(g, s, meta, mode) } },
-  decode: () => { if (G.decode(g)) { hud.update(g, s, meta, mode); openPick() } },
+  armory: (id) => { if (G.buyArmory(g, id)) { refresh(); hud.update(g, s, mode) } },
+  decode: () => { if (G.decode(g)) { hud.update(g, s, mode); openPick() } },
   raid: startRaid,
   skip: () => {
     if (!raid || !raidStats) return
@@ -114,30 +114,61 @@ const hud = new Hud({
     finishRaid()
   },
   closeResult: () => { hud.hideResult(); world.setMode('base') },
-  collapse: () => { if (G.canCollapse(g)) hud.confirmCollapse(G.blueprintsFor(meta, g)) },
-  confirmCollapse: () => {
-    hud.hideConfirm()
-    if (!G.canCollapse(g)) return
-    const out = G.collapse(meta, g)
-    g = out.game
-    refresh()
-    hud.toast('Collapse', `+${out.bp} Blueprints`, '#38e8ff')
-    hud.update(g, s, meta, mode)
-    save()
+  sheet: (_open, station) => {
+    world.focus(station)
+    requestAnimationFrame(resize)
   },
-  buyNode: (id) => { if (M.buyNode(meta, id)) { refresh(); hud.update(g, s, meta, mode); save() } },
 })
 
 function resize() {
-  const p = hud.panelInsets()
+  const p = hud.sheetInset()
   world.resize(window.innerWidth, window.innerHeight, p.right, p.bottom)
 }
 window.addEventListener('resize', resize)
+
+// Touch and mouse: drag to pan, pinch or wheel to zoom, tap a building to open it.
+const ptrs = new Map<number, { x: number; y: number }>()
+let moved = 0
+let pinch = 0
+canvas.addEventListener('pointerdown', (e) => {
+  canvas.setPointerCapture(e.pointerId)
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  if (ptrs.size === 1) moved = 0
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y) }
+})
+canvas.addEventListener('pointermove', (e) => {
+  const p = ptrs.get(e.pointerId)
+  if (!p) return
+  const dx = e.clientX - p.x
+  const dy = e.clientY - p.y
+  p.x = e.clientX
+  p.y = e.clientY
+  if (ptrs.size === 1) { moved += Math.abs(dx) + Math.abs(dy); if (moved > 8) world.pan(dx, dy) }
+  else if (ptrs.size === 2) {
+    const [a, b] = [...ptrs.values()]
+    const d = Math.hypot(a.x - b.x, a.y - b.y)
+    if (pinch > 0) world.zoom(pinch / d)
+    pinch = d
+    moved = 99
+  }
+})
+const up = (e: PointerEvent) => {
+  if (ptrs.size === 1 && moved <= 8 && !raid) {
+    const id = world.pick(e.clientX, e.clientY)
+    if (id) hud.open('base', id)
+    else if (hud.isOpen) hud.close()
+  }
+  ptrs.delete(e.pointerId)
+}
+canvas.addEventListener('pointerup', up)
+canvas.addEventListener('pointercancel', (e) => ptrs.delete(e.pointerId))
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); world.zoom(e.deltaY > 0 ? 1.1 : 0.9) }, { passive: false })
 
 let last = performance.now()
 let uiT = 0
 let statT = 0
 let saveT = 5
+let incomeT = 0
 let lastSt = G.stratumOf(g.depth)
 let lastPending = g.pendingPicks
 function frame(t: number) {
@@ -147,11 +178,10 @@ function frame(t: number) {
   statT -= dt
   if (statT <= 0) { refresh(); statT = 1 }
   const st = G.stratumOf(g.depth)
-  if (st < lastSt) lastSt = st
   if (st > lastSt) {
     lastSt = st
     hud.toast(C.stratumName(st), `${fmt(st * C.STRATUM_M)} m · ore worth x${fmt(C.grade(st))}`, '#ffd23a')
-    const p = world.stationScreen('mine')
+    const p = world.screenOf('drill')
     hud.float(`${fmt(st * C.STRATUM_M)} m`, p.x, p.y, '#ffd23a', true)
   }
   if (g.pendingPicks > lastPending && !hud.pickOpen && !raid) setTimeout(openPick, 900)
@@ -165,8 +195,16 @@ function frame(t: number) {
     if (raid) hud.raidHud(raid)
   }
   world.update(dt, g, s, raid)
+  if (!raid) hud.labels(g, (id) => world.screenOf(id))
+  // Cash pops over the market
+  incomeT -= dt
+  if (incomeT <= 0 && !raid && g.flow.money > 0 && g.levels.market > 0) {
+    incomeT = 2.5
+    const p = world.screenOf('market')
+    if (p.on) hud.float(`+${money(g.flow.money * 2.5)}`, p.x, p.y + 30, '#ffd23a')
+  }
   uiT -= dt
-  if (uiT <= 0) { hud.update(g, s, meta, mode); uiT = 0.2 }
+  if (uiT <= 0) { hud.update(g, s, mode); uiT = 0.2 }
   saveT -= dt
   if (saveT <= 0) { save(); saveT = 5 }
   requestAnimationFrame(frame)
@@ -176,7 +214,7 @@ function frame(t: number) {
 function catchUp(since: number) {
   const secs = (Date.now() - since) / 1000
   if (secs < 30) return
-  const r = G.offline(g, meta, secs)
+  const r = G.offline(g, secs)
   refresh()
   lastSt = G.stratumOf(g.depth)
   if (r.money > 0 || r.depth > 0) hud.away(r.seconds, r.money, r.depth, () => { save(); if (g.pendingPicks) openPick() })
@@ -188,13 +226,13 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', save)
 
 if (loaded.savedAt) catchUp(loaded.savedAt)
-else hud.toast('Deep Static', 'Upgrade the Mine and Drill to start', '#38e8ff')
+else hud.toast('Deep Static', 'Tap a building to upgrade it', '#38e8ff')
 resize()
-hud.update(g, s, meta, mode)
+hud.update(g, s, mode)
 requestAnimationFrame(frame)
 setTimeout(resize, 50)
 
 // Test hook for automated checks.
 ;(window as unknown as { deepStatic: unknown }).deepStatic = {
-  get g() { return g }, get s() { return s }, get raid() { return raid }, meta, world, G, R, money, refresh,
+  get g() { return g }, get s() { return s }, get raid() { return raid }, world, hud, G, R, money, refresh,
 }

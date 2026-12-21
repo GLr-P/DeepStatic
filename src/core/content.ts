@@ -60,7 +60,8 @@ export const stationCost = (id: StationId, level: number) => {
 }
 
 export const STRATUM_M = 100
-export const COLLAPSE_DEPTH = 500
+/** Core colours that only show up once the drill is deep enough. */
+export const TAG_UNLOCK: Partial<Record<Tag, number>> = { swarm: 3, void: 6 }
 /** Ore grade: value of ore, bars and parts per stratum. */
 export const grade = (st: number) => 1.2 ** st
 /** Rock hardness: the drill slows per stratum. */
@@ -164,7 +165,7 @@ export const CORES: CoreDef[] = [
   { id: 'fast_growth', name: 'Fast Growth', tags: ['growth'], rarity: 'common', text: 'Wood output +35%.', apply: (s) => { s.woodPct += 0.35 } },
   { id: 'hardwood', name: 'Hardwood', tags: ['growth'], rarity: 'common', text: 'Wood is worth +50%.', apply: (s) => { s.woodValue *= 1.5 } },
   { id: 'bramble', name: 'Bramble Wall', tags: ['growth'], rarity: 'common', text: 'Raids: enemies are slowed 30%.', apply: (s) => { s.slow = Math.max(s.slow, 0.3) } },
-  { id: 'compost', name: 'Compost', tags: ['growth'], rarity: 'rare', text: 'All output +1.5% per minute this cycle (max +90%).', apply: (s, c) => { s.allPct += Math.min(0.9, 0.015 * c.minutes) } },
+  { id: 'compost', name: 'Compost', tags: ['growth'], rarity: 'rare', text: 'All output +1.5% per minute played (max +90%).', apply: (s, c) => { s.allPct += Math.min(0.9, 0.015 * c.minutes) } },
   { id: 'canopy', name: 'Canopy', tags: ['growth'], rarity: 'epic', text: 'All output +1% per Forestry level.', apply: (s, c) => { s.allPct += 0.01 * c.levels.forestry } },
   // Arc: the workshop
   { id: 'coil_lathe', name: 'Coil Lathe', tags: ['arc'], rarity: 'common', text: 'Crafting speed +35%.', apply: (s) => { s.craftPct += 0.35 } },
@@ -228,7 +229,7 @@ export const SYNERGY: Record<Tag, { at: number; text: string; apply: (s: Stats, 
   ],
 }
 
-// ------------------------------------------------------------------ relics (Seal raids), operators, meta
+// ------------------------------------------------------------------ relics (Seal raids), operators
 
 export interface RelicDef { id: string; name: string; text: string; apply: (s: Stats) => void }
 export const RELICS: RelicDef[] = [
@@ -255,21 +256,6 @@ export const OPERATORS: OperatorDef[] = [
 export const operatorDef = (id: string) => OPERATORS.find((o) => o.id === id)
 /** Operator boost on a station: x2 on a station of its own tag, x1.5 elsewhere. */
 export const operatorMult = (op: OperatorDef, station: StationId) => (op.tag === stationDef(station).tag ? 2 : 1.5)
-
-export interface MetaNode { id: string; name: string; text: string; max: number; cost: (lvl: number) => number; unlockTag?: Tag }
-export const META: MetaNode[] = [
-  { id: 'output', name: 'Better Machines', text: 'All output +20% per level.', max: 10, cost: (l) => Math.round(3 * 1.6 ** l) },
-  { id: 'prices', name: 'Trade Routes', text: 'Sell prices +15% per level.', max: 10, cost: (l) => Math.round(4 * 1.6 ** l) },
-  { id: 'drill', name: 'Diamond Bits', text: 'Drill speed +20% per level.', max: 10, cost: (l) => Math.round(4 * 1.65 ** l) },
-  { id: 'grant', name: 'Startup Grant', text: 'Start each cycle with $200 / $5K / $100K.', max: 3, cost: (l) => [5, 20, 60][l] },
-  { id: 'prefab', name: 'Prefab Stations', text: 'Built stations start at level 5 / 10 / 20.', max: 3, cost: (l) => [8, 30, 90][l] },
-  { id: 'unlock_swarm', name: 'Unlock Swarm', text: 'Swarm Cores can be offered.', max: 1, cost: () => 10, unlockTag: 'swarm' },
-  { id: 'unlock_void', name: 'Unlock Void', text: 'Void Cores can be offered.', max: 1, cost: () => 18, unlockTag: 'void' },
-  { id: 'spares', name: 'Spare Parts', text: '+1 reroll per cycle per level.', max: 3, cost: (l) => [6, 15, 35][l] },
-  { id: 'survey', name: 'Wider Survey', text: '+1 choice on every pick.', max: 1, cost: () => 50 },
-  { id: 'archive', name: 'Archivist', text: 'Blueprints +25% per level.', max: 5, cost: (l) => Math.round(8 * 1.8 ** l) },
-  { id: 'night', name: 'Night Shift', text: 'Offline earnings +25% and +4 h cap per level.', max: 3, cost: (l) => [6, 18, 45][l] },
-]
 
 // ------------------------------------------------------------------ raids
 
