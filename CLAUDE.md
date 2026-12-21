@@ -30,7 +30,8 @@ The old 3D base/raids game is at git tag `old-3d-base`.
 - Gem spots: `tick` takes a `solid(x, y)` test; `Renderer.solid` answers from the open-air mask (`gHollow`) saved by the bake.
 - UI art: `src/ui.ts` draws the plates, slabs and hazard stripes with the palette from art.ts and sets them as CSS variables (used as `border-image` in style.css). `src/font.ts` is the pixel font: glyphs as text, built into a TrueType font in memory. New characters in the HUD need a glyph there. Text is 16px (2px pixels) or 24px (3px).
 - Upgrades: `UPGRADES` in core/mine.ts; read values through the helpers (`perSec(m)`, `barOre(m)`, `ringPrice(m)`...), never the base constants. Panel text is `STATS` / `VALUE` in main.ts.
-- Counts over buildings: `TAG` (render.ts) + `placeSpots()` (main.ts); they dock in the top bar when off screen.
+- Counts are scraped into the walls: `MARK` + `marks()` (render.ts), glyphs `CUTS` (art.ts; a new character needs one). The menu button is a plate with three dots drawn there too, with an invisible HTML button on top (`placeSpots()` in main.ts).
+- No speech bubbles, floating bars or signs: state is shown in the buildings. `lamp()` red = ran out, amber = full; `gauge()` = progress slots in the roofs. The cash button (`#menu`) opens the overview (`openPanel('all')`): every resource, sale and upgrade.
 - `window.deepStatic` = `{ m, M, view, collect, build, openPanel, update }` for checks.
 
 ## Rules

@@ -1,4 +1,5 @@
 // WebGL2 renderer. Draws the world small (one texel per art pixel), adds glow, then scales it up to the screen.
+import { fmt } from './format'
 import { buildAtlas, buildCity, GEM_RGB, type Spr } from './art'
 import * as M from './core/mine'
 import * as S from './shaders'
@@ -18,6 +19,8 @@ export function groundY(x: number) {
 }
 /** Where each building stands: left edge and size (world pixels). */
 export const TAG = { drill: { x: 0, y: -141 }, forge: { x: 165, y: -82 }, jeweler: { x: 276, y: -76 } }
+/** Where each count is scraped into its building, and the little menu plate beside it. */
+export const MARK = { drill: { x: -84, y: -20, bx: -50, by: -27 }, forge: { x: 130, y: -37, bx: 189, by: -46 }, jeweler: { x: 261, y: -47, bx: 304, by: -47 } }
 export const PLACE = { forge: { x: 126, w: 78, h: 78 }, jeweler: { x: 232, w: 88, h: 70 } }
 const rand = (a: number, b: number) => a + Math.random() * (b - a)
 
@@ -318,17 +321,45 @@ export class Renderer {
   }
   private light(x: number, y: number, r: number, c: number[], k = 1) { this.lights.push([x, y, r, c[0] * k, c[1] * k, c[2] * k]) }
 
-  private bubble(x: number, y: number, icon: string) {
-    const q = this.atlas.s[icon], b = Math.round(Math.sin(this.t * 3 + x) * 1.2)
-    this.spr('bubble', x - 9, y - 22 + b, { glow: 0.03 })
-    this.spr(icon, x - (q.w >> 1), y - 13 - (q.h >> 1) + b, { glow: 0.05 })
+  /** A slot in a wall that fills up as the work gets done. */
+  private gauge(x: number, y: number, w: number, k: number, c: number[]) {
+    const n = Math.round(w * Math.max(0, Math.min(1, k)))
+    if (n) this.spr('dot', x, y, { w: n, h: 3, tint: c, glow: 0.45 })
   }
-  private meter(x: number, y: number, k: number, c: number[]) {
-    this.spr('dot', x - 13, y - 1, { w: 26, h: 4, tint: [0.06, 0.06, 0.08], glow: 0.01 })
-    this.spr('dot', x - 12, y, { w: Math.max(1, Math.round(24 * k)), h: 2, tint: c, glow: 0.45 })
+  /** A small lamp: blinks red when something has run out, amber when there's no room left. */
+  private lamp(x: number, y: number, state: 'off' | 'red' | 'amber') {
+    const lit = state === 'amber' || (state === 'red' && this.t % 1.4 < 0.95)
+    this.spr('lamp' + (lit ? state : 'off'), x, y)
+    if (lit) this.light(x + 2, y + 2, 26, state === 'red' ? [1.7, 0.25, 0.2] : [1.4, 0.85, 0.2], 0.8)
   }
   private walker(name: string, x: number, moving: boolean, left: boolean) {
     this.spr(name + (moving ? 1 + (Math.floor(this.t * 7 + x * 0.01) % 4) : 0), x - 8, groundY(x) - 22, { flip: left })
+  }
+  /** Lights up a building's scraped count for a moment. */
+  private flash = { drill: 0, forge: 0, jeweler: 0 }
+  ping(b: M.Place) { this.flash[b] = 1 }
+  /** Something can be bought here, so the menu plate's dots glow. */
+  can = { drill: false, forge: false, jeweler: false }
+  private scrape(x: number, y: number, icon: string, text: string, glow: number) {
+    let i = 0
+    for (const ch of [icon, ...text]) {
+      const q = this.atlas.s['cut' + ch]
+      if (!q) continue
+      this.spr('cut' + ch, x, y + (i ? i % 2 : 0), glow > 0.02 ? { glow, tint: [1 + glow * 3, 1 + glow * 3, 1 + glow * 3] } : {})
+      x += q.w + (i++ ? 0 : 2)
+    }
+  }
+  private marks(dt: number, m: M.Mine) {
+    for (const b of ['drill', 'forge', 'jeweler'] as const) {
+      const q = MARK[b], f = (this.flash[b] *= Math.exp(-dt * 4)) * 0.5
+      if (b !== 'drill' && (!m[b] || this.risen[b] < 1)) continue
+      if (b === 'drill') {
+        this.scrape(q.x, q.y - (m.rareFound ? 0 : -4), 'ore', fmt(Math.floor(m.ore)), 0)
+        if (m.rareFound) this.scrape(q.x, q.y + 9, 'static', fmt(m.rare), f)
+      } else if (b === 'forge') this.scrape(q.x, q.y, 'bar', String(m.bars), f)
+      else this.scrape(q.x, q.y, 'gem', fmt(m.gems), f)
+      this.spr(this.can[b] ? 'morelit' : 'more', q.bx, q.by)
+    }
   }
   /** The street: forge, runner, jeweler, customers (all abstract creatures, no people). */
   private street(dt: number, m: M.Mine) {
@@ -349,17 +380,22 @@ export class Renderer {
       this.spr('fire' + (Math.floor(t * 9) % 3), x + 38, -15 + (on ? 0 : 5), { h: on ? 11 : 6, em: on ? 0.8 : 0.4 })
       this.light(x + 43, -12, on ? 84 : 44, [1.7, 0.8, 0.25], (on ? 0.75 : 0.4) * fl)
       this.light(x + 15, -22, 34, [1.2, 0.65, 0.25], 0.25)
-      // lift slowly, hang, then strike fast and let it rest on the ingot
-      const beat = (t * 0.95) % 1, hit = on && beat > 0.7
-      const swing = !on || beat < 0.12 || beat > 0.7 ? 3 : beat < 0.24 ? 2 : beat < 0.36 ? 1 : beat < 0.62 ? 0 : beat < 0.66 ? 1 : 2
-      this.spr('smith' + (swing < 2 ? 2 : 0), x + 47, -22)
+      // the smith's own iron floats over, presses the hot metal, kneads it a little and lifts again
+      const beat = (t * 0.55) % 1, ease = (k: number) => k * k * (3 - 2 * k)
+      const down = !on ? 1 : beat < 0.3 ? 0 : beat < 0.42 ? ease((beat - 0.3) / 0.12) : beat < 0.8 ? 1 : 1 - ease((beat - 0.8) / 0.2)
+      const press = on && beat >= 0.42 && beat < 0.8, done = on ? m.smelt / M.smeltSec(m) : 0
+      const mx = x + 61 + (press ? Math.round(Math.sin((beat - 0.42) * 33) * 1.4) : 0), my = Math.round((on ? -26 : -15) + (on ? down * 7 : 0) + (on && !press ? Math.sin(t * 4) * 0.8 : 0))
+      this.spr('smith' + (press ? 2 : 0), x + 47, -22)
       this.spr('anvil', x + 62, -7)
-      if (on) this.spr('barhot', x + 62, -14, { em: 0.7 })
-      this.spr('hammer' + swing, x + 56, -28)
-      if (hit && beat - dt * 0.95 <= 0.7) { this.sparks(x + 68, -11, [1, 0.75, 0.3], 12); this.light(x + 68, -12, 40, [1.8, 1, 0.4], 1) }
+      if (on) this.spr(done < 0.34 ? 'lump0' : done < 0.67 ? 'lump1' : 'barhot', x + 62, -14, { em: 0.7 })
+      for (const k of [0.12, 0.45, 0.78]) this.spr('link', x + 58 + (mx - x - 51) * k - 2, -17 + (my + 17) * k - Math.sin(k * 3.14) * (on ? 7 : 4) + Math.sin(t * 3 + k * 5) * 0.7)
+      this.spr('mould', mx, my, { em: 0.6 })
+      if (press) { this.light(x + 69, -12, 44, [1.8, 0.9, 0.35], 0.9); if (Math.random() < dt * 10) this.sparks(x + 69 + rand(-6, 6), -12, [1, 0.72, 0.3], 1) }
       for (let i = 0; i < Math.min(8, m.bars); i++) this.spr('bar', x + 6 + (i % 2) * 13 + ((i >> 1) % 2) * 2, -7 - (i >> 1) * 5)
-      if (on) this.meter(x + 52, -55, m.smelt / M.smeltSec(m), [1, 0.62, 0.22])
-      else if (m.bars < M.maxBars(m)) this.bubble(x + 56, -49, 'oreicon')
+      this.gauge(x + 34, -44, 22, on ? m.smelt / M.smeltSec(m) : 0, [1, 0.6, 0.2])
+      this.spr('cutore', x + 3, -46)
+      this.lamp(x + 15, -45, on ? 'off' : m.bars < M.maxBars(m) ? 'red' : 'off')
+      this.lamp(x + 25, -36, m.bars >= M.maxBars(m) ? 'amber' : 'off')
       if (on && Math.random() < dt * 4) this.part({ x: x + 15 + rand(-3, 3), y: -80, vx: rand(4, 10), vy: rand(-18, -11), g: 0, life: rand(2, 3.4), puff: true, c: [0.62, 0.58, 0.6] })
     }
     if (m.jeweler && this.risen.jeweler >= 1) {
@@ -371,8 +407,13 @@ export class Renderer {
       m.rings.slice(0, 6).forEach((k, i) => this.spr('mini' + k, x + 31 + i * 8, -9, { em: 0.45 }))
       this.light(x + 55, -28, 52, [1.25, 0.95, 0.65], 0.5)
       this.light(x + 46, -64, 52, [1.3, 0.35, 1.05], 0.4 + 0.05 * Math.sin(t * 9))
-      if (on) this.meter(x + 17, -57, m.craft / M.craftSec(m), [1, 0.4, 0.85])
-      else { const q = M.jewelerState(m); if (q !== 'full') this.bubble(x + 74, -52, q === 'ready' ? 'ring' + (Math.floor(t * 1.5) % 4) : q === 'gem' ? 'gem0' : 'bar') }
+      this.gauge(x + 4, -45, 15, on ? m.craft / M.craftSec(m) : 0, [1, 0.4, 0.85])
+      this.lamp(x + 22, -46, m.gems < 1 ? 'red' : 'off')
+      this.spr('cutbar', x + 9, -37)
+      this.lamp(x + 21, -36, m.stock < 1 ? 'red' : 'off')
+      this.lamp(x + 73, -9, m.rings.length >= M.maxRings(m) ? 'amber' : 'off')
+      // the big gem flashes when it's waiting for a click
+      if (!m.autoOn && M.jewelerState(m) === 'ready') this.light(x + 46, -62, 64, [1.6, 0.5, 1.3], 0.9 * Math.max(0, Math.sin(t * 4)))
     }
     if (m.forge && m.jeweler) {
       const r = m.runner
@@ -381,7 +422,6 @@ export class Renderer {
     }
     for (const c of m.customers) {
       this.walker('cust' + c.look, c.x, c.state !== 'wait', c.state !== 'out')
-      if (c.state === 'wait') this.bubble(c.x, -24, 'ring' + c.ring)
       if (c.state === 'out') { this.spr('ring' + c.ring, c.x + 6, groundY(c.x) - 13, { em: 0.5 }) }
     }
   }
@@ -411,7 +451,7 @@ export class Renderer {
 
     // rig
     this.street(dt, m)
-    this.spr('house', -92, -48); this.spr('hopper', 48, -40)
+    this.spr('house', -92, -48); this.marks(dt, m); this.spr('hopper', 48, -40)
     this.spr('tower', -38, -136)
     this.spr('dot', -3, -112, { w: 1, h: 42 + hoist, tint: [0.12, 0.12, 0.14] }); this.spr('dot', 2, -112, { w: 1, h: 42 + hoist, tint: [0.12, 0.12, 0.14] })
     this.spr('auger', -7, -56 + hoist, { sy: turn, sh: 32 }); this.spr('auger', -7, -24 + hoist, { sy: turn, sh: 24 })

@@ -31,8 +31,8 @@ button:focus-visible { outline: 2px solid #6eecff; outline-offset: 2px; }
 /* concrete frame around a dark screen */
 .pill, .card, #panel, .sheet { border: 10px solid #000; border-image: var(--plate) 20 fill / 10px / 0 round; }
 /* pressable slabs */
-.open, #p-close, #zoom button, .up, .primary { border: 8px solid #000; border-image: var(--slab) 16 fill / 8px / 0 round; }
-.open:active, #p-close:active, #zoom button:active, .up:not(:disabled):active, .card:not(:disabled):active, .primary:active { transform: translateY(2px); }
+#p-close, #zoom button, .up, .primary { border: 8px solid #000; border-image: var(--slab) 16 fill / 8px / 0 round; }
+#p-close:active, #zoom button:active, .up:not(:disabled):active, .card:not(:disabled):active, .primary:active { transform: translateY(2px); }
 
 #top {
   position: absolute; top: calc(var(--safe-t) + 12px); left: calc(var(--safe-l) + 12px); right: calc(var(--safe-r) + 12px);
@@ -44,28 +44,17 @@ button:focus-visible { outline: 2px solid #6eecff; outline-offset: 2px; }
 .pill b { line-height: 18px; white-space: nowrap; text-shadow: 0 2px 0 #000; }
 .pill small { line-height: 14px; color: var(--dim); white-space: nowrap; }
 #money { color: #8dee98; }
-#ore { color: #ffd772; min-width: 2.2ch; }
-#rarepill { display: flex; align-items: center; gap: 4px; color: #e8f4ff; }
-#gems { color: #8cf0ff; }
-#bars { color: #ffbe5c; }
+#menu { text-align: left; min-height: 48px; }
+#menu:active { transform: translateY(2px); }
+/* the same three dots as on the buildings: green when something can be bought */
+.dots { width: 22px; height: 4px; margin-left: 4px; background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 9px); color: #6d6f78; }
+#menu.can .dots { color: #46f078; }
 .pop { animation: pop 0.32s ease-out; }
 @keyframes pop { 35% { transform: scale(1.12); } }
 .fly { position: absolute; left: 0; top: 0; width: 40px; height: 40px; }
 
-/* counts standing over the buildings */
-.spot { position: absolute; left: 0; top: 0; transform-origin: 50% 100%; }
-.spot.docked { position: static; }
-.spot.docked .pill { height: 100%; }
-.open { width: 36px; height: 36px; display: grid; place-items: center; line-height: 1; margin-right: -4px; color: var(--dim); }
-.open { position: relative; }
-.open img { grid-area: 1 / 1; width: 30px; height: 30px; margin: -5px; }
-.open .lit, .open.can .tool { visibility: hidden; }
-.open.can .lit { visibility: visible; }
-/* a lamp on the button: something here can be bought */
-.open.can::after { content: ''; position: absolute; top: -8px; right: -8px; width: 8px; height: 8px; background: #7dff9a; border: 2px solid #000; animation: lamp 1.2s steps(2, jump-none) infinite; }
-@keyframes lamp { to { background: #2b7a40; } }
-.open.on { border-image-source: var(--slab-pale); }
-.docked .open, .far .open, .far small { display: none; }
+/* over the plate with three dots on each building: invisible, but big enough for a thumb */
+.open { position: absolute; left: 0; top: 0; width: 46px; height: 40px; background: none; border: 0; }
 
 #panel {
   position: absolute; top: calc(var(--safe-t) + 12px); right: calc(var(--safe-r) + 12px); width: 348px; max-height: calc(100% - 200px);
@@ -80,6 +69,8 @@ button:focus-visible { outline: 2px solid #6eecff; outline-offset: 2px; }
 #p-stats dt { color: var(--dim); }
 #p-stats dd { text-align: right; }
 #p-ups { display: grid; gap: 6px; }
+#p-ups h4 { font-weight: 400; color: var(--dim); margin-top: 4px; }
+#p-ups h4:first-child { margin-top: 0; }
 .up { display: grid; grid-template-columns: auto 1fr auto; column-gap: 8px; align-items: baseline; text-align: left; padding: 0 4px 2px; border-image-source: var(--slab-green); }
 .up b { text-shadow: 0 2px 0 #000; }
 .up em { font-size: var(--small); color: #b4cdb9; }
