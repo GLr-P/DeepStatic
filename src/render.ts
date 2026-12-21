@@ -46,6 +46,9 @@ export class Renderer {
   private kick = 0
   private spin = 0
   private lift = 0
+  /** Static ore on its way up the shaft (depths), and how long the hauler has been on its trip. */
+  private rising: number[] = []
+  private haul = 9
   private touched = false
   /** How far each building has risen, 0 to 1. */
   private risen = { forge: 1, jeweler: 1 }
@@ -227,6 +230,10 @@ export class Renderer {
     this.sparks(rand(-5, 5), y, [1, 0.72, 0.28], 9)
     for (let i = 0; i < 4; i++) this.part({ x: rand(-8, 8), y, vx: rand(-50, 50), vy: rand(-80, -30), c: Math.random() < 0.5 ? [1, 0.78, 0.3] : [0.5, 0.46, 0.43], life: rand(0.4, 0.8), size: 2 })
   }
+  /** A piece of static ore comes up the shaft. */
+  strike() { this.rising.push(Math.min(LIMIT.bottom, Math.max(150, this.cam.y + this.h / 2 / this.cam.zoom + 10))) }
+  /** The hauler comes for a load of ore. */
+  callHauler() { if (this.haul > 2.8) this.haul = 0 }
   sparks(x: number, y: number, c: number[], n: number) {
     for (let i = 0; i < n; i++) this.part({ x, y, vx: rand(-55, 55), vy: rand(-85, -15), c, glow: 0.9, life: rand(0.2, 0.7) })
   }
@@ -312,12 +319,15 @@ export class Renderer {
       this.spr('fire' + (Math.floor(t * 9) % 3), x + 38, -15 + (on ? 0 : 5), { h: on ? 11 : 6, em: on ? 0.8 : 0.4 })
       this.light(x + 43, -12, on ? 84 : 44, [1.7, 0.8, 0.25], (on ? 0.75 : 0.4) * fl)
       this.light(x + 15, -22, 34, [1.2, 0.65, 0.25], 0.25)
-      const beat = (t * 1.5) % 1, hit = on && beat > 0.75
-      this.spr('smith' + (hit ? 2 : 0), x + 47, -22)
+      // lift slowly, hang, then strike fast and let it rest on the ingot
+      const beat = (t * 0.95) % 1, hit = on && beat > 0.7
+      const swing = !on || beat < 0.12 || beat > 0.7 ? 3 : beat < 0.24 ? 2 : beat < 0.36 ? 1 : beat < 0.62 ? 0 : beat < 0.66 ? 1 : 2
+      this.spr('smith' + (swing < 2 ? 2 : 0), x + 47, -22)
       this.spr('anvil', x + 62, -7)
-      if (on) { this.spr('barhot', x + 63, -11, { em: 0.7 }); this.spr('hammer', x + 59, hit ? -14 : -20) }
-      if (hit && beat - dt * 1.5 <= 0.75) this.sparks(x + 68, -11, [1, 0.75, 0.3], 7)
-      for (let i = 0; i < Math.min(8, m.bars); i++) this.spr('bar', x + 7 + (i % 2) * 9 + (i >> 1) * 1, -4 - (i >> 1) * 4)
+      if (on) this.spr('barhot', x + 62, -14, { em: 0.7 })
+      this.spr('hammer' + swing, x + 56, -28)
+      if (hit && beat - dt * 0.95 <= 0.7) { this.sparks(x + 68, -11, [1, 0.75, 0.3], 12); this.light(x + 68, -12, 40, [1.8, 1, 0.4], 1) }
+      for (let i = 0; i < Math.min(8, m.bars); i++) this.spr('bar', x + 6 + (i % 2) * 13 + ((i >> 1) % 2) * 2, -7 - (i >> 1) * 5)
       if (on) this.meter(x + 52, -55, m.smelt / M.smeltSec(m), [1, 0.62, 0.22])
       else if (m.bars < M.maxBars(m)) this.bubble(x + 56, -49, 'oreicon')
       if (on && Math.random() < dt * 4) this.part({ x: x + 15 + rand(-3, 3), y: -80, vx: rand(4, 10), vy: rand(-18, -11), g: 0, life: rand(2, 3.4), puff: true, c: [0.62, 0.58, 0.6] })
@@ -326,7 +336,7 @@ export class Renderer {
       const x = PLACE.jeweler.x, on = m.craft >= 0
       this.spr('gemmer' + (t % 1.2 < 0.6 ? 2 : 0), x + 47, -31 + (on ? Math.round(Math.sin(t * 9)) : 0))
       this.spr('counter', x + 30, -13)
-      for (let i = 0; i < m.stock; i++) this.spr('bar', x + 33, -17 - i * 4)
+      for (let i = 0; i < m.stock; i++) this.spr('bar', x + 32, -20 - i * 5)
       if (on) { this.spr('crucible', x + 63, -19, { em: 0.7 }); this.light(x + 67, -18, 34, [1.5, 0.8, 0.3], 0.8 + Math.random() * 0.3); if (Math.random() < dt * 9) this.sparks(x + 67, -19, [1, 0.8, 0.45], 1) }
       m.rings.slice(0, 6).forEach((k, i) => this.spr('mini' + k, x + 31 + i * 8, -9, { em: 0.45 }))
       this.light(x + 55, -28, 52, [1.25, 0.95, 0.65], 0.5)
@@ -337,7 +347,7 @@ export class Renderer {
     if (m.forge && m.jeweler) {
       const r = m.runner
       this.walker('runner', r.x, r.leg !== 'load', r.leg === 'back')
-      if (r.leg === 'go') { this.spr('barhot', r.x - 4, -17 - (Math.floor(t * 7) % 2), { em: 0.6 }); this.light(r.x, -16, 30, [1.5, 0.75, 0.25], 0.8) }
+      if (r.leg === 'go') { this.spr('barhot', r.x - 6, -20 - (Math.floor(t * 7) % 2), { em: 0.6 }); this.light(r.x, -16, 30, [1.5, 0.75, 0.25], 0.8) }
     }
     for (const c of m.customers) {
       this.walker('cust' + c.look, c.x, c.state !== 'wait', c.state !== 'out')
@@ -379,6 +389,18 @@ export class Renderer {
     this.spr('chute', 22, -46)
     if (orePhase < 0.55) { const q = orePhase / 0.55; this.spr('ore1', 24 + q * 34, -48 + q * 15 - Math.sin(q * 3.14) * 4, { em: 0.5 }) }
     this.spr('base', -58, -12)
+    this.rising = this.rising.map((y) => y - dt * 95).filter((y) => {
+      if (y > -44) { this.spr('static', -5, y, { em: 0.7 + Math.random() * 0.3 }); this.light(0, y + 4, 54, [1.2, 1.35, 1.6], 0.9 + Math.random() * 0.5); if (Math.random() < dt * 30) this.sparks(rand(-4, 4), y + 5, [0.85, 0.94, 1], 1); return true }
+      this.sparks(72, -36, [0.85, 0.94, 1], 26)
+      return false
+    })
+    if (this.haul < 2.8) {
+      const q = (this.haul += dt), i = 1 - Math.pow(1 - Math.min(1, q), 3), u = Math.max(0, (q - 1.7) / 1.1), o = u * u
+      const x = 73 - 170 * (1 - i) + 280 * o, y = -72 - 150 * (1 - i) - 190 * o + Math.sin(q * 5) * 1.5
+      this.spr('hauler' + (Math.floor(q * 6) % 2), x - 17, y)
+      this.light(x + 6, y + 8, 40, [0.4, 1.1, 1.3], 0.6)
+      if (q > 0.9 && q < 1.7 && Math.random() < dt * 40) this.part({ x: x + rand(-14, 14), y: -36, vx: rand(-6, 6), vy: rand(-62, -44), c: [1, 0.78, 0.3], g: 0, life: 0.35, size: 2 })
+    }
     this.light(-66, -24, 70, [1.35, 0.85, 0.3], 0.55)
     this.light(-24, -118, 50, [0.4, 1.1, 1.3], 0.42); this.light(25, -118, 50, [0.4, 1.1, 1.3], 0.42)
     this.light(73, -20, 40, [0.4, 1.1, 1.3], 0.25)

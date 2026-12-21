@@ -47,12 +47,22 @@ float cave(vec2 p){
   float x=p.x+(vn(p*.05+8.)-.5)*9., c=floor(x/23.), t=max(0.,1.-abs(fract(x/23.)-.5)*2.3);
   d+=t*(up*46.*pow(h1(vec2(c,71.)),1.8)+dn*30.*pow(h1(vec2(c,72.)),1.8));
   return d; }
+float depth(vec2 p){ return p.y-ground(p.x)+.5+(fbm(p*vec2(.008,.02))-.5)*46.; }
+// Small caves: below zero is open air. They start well under the dirt.
+float pocket(vec2 p){
+  float lim=.335*smoothstep(40.,130.,abs(p.x))*smoothstep(${DIRT+45}.,${DIRT+90}.,depth(p))*(1.-smoothstep(300.,370.,p.y));
+  return fbm(p*vec2(.013,.022)+90.)-lim; }
+// True when a buried thing this size sits whole in the ground, clear of caves, shaft and surface.
+bool whole(vec2 c, float R){
+  if(abs(c.x)<R+15. || c.y-ground(c.x)<R+8.) return false;
+  for(int i=0;i<8;i++){ float a=float(i)*.7854; vec2 q=c+R*vec2(cos(a),sin(a)); if(cave(q)<4. || pocket(q)<.02) return false; }
+  return true; }
 float gHollow; // 1 where this pixel is open air (caves, the shaft)
 float mat(vec2 p, out vec3 col, out float em){
   gHollow = 0.;
   em = 0.;
   float d = p.y - ground(p.x) + .5;
-  float dd = d + (fbm(p*vec2(.008,.02))-.5)*46.;
+  float dd = depth(p);
   vec2 w = p + (vec2(vn(p*.035), vn(p*.035+40.))-.5)*16.;
   vec3 base; float s; 
   if(dd<${DIRT + 50}.){ base=vec3(.40,.385,.37); s=17.; }
@@ -91,10 +101,11 @@ float mat(vec2 p, out vec3 col, out float em){
   for(int k=0;k<2;k++){
     vec2 cs=vec2(88.,56.); vec2 q0=p+float(k)*vec2(44.,28.); vec2 id=floor(q0/cs)+float(k)*31.;
     float r=h1(id+3.);
-    if(r<.42 && dd>14. && dd<150.){
+    if(r<.42 && dd<230.){
       vec2 c=(floor(q0/cs)+.5)*cs+(h2(id)-.5)*vec2(30.,18.); float an=(h1(id+9.)-.5)*1.5;
       vec2 q=q0-c; q=vec2(cos(an)*q.x+sin(an)*q.y, -sin(an)*q.x+cos(an)*q.y);
       vec2 hs=vec2(9.+15.*h1(id+4.), 4.+4.*h1(id+5.));
+      if(abs(q.x)<hs.x+7. && abs(q.y)<hs.y && p.y-q0.y+c.y-ground(p.x)<150. && whole(p-q0+c,hs.x+3.)){
       float bite = (vn(q*.25+id)-.4)*5.;
       if(abs(q.x)<hs.x-max(bite,0.) && abs(q.y)<hs.y){
         float g=vn(q*.4+id*7.);
@@ -102,7 +113,7 @@ float mat(vec2 p, out vec3 col, out float em){
         if(q.y<-hs.y+1.5) col*=1.25; if(q.y>hs.y-1.5) col*=.6;
         if(h1(floor(q/2.)+id)>.93) col*=.55;
         hgt=1.25+g*.2; }
-      else if(abs(q.x)<hs.x+7. && (abs(q.y-1.5)<.6||abs(q.y+2.)<.6)){ col=vec3(.50,.27,.16); hgt=1.; }
+      else if(abs(q.y-1.5)<.6||abs(q.y+2.)<.6){ col=vec3(.50,.27,.16); hgt=1.; } }
     }
   }
 
@@ -119,15 +130,20 @@ float mat(vec2 p, out vec3 col, out float em){
       col = mix(vec3(.50,.27,.08), vec3(1.,.80,.32), facet); em = facet>.6 ? .5 : .12; hgt=1.6-o.x*1.4; }
     else col = mix(col, col*vec3(1.25,.95,.62), rich); }
 
+  // static ore: rare white crystals, only deep down
+  float z2 = vn(p*.031+140.);
+  if(dd>300. && z2>.86){ vec3 so=voro(w/6.+50.);
+    if(so.x<.40 && so.z>.35){ float f=floor((1.-so.x/.40)*3.+h1(floor(p/2.)))/3.; col=mix(vec3(.30,.32,.42),vec3(.92,.97,1.),min(f,1.)); em=f>.6?.7:.1; hgt=1.7-so.x*2.; } }
+
   // boulders: big round stones of other rock
   for(int k=0;k<2;k++){
     vec2 cs=vec2(132.,104.); vec2 q0=p+float(k)*vec2(66.,52.); vec2 id=floor(q0/cs)+float(k)*57.;
     float r=h1(id+21.);
-    if(r<.46 && dd>34.){
+    if(r<.46){
       vec2 q=q0-(floor(q0/cs)+.5)*cs-(h2(id+6.)-.5)*vec2(44.,34.);
       float R=8.+16.*h1(id+8.)*h1(id+8.)+2.; vec2 e=q*vec2(.8,1.05); float ang=atan(e.y,e.x);
       float rr=length(e)+sin(ang*3.+r*40.)*R*.07+sin(ang*7.+r*90.)*R*.035;
-      if(rr<R){
+      if(rr<R && whole(p-q,R*1.4)){
         vec3 st = r<.13?vec3(.52,.50,.49): r<.25?vec3(.43,.31,.27): r<.36?vec3(.27,.34,.36): vec3(.36,.32,.42);
         float dome=sqrt(max(0.,1.-rr*rr/(R*R)));
         float ck=abs(vn(q*.16+id*3.)-.5);
@@ -139,15 +155,13 @@ float mat(vec2 p, out vec3 col, out float em){
   }
   // fossils: coiled shells
   { vec2 cs=vec2(260.,190.); vec2 id=floor(p/cs); float r=h1(id+33.);
-    if(r<.5 && dd>40.){ vec2 q=p-(id+.5)*cs-(h2(id+2.)-.5)*vec2(120.,90.); float R=9.+7.*h1(id+5.), l=length(q);
-      if(l<R){ float a=atan(q.y,q.x)/6.2832; float sp=fract(log(l+1.)*1.55-a); bool wall=sp<.22; bool ribs=fract(a*22.+log(l+1.)*2.)<.3;
+    if(r<.5){ vec2 q=p-(id+.5)*cs-(h2(id+2.)-.5)*vec2(120.,90.); float R=9.+7.*h1(id+5.), l=length(q);
+      if(l<R && whole(p-q,R+1.)){ float a=atan(q.y,q.x)/6.2832; float sp=fract(log(l+1.)*1.55-a); bool wall=sp<.22; bool ribs=fract(a*22.+log(l+1.)*2.)<.3;
         col=vec3(.62,.57,.48)*(wall?.42:ribs?.78:1.05); hgt=wall?.5:1.3; em=0.; if(l>R-1.2) col*=.5; } } }
   // hollow pockets
-  float cv = fbm(p*vec2(.013,.022)+90.);
-  float keep = smoothstep(40.,130.,abs(p.x)) ;
-  float lim = .335*keep*smoothstep(50.,110.,dd)*(1.-smoothstep(280.,350.,p.y));
-  if(cv<lim){ gHollow=1.; col*=.24; em=0.; hgt*=.25; }
-  else if(cv<lim+.012*step(.05,lim)){ col*=1.35; hgt=1.4; }
+  float cv = pocket(p);
+  if(cv<0.){ gHollow=1.; col*=.24; em=0.; hgt*=.25; }
+  else if(cv<.012 && dd>${DIRT + 60}. && p.y<360.){ col*=1.35; hgt=1.4; }
 
   // the great cave, wrapped in glowing mycelium
   float dc=cave(p);

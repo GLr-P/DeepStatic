@@ -34,10 +34,11 @@ m.field = m.field.filter((g) => view.solid(g.x, g.y)) // the caves may have chan
 const { s } = view.atlas
 const gemUrl = GEM_RGB.map((_, i) => spriteUrl(view.atlas.canvas, s['gem' + i]))
 ;($('ic-ore') as HTMLImageElement).src = spriteUrl(view.atlas.canvas, s.oreicon)
+;($('ic-rare') as HTMLImageElement).src = spriteUrl(view.atlas.canvas, s.staticicon)
 ;($('ic-gem') as HTMLImageElement).src = gemUrl[0]
 ;($('ic-money') as HTMLImageElement).src = spriteUrl(view.atlas.canvas, s.coin)
 
-;($('ic-bar') as HTMLImageElement).src = spriteUrl(view.atlas.canvas, s.bar, 12)
+;($('ic-bar') as HTMLImageElement).src = spriteUrl(view.atlas.canvas, s.bar, 14)
 
 // ------------------------------------------------------------------ counts over the buildings
 const PLACES = ['drill', 'forge', 'jeweler'] as const
@@ -46,17 +47,17 @@ const spots = PLACES.map((b) => {
   open.type = 'button'
   open.className = 'open'
   open.setAttribute('aria-label', `${b[0].toUpperCase()}${b.slice(1)} info and upgrades`)
-  open.textContent = '↑'
+  open.innerHTML = `<img class="tool" src="${spriteUrl(view.atlas.canvas, s.wrench, 15)}" alt=""><img class="lit" src="${spriteUrl(view.atlas.canvas, s.wrenchlit, 15)}" alt="">`
   open.addEventListener('click', () => (shown === b ? closePanel() : openPanel(b)))
   el.firstElementChild!.append(open)
   return { b, el, open, docked: false }
 })
 /** Keep each count above its building; when the building is out of view its count waits in the top bar. */
 function placeSpots() {
-  const k = Math.min(1, Math.max(0.62, view.cam.zoom / 1.45)), bar = $('top').getBoundingClientRect()
+  const k = Math.min(1, Math.max(0.62, view.cam.zoom / 1.45)), bar = $('top').getBoundingClientRect(), cash = Math.max(110, $('moneypill').getBoundingClientRect().right)
   for (const q of spots) {
     const p = view.toScreen(TAG[q.b].x, TAG[q.b].y), top = p.y - 58 * k
-    const out = p.x < 40 || p.x > innerWidth - 40 || top < 4 || p.y > innerHeight || (top < bar.bottom && p.x - 80 * k < 150)
+    const out = p.x < 40 || p.x > innerWidth - 40 || top < 4 || p.y > innerHeight || (top < bar.bottom && p.x - (q.el.offsetWidth / 2) * k < cash)
     if (out !== q.docked) {
       q.docked = out
       q.el.classList.toggle('docked', out)
@@ -80,6 +81,7 @@ const STATS: Record<M.Place, () => [string, string][]> = {
 const VALUE: Record<M.UpgradeId, [string, (q: M.Mine) => string]> = {
   motor: ['ore/s', (q) => fmt(M.perSec(q))], bit: ['ore per click', (q) => fmt(M.perTap(q))],
   scanner: ['per gem', (q) => sec((M.GEM_EVERY[0] + M.GEM_EVERY[1]) / 2 / M.gemSpeed(q))],
+  sensor: ['static ore', (q) => `${+(M.staticChance(q) * 100).toFixed(1)}%`],
   heat: ['per ingot', (q) => sec(M.smeltSec(q))], moulds: ['ore per ingot', (q) => `${M.barOre(q)}`], rack: ['ingots stored', (q) => `${M.maxBars(q)}`],
   cut: ['per ring', (q) => `$${fmt(M.ringPrice(q))}`], hands: ['per ring', (q) => sec(M.craftSec(q))], counter: ['rings on show', (q) => `${M.maxRings(q)}`],
 }
@@ -110,6 +112,8 @@ function openPanel(b: M.Place) {
     })
     return { u, el, lvl: el.querySelector('em')!, now: el.querySelector('small')!, cost: el.querySelector('span')! }
   })
+  $('p-sell').hidden = b !== 'drill'
+  $('p-auto').hidden = b !== 'jeweler'
   $('p-ups').replaceChildren(...rows.map((r) => r.el))
   $('panel').hidden = false
   document.body.classList.add('paneled')
@@ -123,12 +127,25 @@ function closePanel() {
 function updatePanel() {
   for (const q of spots) {
     q.open.hidden = q.b !== 'drill' && !m[q.b]
-    q.open.classList.toggle('can', M.UPGRADES.some((u) => u.at === q.b && M.canUpgrade(m, u.id)))
+    q.open.classList.toggle('can', M.UPGRADES.some((u) => u.at === q.b && M.canUpgrade(m, u.id)) || (q.b === 'jeweler' && m.jeweler && !m.auto && m.gems >= M.AUTO_COST))
     q.open.classList.toggle('on', shown === q.b)
   }
   if (!shown) return
   STATS[shown]().forEach(([, v], i) => { stats[i].textContent = v })
   $('p-cash').textContent = `$${fmt(m.money)}`
+  if (shown === 'drill') {
+    const n = M.extraOre(m), kept = M.keptOre(m)
+    sellRow('sell-ore', fmt(n), kept ? `keeps ${kept} for the forge` : `$1 for ${M.ORE_LOT}`, n / M.ORE_LOT)
+    sellRow('sell-static', fmt(m.rare), `$${M.STATIC_PRICE} each`, m.rare * M.STATIC_PRICE)
+  }
+  if (shown === 'jeweler') {
+    $('auto-buy').hidden = m.auto
+    $('auto-switch').hidden = !m.auto
+    ;($('auto-buy') as HTMLButtonElement).disabled = m.gems < M.AUTO_COST
+    $('auto-buy').querySelector('i')!.textContent = `${M.AUTO_COST}`
+    $('auto-switch').setAttribute('aria-checked', String(m.autoOn))
+    $('auto-switch').querySelector('small')!.textContent = m.autoOn ? 'On: uses gems and ingots as they come' : 'Off: click the jeweler for each ring'
+  }
   for (const r of rows) {
     const id = r.u.id, max = M.maxed(m, id), [unit, value] = VALUE[id]
     r.lvl.textContent = `Lv ${m.up[id]}`
@@ -137,6 +154,31 @@ function updatePanel() {
     r.el.disabled = !M.canUpgrade(m, id)
   }
 }
+;($('ic-auto') as HTMLImageElement).src = gemUrl[0]
+$('auto-buy').addEventListener('click', () => {
+  if (!M.buyAuto(m)) return
+  view.sparks(TAG.jeweler.x, TAG.jeweler.y + 20, [1, 0.5, 0.9], 30)
+  update()
+  save()
+})
+$('auto-switch').addEventListener('click', () => { m.autoOn = !m.autoOn; update(); save() })
+function sellRow(id: string, count: string, note: string, pay: number) {
+  const el = $(id) as HTMLButtonElement
+  el.querySelector('em')!.textContent = count
+  el.querySelector('small')!.textContent = note
+  el.querySelector('span')!.textContent = `$${fmt(pay)}`
+  el.disabled = pay <= 0
+}
+for (const [id, sell] of [['sell-ore', M.sellOre], ['sell-static', M.sellStatic]] as const) $(id).addEventListener('click', () => {
+  const paid = sell(m)
+  if (!paid) return
+  view.callHauler()
+  const p = view.toScreen(73, -50)
+  float(`+$${fmt(paid)}`, p.x, p.y)
+  pop('moneypill')
+  update()
+  save()
+})
 $('p-close').addEventListener('click', closePanel)
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePanel() })
 
@@ -194,7 +236,8 @@ function float(text: string, x: number, y: number, ore = false) {
 function drill(x: number, y: number) {
   const got = M.tapDrill(m)
   view.bite(view.toWorld(x, y).y)
-  float(`+${fmt(got)}`, x + (Math.random() - 0.5) * 34, y - 16, true)
+  if (got.rare) view.strike()
+  float(`+${fmt(got.ore)}`, x + (Math.random() - 0.5) * 34, y - 16, true)
   update()
 }
 function pop(id: string) { const el = $(id); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop') }
@@ -202,20 +245,22 @@ function pop(id: string) { const el = $(id); el.classList.remove('pop'); void el
 function update() {
   $('ore').textContent = fmt(Math.floor(m.ore))
   $('rate').textContent = `${fmt(M.perSec(m))} ore/s`
+  $('rare').textContent = fmt(m.rare)
+  $('rarepill').hidden = !m.rareFound
   $('gems').textContent = fmt(m.gems)
   $('gemword').textContent = m.gems === 1 ? 'gem' : 'gems'
   $('bars').textContent = `${m.bars}/${M.maxBars(m)}`
   $('spot-forge').hidden = !m.forge
   updatePanel()
   $('money').textContent = `$${fmt(m.money)}`
-  $('moneypill').hidden = !m.forge && !m.jeweler && !m.money
+  $('moneypill').hidden = !m.forge && !m.jeweler && !m.money && m.ore < M.ORE_LOT
   for (const c of cards) {
     c.el.hidden = m[c.b]
     c.el.disabled = !M.canBuild(m, c.b)
     c.cost.textContent = `${Math.min(m.gems, M.BUILD_COST[c.b])}/${M.BUILD_COST[c.b]}`
   }
   const say = m.gemsFound === 0 && m.field.length ? 'Gem found. Tap it!'
-    : m.jeweler && !m.sold && !m.rings.length && M.jewelerState(m) === 'ready' ? 'Tap the jeweler to make a ring' : ''
+    : m.jeweler && !m.sold && !m.rings.length && !m.autoOn && M.jewelerState(m) === 'ready' ? 'Tap the jeweler to make a ring' : ''
   $('hint').hidden = !say || !$('tip').hidden
   $('hint').textContent = say
 }
@@ -317,12 +362,13 @@ function frame(t: number) {
   if (real > 2) {
     const r = M.offline(m, real)
     if (real > 120) {
-      $('away-text').innerHTML = `The drill ran for <b>${fmtTime(r.seconds)}</b> and dug <b>${fmt(r.ore)} ore</b>.${r.money ? ` Rings sold for <b>$${fmt(r.money)}</b>.` : ''}`
+      $('away-text').innerHTML = `The drill ran for <b>${fmtTime(r.seconds)}</b> and dug <b>${fmt(r.ore)} ore</b>${r.rare ? ` and <b>${fmt(r.rare)} static ore</b>` : ''}.${r.money ? ` Rings sold for <b>$${fmt(r.money)}</b>.` : ''}`
       $('away').hidden = false
     }
   } else {
     for (const e of M.tick(m, real, Math.random, view.solid)) {
       if (e.type === 'gem') view.reveal(e.gem.x, e.gem.y, e.gem.kind)
+      else if (e.type === 'static') { view.strike(); pop('rarepill') }
       else if (e.type === 'ring') view.sparks(PLACE.jeweler.x + 54, -20, GEM_RGB[e.kind].map((v) => v / 255), 20)
       else if (e.type === 'sale') sold(e.x, e.paid)
       else if (e.type === 'drop') view.sparks(M.SPOT.jeweler, -8, [1, 0.7, 0.3], 8)

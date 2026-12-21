@@ -19,12 +19,21 @@
       <header id="top">
         <div class="pill" id="moneypill" hidden><img id="ic-money" alt="Money"><div><b id="money">$0</b><small>cash</small></div></div>
       </header>
-      <div class="spot" id="spot-drill"><div class="pill"><img id="ic-ore" alt="Ore"><div><b id="ore">0</b><small id="rate"></small></div></div></div>
+      <div class="spot" id="spot-drill"><div class="pill"><img id="ic-ore" alt="Ore"><div><b id="ore">0</b><small id="rate"></small></div><span id="rarepill" hidden><img id="ic-rare" alt="Static ore"><b id="rare">0</b></span></div></div>
       <div class="spot" id="spot-forge"><div class="pill" id="barpill"><img id="ic-bar" alt="Ingots"><div><b id="bars">0</b><small>ingots</small></div></div></div>
       <div class="spot" id="spot-jeweler"><div class="pill" id="gempill"><img id="ic-gem" alt="Gems"><div><b id="gems">0</b><small id="gemword">gems</small></div></div></div>
       <aside id="panel" hidden>
         <header><h2 id="p-name"></h2><button id="p-close" type="button" aria-label="Close">×</button></header>
         <dl id="p-stats"></dl>
+        <section id="p-sell">
+          <h3>Sell</h3>
+          <button id="sell-ore" type="button" class="up sell"><b>Extra ore</b><em></em><small></small><span></span></button>
+          <button id="sell-static" type="button" class="up sell"><b>Static ore</b><em></em><small></small><span></span></button>
+        </section>
+        <section id="p-auto">
+          <button id="auto-buy" type="button" class="up"><b>Auto-make rings</b><em></em><small>No more clicking for each ring</small><span><img id="ic-auto" alt="Gems"><i></i></span></button>
+          <button id="auto-switch" type="button" class="up sell" role="switch"><b>Auto-make rings</b><em></em><small></small><span class="switch"></span></button>
+        </section>
         <h3>Upgrades <span id="p-cash"></span></h3>
         <div id="p-ups"></div>
       </aside>

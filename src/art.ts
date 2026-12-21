@@ -82,8 +82,8 @@ export function buildAtlas() {
     [0, -2, -1, 2, 1].forEach((step, f) => { add(name + f, 17, 24, (p) => draw(p, step, f === 2 || f === 4 ? 1 : 0)); outline(name + f) })
   }
   /** A solid shape, lit from the top left. */
-  const shape = (p: Pen, c: RGB, has: (x: number, y: number) => boolean) => {
-    for (let y = 1; y < 23; y++) for (let x = 1; x < 16; x++) if (has(x, y))
+  const shape = (p: Pen, c: RGB, has: (x: number, y: number) => boolean, w = 16, h = 23) => {
+    for (let y = 1; y < h; y++) for (let x = 1; x < w; x++) if (has(x, y))
       p.px(x, y, 1, 1, c, !has(x, y - 1) || !has(x - 1, y) ? 1.4 : !has(x, y + 1) || !has(x + 1, y) ? 0.6 : 0.95 + r() * 0.1)
   }
   const leg = (p: Pen, c: RGB, x: number, top: number, d: number, k = 1) => p.line(x, top, x + d, 22, 1, c, k)
@@ -93,18 +93,32 @@ export function buildAtlas() {
     shape(p, CONC, (x, y) => x > 2 && x < 15 && y > 8 - up && y < 16 - up)
     p.hazard(3, 14 - up, 12, 2); p.glow(11, 11 - up, 2, 2, CYAN)
   })
-  // works the forge: a horned lump of cooling rock, still molten inside
+  // works the forge: a little iron stove on stubby legs, fire behind its grate
   creature('smith', (p, d, up) => {
-    leg(p, [92, 62, 58], 6, 19, d); leg(p, [92, 62, 58], 11, 19, -d)
-    shape(p, [92, 62, 58], (x, y) => { const v = y + up; return ((x - 8) / 6.6) ** 2 + ((v - 14) / 6.2) ** 2 < 1 || (v > 3 && v < 11 && (x === 3 + (v < 6 ? 0 : 1) || x === 13 - (v < 6 ? 0 : 1))) })
-    for (const [x, y] of [[4, 15], [5, 16], [6, 16], [7, 17], [8, 17], [9, 16]]) p.glow(x, y - up, 1, 1, [255, 122, 40])
-    p.glow(9, 11 - up, 3, 2, [255, 206, 96])
+    const iron: RGB = [96, 106, 132]
+    p.px(5 + Math.sign(d), 19, 2, 4, iron, 0.8); p.px(11 - Math.sign(d), 19, 2, 4, iron, 0.6)
+    shape(p, iron, (x, y) => { const v = y + up; return (v > 7 && v < 20 && x > 2 && x < 15 && !((v === 8 || v === 19) && (x === 3 || x === 14))) || (v > 5 && v < 9 && x > 4 && x < 13) || (v > 1 && v < 8 && x > 4 && x < 8) || (v === 2 && x > 3 && x < 9) })
+    p.px(3, 12 - up, 12, 1, INK, 1.4)
+    p.glow(9, 9 - up, 1, 2, [255, 214, 120]); p.glow(12, 9 - up, 1, 2, [255, 214, 120])
+    p.px(6, 14 - up, 8, 4, INK)
+    for (const x of [7, 9, 11, 13]) if (x < 13) { p.glow(x, 15 - up, 1, 1, [255, 190, 80]); p.glow(x, 16 - up, 1, 1, [255, 116, 36]) }
+    p.glow(5, 1 + (up ? 0 : 1), 1, 1, [255, 150, 60])
   })
   // makes the rings: a floating crystal with one wide eye and two shards circling it
   creature('gemmer', (p, d, up) => {
     shape(p, [122, 92, 172], (x, y) => Math.abs(x - 8) / 5.4 + Math.abs(y + up - 11) / 8.6 < 1)
     p.px(6, 10 - up, 6, 3, INK); p.glow(8, 10 - up, 3, 3, [255, 150, 232]); p.px(9, 11 - up, 1, 1, INK)
     p.glow(2, 7 + up + d, 1, 2, [196, 140, 255]); p.glow(14, 14 - up - d, 1, 2, [196, 140, 255])
+  })
+  // buys the ore: a ray that glides in with a crate slung below
+  ;[0, 1].forEach((f) => {
+    add('hauler' + f, 35, 26, (p) => {
+      p.line(12, 10, 10, 18, 1, STEEL); p.line(22, 10, 24, 18, 1, STEEL)
+      shape(p, [86, 100, 134], (x, y) => { const a = Math.abs(x - 17); return (a / 10) ** 2 + ((y - 9) / 5.2) ** 2 < 1 || (a > 7 && a < 17 && Math.abs(y - (8 + (f ? 1 : -1) * (a - 7) * 0.45)) < 2.4 - (a - 7) * 0.12) }, 34, 25)
+      p.block(9, 17, 17, 8, CONC, 0); p.hazard(10, 20, 15, 2)
+      p.glow(21, 7, 3, 2, CYAN); p.glow(15, 11, 1, 1, GEM_RGB[3]); p.glow(12, 10, 1, 1, GEM_RGB[3])
+    })
+    outline('hauler' + f)
   })
   // customers
   creature('cust0', (p, d, up) => { // a leaning slab with a slit of light
@@ -150,7 +164,15 @@ export function buildAtlas() {
   })
   for (let f = 0; f < 3; f++) add('fire' + f, 10, 11, (p) => { for (let i = 0; i < 10; i++) { const h = Math.round(5 + 3 * Math.sin(i * 1.3 + f * 2.1) + r() * 2); for (let j = 0; j < h; j++) p.glow(i, 10 - j, 1, 1, j < 3 ? [255, 236, 160] : j < 6 ? [255, 170, 60] : [240, 92, 36]) } })
   add('anvil', 13, 8, (p) => { p.px(0, 0, 13, 3, INK); p.px(1, 0, 12, 2, STEEL, 1.3); p.px(4, 3, 5, 2, STEEL, 0.7); p.px(2, 5, 9, 3, INK); p.px(3, 5, 7, 2, STEEL, 0.8) })
-  add('hammer', 8, 7, (p) => { p.px(0, 3, 5, 1, RUST); p.px(4, 1, 4, 5, INK); p.px(5, 2, 2, 3, STEEL, 1.5) })
+  // The smith's hammer, swinging around its grip at (5, 13): 0 is raised, 3 has struck.
+  ;[-82, -56, -28, 0].forEach((deg, f) => {
+    add('hammer' + f, 19, 18, (p) => {
+      const a = (deg * Math.PI) / 180, c = Math.cos(a), n = Math.sin(a)
+      p.line(5, 13, 5 + c * 9, 13 + n * 9, 1, RUST, 1.2)
+      for (let y = 0; y < 18; y++) for (let x = 0; x < 19; x++) { const u = (x - 5) * c + (y - 13) * n, v = -(x - 5) * n + (y - 13) * c; if (Math.abs(u - 9) < 1.9 && Math.abs(v) < 3.2) p.px(x, y, 1, 1, STEEL, v < -1 ? 1.7 : 1.25) }
+    })
+    outline('hammer' + f)
+  })
   // Jeweler: a cantilevered kiosk, wide lit counter, a cut-stone sign on the roof.
   add('jeweler', 88, 70, (p) => {
     p.block(6, 28, 78, 42); p.block(0, 20, 88, 11, [168, 164, 164], 0); p.px(4, 31, 80, 2, INK)
@@ -169,8 +191,18 @@ export function buildAtlas() {
   })
   add('counter', 50, 14, (p) => { p.block(0, 2, 50, 12, [120, 116, 124], 0); p.px(0, 0, 50, 3, INK); p.px(1, 0, 48, 2, [176, 150, 120]); p.hazard(3, 11, 44, 1) })
   add('crucible', 8, 7, (p) => { p.px(0, 0, 8, 7, INK); p.px(1, 1, 6, 5, STEEL, 0.8); p.glow(1, 0, 6, 2, [255, 190, 80]) })
-  const bar = (p: Pen, hot: boolean) => { p.px(0, 0, 10, 5, INK); if (hot) { p.glow(1, 1, 8, 3, [255, 150, 50]); p.glow(2, 1, 6, 1, [255, 226, 140]) } else { p.px(1, 1, 8, 3, GOLD, 0.85); p.px(2, 1, 6, 1, [255, 236, 170]) } }
-  add('barhot', 10, 5, (p) => bar(p, true)); add('bar', 10, 5, (p) => bar(p, false))
+  // An ingot: bright top face with a pressed stamp, darker sloped front, a glint on the corner.
+  ;[false, true].forEach((hot) => add(hot ? 'barhot' : 'bar', 14, 8, (p) => {
+    const put = (x: number, y: number, w: number, c: RGB) => (hot ? p.glow(x, y, w, 1, c) : p.px(x, y, w, 1, c))
+    const [lip, top, stamp, edge, front, low]: RGB[] = hot
+      ? [[255, 246, 200], [255, 206, 104], [255, 150, 50], [255, 232, 160], [255, 128, 40], [206, 70, 26]]
+      : [[255, 240, 176], [246, 194, 74], [176, 118, 36], [255, 224, 128], [206, 142, 46], [146, 92, 32]]
+    p.px(3, 0, 8, 1, INK); p.px(2, 1, 10, 2, INK); p.px(1, 3, 12, 2, INK); p.px(0, 5, 14, 3, INK)
+    put(3, 1, 8, lip); put(3, 2, 8, top); put(5, 2, 4, stamp)
+    put(2, 3, 10, edge); put(2, 4, 10, front); put(1, 5, 12, front); put(1, 6, 12, low)
+    put(3, 4, 2, edge); put(2, 5, 2, edge)
+    if (!hot) p.px(3, 1, 2, 1, [255, 255, 240])
+  }))
   GEM_RGB.forEach((col, k) => add('ring' + k, 11, 13, (p) => {
     for (let j = 0; j < 9; j++) for (let i = 0; i < 9; i++) { const d = Math.hypot(i - 4, j - 4); if (d > 2.5 && d < 4.4) p.px(1 + i, 4 + j, 1, 1, GOLD, i + j < 7 ? 1.1 : 0.72) }
     p.glow(3, 1, 5, 2, col); p.glow(4, 0, 3, 1, col.map((v) => (v + 510) / 3) as RGB); p.glow(4, 3, 3, 1, col); p.glow(5, 4, 1, 1, col); p.glow(4, 1, 1, 1, [255, 255, 255])
@@ -284,6 +316,17 @@ export function buildAtlas() {
   add('sign', 20, 24, (p) => { p.px(9, 10, 2, 14, INK); p.px(9, 10, 1, 14, STEEL); p.px(0, 0, 20, 12, INK); p.px(1, 1, 18, 10, YEL, 0.85); p.px(1, 1, 18, 1, YEL, 1.1); p.px(9, 3, 2, 4, INK); p.px(9, 8, 2, 1, INK); p.px(14, 7, 4, 4, INK) })
   for (let k = 0; k < 3; k++) add('grass' + k, 9, 7, (p) => { for (let i = 0; i < 6; i++) { const x = 1 + Math.floor(r() * 7), h = 2 + Math.floor(r() * 5); p.px(x, 7 - h, 1, h, [116, 120, 106], 0.6 + r() * 0.6) } })
   for (let k = 0; k < 3; k++) add('ore' + k, 5, 5, (p) => { p.px(1, 0, 3, 5, INK); p.px(0, 1, 5, 3, INK); p.px(1, 1, 3, 3, [120, 112, 108]); p.px(1, 1, 1, 1, [180, 170, 160]); p.glow(1 + k % 3, 1 + ((k * 2) % 3), 1, 1, GOLD); p.glow(2, 2, 2, 1, GOLD) })
+  const WRENCH = ['.......###...', '......###....', '......##....#', '......##...##', '......#######', '.....#######.', '....######...', '...####......', '..####.......', '.####........', '####.........', '###..........', '.#...........']
+  ;([['wrench', [186, 190, 200]], ['wrenchlit', [255, 208, 92]]] as const).forEach(([name, c]) => {
+    add(name, 15, 15, (p) => WRENCH.forEach((row, y) => [...row].forEach((q, x) => { if (q === '#') p.px(x + 1, y + 1, 1, 1, c as unknown as RGB, WRENCH[y - 1]?.[x] !== '#' ? 1.2 : WRENCH[y + 1]?.[x] !== '#' ? 0.62 : 0.92) })))
+    outline(name)
+  })
+  const PALE: RGB = [232, 244, 255]
+  add('static', 9, 9, (p) => { for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) { const d = Math.abs(x - 4) + Math.abs(y - 4) * 0.9; if (d < 3.4) { if (r() < 0.72) p.glow(x, y, 1, 1, PALE); else p.px(x, y, 1, 1, [70, 76, 98]) } else if (d < 4.6) p.px(x, y, 1, 1, INK) } })
+  add('staticicon', 14, 13, (p) => {
+    const W = [3, 5, 9, 11, 13, 14, 14, 13, 13, 11, 9, 5]
+    W.forEach((w, j) => { const x = (14 - w) >> 1; for (let i = 0; i < w; i++) { const e = i === 0 || i === w - 1 || j === 0 || j === 11; p.px(x + i, j, 1, 1, e ? INK : r() < 0.6 ? PALE : [96, 106, 138], e ? 1 : 1.05 - (j / 12) * 0.25) } })
+  })
   GEM_RGB.forEach((col, k) => add('gem' + k, 13, 15, (p) => {
     const W = [3, 7, 9, 11, 11, 11, 9, 9, 7, 5, 5, 3, 1]
     W.forEach((w, j) => {

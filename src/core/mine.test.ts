@@ -38,6 +38,34 @@ describe('mine', () => {
     for (let i = 0; i < 5; i++) M.tapDrill(m)
     expect(m.ore).toBe(5 * M.ORE_PER_TAP)
   })
+  it('digs up static ore now and then, more often with the sensor', () => {
+    const m = M.newMine()
+    for (let i = 0; i < 100; i++) M.tick(m, 0.1, () => 0.5)
+    expect(m.rare).toBe(0)
+    const got = M.tick(m, 0.1, () => 0)
+    expect(got.some((e) => e.type === 'static')).toBe(true)
+    expect(M.tapDrill(m, () => 0)).toEqual({ ore: 1, rare: 1 })
+    expect(m.rare).toBe(2)
+    const before = M.staticChance(m)
+    m.money = 1000
+    M.buyUpgrade(m, 'sensor')
+    expect(M.staticChance(m)).toBeGreaterThan(before)
+    expect(M.sellStatic(m)).toBe(2 * M.STATIC_PRICE)
+    expect(M.sellStatic(m)).toBe(0)
+    expect(m.rareFound).toBe(2)
+  })
+  it('sells extra ore in lots and leaves the forge its share', () => {
+    const m = M.newMine()
+    m.ore = 127.5
+    expect(M.sellOre(m)).toBe(12)
+    expect(m.ore).toBeCloseTo(7.5)
+    expect(M.sellOre(m)).toBe(0)
+    m.forge = true
+    m.ore = 127.5
+    expect(M.sellOre(m)).toBe(7)
+    expect(m.ore).toBeCloseTo(57.5)
+    expect(m.money).toBe(19)
+  })
   it('sells upgrades for cash, only where there is a building, up to their limit', () => {
     const m = M.newMine()
     expect(M.buyUpgrade(m, 'motor')).toBe(false)
@@ -56,7 +84,7 @@ describe('mine', () => {
     expect(again.up).toEqual(m.up)
   })
   it('every upgrade makes its number better', () => {
-    const read = (m: M.Mine) => [M.perSec(m), M.perTap(m), M.gemSpeed(m), -M.smeltSec(m), -M.barOre(m), M.maxBars(m), M.ringPrice(m), -M.craftSec(m), M.maxRings(m)]
+    const read = (m: M.Mine) => [M.perSec(m), M.perTap(m), M.gemSpeed(m), M.staticChance(m), -M.smeltSec(m), -M.barOre(m), M.maxBars(m), M.ringPrice(m), -M.craftSec(m), M.maxRings(m)]
     M.UPGRADES.forEach((u, i) => {
       const m = M.newMine(), before = read(m)
       m.forge = m.jeweler = true
@@ -101,6 +129,25 @@ describe('mine', () => {
     expect(m.stock).toBe(M.MAX_STOCK)
     expect(m.bars).toBe(M.MAX_BARS)
     expect(m.ore).toBeGreaterThan(500)
+  })
+  it('makes rings by itself once bought, only while switched on', () => {
+    const m = M.newMine()
+    m.forge = m.jeweler = true
+    m.gems = 49
+    expect(M.buyAuto(m)).toBe(false)
+    m.gems = 60
+    expect(M.buyAuto(m)).toBe(true)
+    expect(M.buyAuto(m)).toBe(false)
+    expect(m.gems).toBe(10)
+    run(m, 120)
+    expect(m.sold).toBeGreaterThan(2)
+    m.autoOn = false
+    run(m, 60)
+    const left = m.gems
+    run(m, 60)
+    expect(m.gems).toBe(left)
+    const again = M.loadMine(JSON.parse(JSON.stringify(m)))
+    expect([again.auto, again.autoOn]).toEqual([true, false])
   })
   it('serves a line of customers one at a time', () => {
     const m = M.newMine()
