@@ -126,7 +126,6 @@ export class Renderer {
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1])
     gl.viewport(0, 0, w, h)
     gl.useProgram(this.prog.bake.p)
-    gl.uniform4fv(this.prog.bake.u('uPk'), new Float32Array(S.POCKETS.flat()))
     gl.bindVertexArray(this.empty)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
     gl.deleteFramebuffer(fb)
@@ -353,9 +352,6 @@ export class Renderer {
     this.light(0, -4, 52, [1.3, 0.8, 0.3], 0.7)
     const blink = t % 1.8 < 0.25
     this.spr('dot', -1, -138, { w: 3, h: 2, tint: blink ? [1, 0.22, 0.2] : [0.3, 0.06, 0.07], glow: blink ? 1 : 0.05 })
-
-    // crystal hollows in the deep breathe slowly
-    for (const [x, y, r, k] of S.POCKETS) this.light(x, y, r * 4.2, S.POCKET_RGB[k], 1.25 + 0.3 * Math.sin(t * 0.9 + x))
 
     // the great cave: mycelium light around the rim, spores drifting up inside
     const C = S.CAVE, tint = (x: number) => { const q = Math.min(1, Math.max(0, (x + 90) / 280)); return [0.3 + 0.7 * q, 0.88 - 0.56 * q, 1 - 0.16 * q] }

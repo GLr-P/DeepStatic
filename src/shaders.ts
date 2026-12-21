@@ -7,11 +7,6 @@ export const SHAFT_BOTTOM = 158
 export const MAX_LIGHTS = 48
 /** The one big cave: centre and half size. */
 export const CAVE = { x: 40, y: 615, rx: 400, ry: 128 }
-/** Crystal hollows in the deep (keep them in solid rock, clear of CAVE): x, y, radius, colour (0 cyan, 1 magenta, 2 gold, 3 green). Drawn in the ground and lit by render.ts. */
-export const POCKETS: [number, number, number, number][] = [
-  [-265, 395, 12, 0], [345, 390, 13, 1], [215, 846, 11, 2], [-600, 650, 12, 3],
-]
-export const POCKET_RGB = [[0.3, 0.88, 1], [1, 0.34, 0.82], [1, 0.72, 0.28], [0.42, 1, 0.56]]
 
 export const FULL_VS = `#version 300 es
 void main(){ vec2 p = vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position = vec4(p*2.-1., 0., 1.); }`
@@ -36,7 +31,6 @@ vec3 voro(vec2 p){ vec2 n=floor(p), f=fract(p); float a=9., b=9., id=0.;
 float ground(float x){ float a=x<0.?smoothstep(80.,300.,-x):smoothstep(390.,560.,x);
   return floor(a*(-14.*sin(x*.011+1.)-9.*sin(x*.027+2.3)-3.*sin(x*.071))); }
 
-uniform vec4 uPk[${POCKETS.length}];
 // Distance to the nearest wandering line, in noise units.
 float thread(vec2 q){ float n=vn(q)*.7+vn(q*2.1+9.)*.3; vec2 e=vec2(.05,0.);
   vec2 g=vec2(vn(q+e.xy)*.7+vn((q+e.xy)*2.1+9.)*.3-n, vn(q+e.yx)*.7+vn((q+e.yx)*2.1+9.)*.3-n)/.05;
@@ -170,16 +164,6 @@ float mat(vec2 p, out vec3 col, out float em){
     }
     col=mix(col+sc*.05*near, sc, w); em=max(em*(1.-w), .8*w);
   }
-
-  // crystal hollows: points of light growing in from the walls
-  for(int i=0;i<${POCKETS.length};i++){ vec2 q=(p-uPk[i].xy)*vec2(.78,1.12); float l=length(q), R=uPk[i].z;
-    if(l<R*1.5){ float a=atan(q.y,q.x), n=(vn(p*.16)-.5)*5.; float wall=R+n-l;
-      if(wall>0.){ int kc=int(uPk[i].w); vec3 pc = kc==0?vec3(.3,.88,1.):kc==1?vec3(1.,.34,.82):kc==2?vec3(1.,.72,.28):vec3(.42,1.,.56);
-        float k=(a/6.2832+.5)*11.+(vn(vec2(a*1.6+9.,float(i)*3.))-.5)*1.3; float kid=mod(floor(k),11.); float tooth=1.-abs(fract(k)-.5)*2.2; float big=h1(vec2(kid,float(i)+3.)); float len=big<.3?1.5:(2.5+R*.95*big)*tooth;
-        col=vec3(.035,.035,.05)+pc*.03; em=0.; hgt=.2;
-        if(wall<len){ float side=fract(k)<(h1(vec2(kid,8.))>.5?.62:.38)?1.:.5; col=mix(pc*side,vec3(1.),wall>len*.6?.35:.0); em=.55; hgt=1.; }
-        else if(h1(p+3.)>.985){ col=pc; em=.7; } }
-      else if(wall>-2.){ col*=1.5; hgt=1.3; } } }
 
   // ashy grass lip
   float lip = 2.+floor(h1(vec2(floor(p.x/2.),4.))*4.);
