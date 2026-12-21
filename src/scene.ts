@@ -426,6 +426,14 @@ export class World {
     this.insetB = insetB
   }
 
+  /** Show only these stations (the rest of the base is hidden for now). */
+  showOnly(ids: C.StationId[]) {
+    for (const st of C.STATIONS) if (st.id !== 'drill') this.stations[st.id].group.visible = ids.includes(st.id)
+    for (const b of this.beltMeshes) b.userData.off = true
+  }
+
+  setZoom(k: number) { this.zoomK = k }
+
   /** Drag the map (css px). */
   pan(dx: number, dy: number) {
     if (this.mode !== 'base') return
@@ -640,7 +648,7 @@ export class World {
       const flow = g.flow[b.res]
       const show = built || (toMarket && g.levels[b.from] > 0)
       const belt = this.beltMeshes.find((x) => x.userData.belt === b)!
-      belt.visible = show && !toMarket
+      belt.visible = show && !toMarket && !belt.userData.off
       if (!show || flow <= 0) continue
       if (toMarket && !sellOn(b.res)) continue
       if (!toMarket && b.to === 'workshop' && g.use.workshop <= 0) continue

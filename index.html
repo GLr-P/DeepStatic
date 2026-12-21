@@ -16,92 +16,15 @@
   <body>
     <canvas id="view"></canvas>
     <div id="hud">
-      <div id="labels"></div>
       <header id="top">
-        <div class="pill cash"><img data-ic="coin" alt=""><div><span id="money" class="big">$0</span><small id="rate">+$0/s</small></div></div>
-        <div class="pill depth"><div><span id="depth" class="big">0 m</span><small id="stratum">Topsoil</small></div></div>
-        <div class="resbar">
-          <span><img data-ic="ore" alt=""><b id="res-ore">0</b></span>
-          <span><img data-ic="wood" alt=""><b id="res-wood">0</b></span>
-          <span><img data-ic="bars" alt=""><b id="res-bars">0</b></span>
-          <span><img data-ic="parts" alt=""><b id="res-parts">0</b></span>
-          <span><img data-ic="shard" alt=""><b id="res-shard">0</b></span>
-        </div>
+        <div class="pill cash"><img data-ic="ore" alt=""><div><span id="ore" class="big">0</span><small id="rate">0 ore/s</small></div></div>
+        <div class="pill depth"><div><span id="depth" class="big">0 m</span><small id="layer">Topsoil</small></div></div>
       </header>
-
-      <div id="raidhud" hidden>
-        <div class="rh-top"><b id="rh-title">RAID</b><small id="rh-wave"></small></div>
-        <div class="bar hull"><i id="rh-hull"></i><span id="rh-hulltext"></span></div>
-        <div class="bar boss" id="rh-bossbar" hidden><i id="rh-boss"></i><span>SEAL</span></div>
-        <button id="rh-skip" type="button" class="ghost">Skip to result</button>
-      </div>
-
-      <button id="pickbtn" class="pickbtn" type="button" hidden>
-        <span class="label">Choose a Core</span><b id="pickcount">1</b>
-      </button>
-
-      <section id="panel">
-        <div class="sheet-head"><h3 id="sheet-title">Base</h3><button id="sheet-close" type="button" aria-label="Close">✕</button></div>
-        <div class="sheet-body">
-          <div id="tab-base" class="tab">
-            <div class="buymode" id="buymode">
-              <span>Buy</span>
-              <button type="button" data-mode="1" class="on">x1</button>
-              <button type="button" data-mode="10">x10</button>
-              <button type="button" data-mode="max">Max</button>
-            </div>
-            <div id="stations"></div>
-            <div id="operators"></div>
-          </div>
-          <div id="tab-build" class="tab" hidden><div id="build-list"></div></div>
-          <div id="tab-skills" class="tab" hidden><p class="tip">Skills cost money and parts. Sell some materials at the Market to earn money.</p><div id="skills"></div></div>
-          <div id="tab-raids" class="tab" hidden>
-            <div class="raidhead">
-              <div><small>Next raid</small><b id="raid-tier">Tier 1</b><small id="raid-note"></small></div>
-              <div class="right"><small>Parts</small><b id="raid-parts">0</b><small id="raid-shards">0 shards</small></div>
-            </div>
-            <div class="row2">
-              <button id="raid-watch" type="button" class="primary">Watch raid</button>
-              <button id="raid-quick" type="button" class="ghost">Quick result</button>
-            </div>
-            <p id="raid-tip" class="tip"></p>
-            <h4>Armory <small>(costs parts)</small></h4>
-            <div id="armory"></div>
-            <button id="decode" type="button" class="decode">Decode signal</button>
-          </div>
-        </div>
-      </section>
-
-      <nav id="dock">
-        <button type="button" data-tab="base" data-icon="base"><img alt=""><span>Base</span></button>
-        <button type="button" data-tab="build" data-icon="core"><img alt=""><span>Cores</span><b id="dock-cores" class="badge" hidden></b></button>
-        <button type="button" data-tab="skills" data-icon="workshop"><img alt=""><span>Skills</span><b id="dock-skills" class="badge" hidden></b></button>
-        <button type="button" data-tab="raids" data-icon="raid"><img alt=""><span>Raids</span><b id="dock-raids" class="badge" hidden></b></button>
-      </nav>
-
+      <div id="layerbar"><i id="layerfill"></i><span id="layernext"></span></div>
+      <p id="taphint">Tap the mine</p>
+      <section id="shop"></section>
       <div id="floaters"></div>
       <div id="toast"></div>
-
-      <div id="pick" class="overlay" hidden>
-        <div class="sheet">
-          <h2 id="pick-title">Choose a Core</h2>
-          <p id="pick-sub" class="sub"></p>
-          <div id="pick-cards" class="cards"></div>
-          <div class="row">
-            <button id="reroll" type="button" class="ghost">Reroll</button>
-            <button id="pick-later" type="button" class="ghost">Later</button>
-          </div>
-        </div>
-      </div>
-
-      <div id="result" class="overlay" hidden>
-        <div class="sheet center">
-          <h2 id="result-title">Raid won</h2>
-          <div id="result-body" class="result-body"></div>
-          <button id="result-ok" type="button" class="primary">Back to base</button>
-        </div>
-      </div>
-
       <div id="away" class="overlay" hidden>
         <div class="sheet center">
           <h2>While you were away</h2>

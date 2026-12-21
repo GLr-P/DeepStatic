@@ -1,239 +1,170 @@
 import './style.css'
-import * as C from './core/content'
+import * as M from './core/mine'
 import * as G from './core/game'
-import * as R from './core/raid'
-import { fmt, money } from './format'
-import { Hud } from './ui'
+import { fmt, fmtTime } from './format'
+import { icon } from './pixel'
 import { World } from './scene'
 
-const SAVE_KEY = 'deepstatic.save.v6'
-interface Save { v: 6; game: object; savedAt: number }
+// The mine clicker. The bigger base (stations, Cores, raids, skills) stays in core/ for later; only the mine is shown.
 
-function load(): { game: G.Game; savedAt: number | null } {
+const SAVE_KEY = 'deepstatic.mine.v1'
+const $ = (id: string) => document.getElementById(id)!
+
+function load(): { m: M.Mine; savedAt: number | null } {
   try {
-    const raw = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as Save | null
-    if (raw?.v === 6) {
-      const game = G.loadGame(raw.game)
-      if (game) return { game, savedAt: Number(raw.savedAt) || null }
-    }
-  } catch { /* fresh start */ }
-  return { game: G.newGame(), savedAt: null }
+    const raw = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as { m: unknown; savedAt: number } | null
+    if (raw) return { m: M.loadMine(raw.m), savedAt: Number(raw.savedAt) || null }
+  } catch { /* fresh */ }
+  return { m: M.newMine(), savedAt: null }
 }
-
 const loaded = load()
-const g = loaded.game
-let s = G.computeStats(g)
-let mode: G.BuyMode = 1
-let raid: R.Raid | null = null
-let raidStats: C.Stats | null = null
-let raidEndT = 0
+const m = loaded.m
+const save = () => localStorage.setItem(SAVE_KEY, JSON.stringify({ m, savedAt: Date.now() }))
 
-const save = () => {
-  const data: Save = { v: 6, game: G.serializeGame(g), savedAt: Date.now() }
-  localStorage.setItem(SAVE_KEY, JSON.stringify(data))
-}
-const refresh = () => { s = G.computeStats(g) }
-
-const canvas = document.getElementById('view') as HTMLCanvasElement
+// The scene still draws a base; feed it a stand-in where only the mine is running.
+const canvas = $('view') as HTMLCanvasElement
 const world = new World(canvas)
+world.showOnly(['mine'])
+world.focus('mine')
+world.setZoom(0.55)
+const shim = G.newGame(1)
+for (const k of Object.keys(shim.levels) as (keyof typeof shim.levels)[]) shim.levels[k] = 0
+const shimStats = G.computeStats(shim)
+shimStats.drones = 0
 
-function openPick() {
-  const offer = G.currentOffer(g, s)
-  if (offer?.length) hud.showPick(g, s, offer)
+// ------------------------------------------------------------------ shop
+for (const el of document.querySelectorAll<HTMLImageElement>('img[data-ic]')) el.src = icon(el.dataset.ic!)
+document.body.style.setProperty('--ore-ic', `url(${icon('ore')})`)
+const ICON: Record<string, string> = { pick: 'mine', miner: 'ops', cart: 'ore', lift: 'base', drill: 'drill', dig: 'workshop', bore: 'smelter', core: 'core' }
+const rows: Record<string, { el: HTMLButtonElement; n: HTMLElement; cost: HTMLElement; gain: HTMLElement }> = {}
+for (const u of M.UPGRADES) {
+  const el = document.createElement('button')
+  el.type = 'button'
+  el.className = 'up'
+  el.innerHTML = `<img src="${icon(ICON[u.id])}" alt=""><div class="up-main"><b>${u.name}</b><small>${u.text}</small><small class="gain"></small></div><div class="up-buy"><span class="cost"></span><em></em></div>`
+  el.addEventListener('click', () => {
+    if (!M.buy(m, u.id)) return
+    el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop')
+    world.pulse('mine', M.milestone(m.owned[u.id]) > M.milestone(m.owned[u.id] - 1))
+    update()
+  })
+  $('shop').append(el)
+  rows[u.id] = { el, n: el.querySelector('em')!, cost: el.querySelector('.cost')!, gain: el.querySelector('.gain')! }
 }
 
-function finishRaid() {
-  if (!raid || !raidStats) return
-  const r = raid
-  const rw = G.raidReward(g, raidStats, r.tier, r.won)
-  if (r.won) G.applyRaidReward(g, r.tier, rw)
-  raid = null
-  raidStats = null
-  hud.raidHud(null)
-  refresh()
-  hud.showResult(r.tier, r.won, rw)
-  save()
+function update() {
+  $('ore').textContent = fmt(Math.floor(m.ore))
+  $('rate').textContent = `${fmt(M.perSec(m))} ore/s · ${fmt(M.perTap(m))} per tap`
+  const n = M.layer(m)
+  $('depth').textContent = `${fmt(M.depth(m))} m`
+  $('layer').textContent = `${M.layerName(n)} · ore x${fmt(M.mult(m))}`
+  const lo = n === 0 ? 0 : M.layerOre(n)
+  const frac = (m.total - lo) / (M.layerOre(n + 1) - lo)
+  ;($('layerfill') as HTMLElement).style.transform = `scaleX(${Math.min(1, frac)})`
+  $('layernext').textContent = `Next layer: ${M.layerName(n + 1)} (ore x${fmt(M.mult(m) * M.LAYER_MULT)})`
+  M.UPGRADES.forEach((u, i) => {
+    const r = rows[u.id]
+    r.el.hidden = !M.visible(m, u.id, i)
+    const c = M.cost(m, u.id)
+    r.cost.textContent = fmt(c)
+    r.n.textContent = m.owned[u.id] ? String(m.owned[u.id]) : ''
+    const next = [25, 50, 100].find((x) => x > m.owned[u.id])
+    r.gain.textContent = `+${fmt(M.gain(m, u.id))}${u.tap ? ' per tap' : ' /s'}${next ? ` · x2 at ${next}` : ''}`
+    r.el.disabled = m.ore < c
+  })
+  $('taphint').hidden = m.taps > 25
 }
 
-function startRaid(watch: boolean) {
-  if (raid) return
-  refresh()
-  raidStats = s
-  raid = R.newRaid(g.raidTier, s, (Date.now() ^ (g.raidTier * 7919)) >>> 0)
-  if (!watch) { R.resolve(raid, s); finishRaid(); return }
-  raidEndT = 0
-  hud.close()
-  world.setMode('raid')
-  hud.raidHud(raid)
-}
-
-const STATION_CYCLE: (C.StationId | null)[] = [null, ...C.STATION_IDS]
-
-const hud = new Hud({
-  buy: (id) => {
-    const before = g.levels[id]
-    const n = G.buyBulk(g, id, mode)
-    if (n > 0) {
-      refresh()
-      world.pulse(id, before === 0 || n >= 10)
-      const p = world.screenOf(id)
-      hud.float(before === 0 ? 'Built!' : `Lv ${g.levels[id]}`, p.x, p.y, C.TAGS[C.stationDef(id).tag].css, before === 0)
-      hud.update(g, s, mode)
-    }
-  },
-  skill: (id) => { if (G.buySkill(g, id)) { refresh(); hud.update(g, s, mode); hud.toast(C.skillDef(id)!.name, `Level ${G.skillLevel(g, id)}`, '#38e8ff'); save() } },
-  mode: (m) => { mode = m; hud.update(g, s, mode) },
-  toggleSell: (r) => { g.sell[r] = !g.sell[r]; hud.update(g, s, mode) },
-  togglePause: (id) => { g.paused[id] = !g.paused[id]; hud.update(g, s, mode) },
-  cycleOperator: (op) => {
-    const at = g.assign[op] ?? null
-    G.assignOperator(g, op, STATION_CYCLE[(STATION_CYCLE.indexOf(at) + 1) % STATION_CYCLE.length])
-    refresh()
-    hud.update(g, s, mode)
-    save()
-  },
-  openPick,
-  choose: (i) => {
-    if (!G.choose(g, i)) return
-    refresh()
-    hud.hidePick()
-    const c = C.coreDef(g.cores[g.cores.length - 1])!
-    hud.toast(c.name, C.TAGS[c.tags[0]].name + ' Core added', C.TAGS[c.tags[0]].css)
-    world.pulse('drill', true)
-    if (g.pendingPicks > 0) openPick()
-    hud.update(g, s, mode)
-    save()
-  },
-  reroll: () => { if (G.reroll(g, s)) openPick() },
-  closePick: () => hud.hidePick(),
-  armory: (id) => { if (G.buyArmory(g, id)) { refresh(); hud.update(g, s, mode) } },
-  decode: () => { if (G.decode(g)) { hud.update(g, s, mode); openPick() } },
-  raid: startRaid,
-  skip: () => {
-    if (!raid || !raidStats) return
-    R.resolve(raid, raidStats)
-    finishRaid()
-  },
-  closeResult: () => { hud.hideResult(); world.setMode('base') },
-  sheet: (_open, station) => {
-    world.focus(station)
-    requestAnimationFrame(resize)
-  },
+// ------------------------------------------------------------------ tapping
+let tapsRecent = 0
+canvas.addEventListener('pointerdown', (e) => {
+  const got = M.tap(m)
+  tapsRecent++
+  world.pulse('mine', false)
+  world.bump(0.05)
+  float(`+${fmt(got)}`, e.clientX + (Math.random() - 0.5) * 30, e.clientY - 10)
+  update()
 })
 
+function float(text: string, x: number, y: number, big = false) {
+  const el = document.createElement('div')
+  el.className = big ? 'floater big' : 'floater'
+  el.textContent = text
+  el.style.left = `${x}px`
+  el.style.top = `${y}px`
+  el.style.color = '#ffd23a'
+  const f = $('floaters')
+  f.append(el)
+  if (f.childElementCount > 40) f.firstElementChild?.remove()
+  el.addEventListener('animationend', () => el.remove())
+}
+
+let toastT = 0
+function toast(title: string, sub: string) {
+  const t = $('toast')
+  t.innerHTML = '<b></b><small></small>'
+  ;(t.firstElementChild as HTMLElement).textContent = title
+  ;(t.lastElementChild as HTMLElement).textContent = sub
+  t.style.setProperty('--c', '#ffd23a')
+  t.classList.add('show')
+  clearTimeout(toastT)
+  toastT = window.setTimeout(() => t.classList.remove('show'), 2600)
+}
+
 function resize() {
-  const p = hud.sheetInset()
-  world.resize(window.innerWidth, window.innerHeight, p.right, p.bottom)
+  const shop = $('shop').getBoundingClientRect()
+  const side = window.innerWidth >= 900
+  world.resize(window.innerWidth, window.innerHeight, side ? shop.width + 20 : 0, side ? 0 : window.innerHeight - shop.top)
 }
 window.addEventListener('resize', resize)
 
-// Touch and mouse: drag to pan, pinch or wheel to zoom, tap a building to open it.
-const ptrs = new Map<number, { x: number; y: number }>()
-let moved = 0
-let pinch = 0
-canvas.addEventListener('pointerdown', (e) => {
-  canvas.setPointerCapture(e.pointerId)
-  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY })
-  if (ptrs.size === 1) moved = 0
-  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y) }
-})
-canvas.addEventListener('pointermove', (e) => {
-  const p = ptrs.get(e.pointerId)
-  if (!p) return
-  const dx = e.clientX - p.x
-  const dy = e.clientY - p.y
-  p.x = e.clientX
-  p.y = e.clientY
-  if (ptrs.size === 1) { moved += Math.abs(dx) + Math.abs(dy); if (moved > 8) world.pan(dx, dy) }
-  else if (ptrs.size === 2) {
-    const [a, b] = [...ptrs.values()]
-    const d = Math.hypot(a.x - b.x, a.y - b.y)
-    if (pinch > 0) world.zoom(pinch / d)
-    pinch = d
-    moved = 99
-  }
-})
-const up = (e: PointerEvent) => {
-  if (ptrs.size === 1 && moved <= 8 && !raid) {
-    const id = world.pick(e.clientX, e.clientY)
-    if (id) hud.open('base', id)
-    else if (hud.isOpen) hud.close()
-  }
-  ptrs.delete(e.pointerId)
-}
-canvas.addEventListener('pointerup', up)
-canvas.addEventListener('pointercancel', (e) => ptrs.delete(e.pointerId))
-canvas.addEventListener('wheel', (e) => { e.preventDefault(); world.zoom(e.deltaY > 0 ? 1.1 : 0.9) }, { passive: false })
-
+// ------------------------------------------------------------------ loop
 let last = performance.now()
 let uiT = 0
-let statT = 0
 let saveT = 5
-let incomeT = 0
-let lastSt = G.stratumOf(g.depth)
-let lastPending = g.pendingPicks
+let lastLayer = M.layer(m)
 function frame(t: number) {
   const dt = Math.min(0.25, (t - last) / 1000)
   last = t
-  G.tick(g, s, dt)
-  statT -= dt
-  if (statT <= 0) { refresh(); statT = 1 }
-  const st = G.stratumOf(g.depth)
-  if (st > lastSt) {
-    lastSt = st
-    hud.toast(C.stratumName(st), `${fmt(st * C.STRATUM_M)} m · ore worth x${fmt(C.grade(st))}`, '#ffd23a')
-    const p = world.screenOf('drill')
-    hud.float(`${fmt(st * C.STRATUM_M)} m`, p.x, p.y, '#ffd23a', true)
+  M.tick(m, dt)
+  const n = M.layer(m)
+  if (n > lastLayer) {
+    lastLayer = n
+    toast(`${M.layerName(n)} reached`, `${fmt(n * M.LAYER_M)} m · all ore x${fmt(M.mult(m))}`)
+    world.pulse('mine', true)
+    world.bump(0.6)
+    const p = world.screenOf('mine')
+    float(`${fmt(n * M.LAYER_M)} m`, p.x, p.y, true)
   }
-  if (g.pendingPicks > lastPending && !hud.pickOpen && !raid) setTimeout(openPick, 900)
-  lastPending = g.pendingPicks
-  if (raid && raidStats) {
-    if (!raid.over) {
-      R.step(raid, raidStats, dt)
-      for (const e of raid.ev) world.raidFx(e)
-      raid.ev.length = 0
-    } else if ((raidEndT += dt) > 1.4) finishRaid()
-    if (raid) hud.raidHud(raid)
-  }
-  world.update(dt, g, s, raid)
-  if (!raid) hud.labels(g, (id) => world.screenOf(id))
-  // Cash pops over the market
-  incomeT -= dt
-  if (incomeT <= 0 && !raid && g.flow.money > 0 && g.levels.market > 0) {
-    incomeT = 2.5
-    const p = world.screenOf('market')
-    if (p.on) hud.float(`+${money(g.flow.money * 2.5)}`, p.x, p.y + 30, '#ffd23a')
-  }
+  // The stand-in base: the mine grows with upgrades and its glow follows how hard it's working.
+  shim.levels.mine = 1 + Object.values(m.owned).reduce((a, b) => a + b, 0)
+  shim.flow.ore = M.perSec(m) + tapsRecent * M.perTap(m)
+  tapsRecent *= 0.9
+  world.update(dt, shim, shimStats, null)
   uiT -= dt
-  if (uiT <= 0) { hud.update(g, s, mode); uiT = 0.2 }
+  if (uiT <= 0) { update(); uiT = 0.1 }
   saveT -= dt
   if (saveT <= 0) { save(); saveT = 5 }
   requestAnimationFrame(frame)
 }
 
-// Offline: the base keeps running while the game is closed (at the offline rate, capped).
 function catchUp(since: number) {
   const secs = (Date.now() - since) / 1000
-  if (secs < 30) return
-  const r = G.offline(g, secs)
-  refresh()
-  lastSt = G.stratumOf(g.depth)
-  if (r.money > 0 || r.depth > 0) hud.away(r.seconds, r.money, r.depth, () => { save(); if (g.pendingPicks) openPick() })
+  if (secs < 30 || M.perSec(m) <= 0) return
+  const r = M.offline(m, secs)
+  lastLayer = M.layer(m)
+  $('away-text').innerHTML = `Your miners worked for <b>${fmtTime(r.seconds)}</b> and dug <b>${fmt(r.ore)} ore</b>.`
+  $('away').hidden = false
+  $('away-ok').onclick = () => { $('away').hidden = true; save() }
 }
 let hiddenAt = 0
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { hiddenAt = Date.now(); save() } else if (hiddenAt) catchUp(hiddenAt)
-})
+document.addEventListener('visibilitychange', () => { if (document.hidden) { hiddenAt = Date.now(); save() } else if (hiddenAt) catchUp(hiddenAt) })
 window.addEventListener('pagehide', save)
 
 if (loaded.savedAt) catchUp(loaded.savedAt)
-else hud.toast('Deep Static', 'Tap a building to upgrade it with materials', '#38e8ff')
+update()
 resize()
-hud.update(g, s, mode)
-requestAnimationFrame(frame)
 setTimeout(resize, 50)
+requestAnimationFrame(frame)
 
-// Test hook for automated checks.
-;(window as unknown as { deepStatic: unknown }).deepStatic = {
-  get g() { return g }, get s() { return s }, get raid() { return raid }, world, hud, G, R, money, refresh,
-}
+;(window as unknown as { deepStatic: unknown }).deepStatic = { m, M, world, update }
