@@ -1,170 +1,150 @@
 import './style.css'
+import { GEM_RGB, spriteUrl } from './art'
 import * as M from './core/mine'
-import * as G from './core/game'
 import { fmt, fmtTime } from './format'
-import { icon } from './pixel'
-import { World } from './scene'
+import { Renderer } from './render'
 
-// The mine clicker. The bigger base (stations, Cores, raids, skills) stays in core/ for later; only the mine is shown.
-
-const SAVE_KEY = 'deepstatic.mine.v1'
+const SAVE_KEY = 'deepstatic.land.v1'
 const $ = (id: string) => document.getElementById(id)!
 
 function load(): { m: M.Mine; savedAt: number | null } {
   try {
     const raw = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as { m: unknown; savedAt: number } | null
     if (raw) return { m: M.loadMine(raw.m), savedAt: Number(raw.savedAt) || null }
-  } catch { /* fresh */ }
+  } catch { /* fresh start */ }
   return { m: M.newMine(), savedAt: null }
 }
-const loaded = load()
-const m = loaded.m
-const save = () => localStorage.setItem(SAVE_KEY, JSON.stringify({ m, savedAt: Date.now() }))
+const { m, savedAt } = load()
+const save = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ m, savedAt: Date.now() })) } catch { /* storage blocked */ } }
 
-// The scene still draws a base; feed it a stand-in where only the mine is running.
 const canvas = $('view') as HTMLCanvasElement
-const world = new World(canvas)
-world.showOnly(['mine'])
-world.focus('mine')
-world.setZoom(0.55)
-const shim = G.newGame(1)
-for (const k of Object.keys(shim.levels) as (keyof typeof shim.levels)[]) shim.levels[k] = 0
-const shimStats = G.computeStats(shim)
-shimStats.drones = 0
-
-// ------------------------------------------------------------------ shop
-for (const el of document.querySelectorAll<HTMLImageElement>('img[data-ic]')) el.src = icon(el.dataset.ic!)
-document.body.style.setProperty('--ore-ic', `url(${icon('ore')})`)
-const ICON: Record<string, string> = { pick: 'mine', miner: 'ops', cart: 'ore', lift: 'base', drill: 'drill', dig: 'workshop', bore: 'smelter', core: 'core' }
-const rows: Record<string, { el: HTMLButtonElement; n: HTMLElement; cost: HTMLElement; gain: HTMLElement }> = {}
-for (const u of M.UPGRADES) {
-  const el = document.createElement('button')
-  el.type = 'button'
-  el.className = 'up'
-  el.innerHTML = `<img src="${icon(ICON[u.id])}" alt=""><div class="up-main"><b>${u.name}</b><small>${u.text}</small><small class="gain"></small></div><div class="up-buy"><span class="cost"></span><em></em></div>`
-  el.addEventListener('click', () => {
-    if (!M.buy(m, u.id)) return
-    el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop')
-    world.pulse('mine', M.milestone(m.owned[u.id]) > M.milestone(m.owned[u.id] - 1))
-    update()
-  })
-  $('shop').append(el)
-  rows[u.id] = { el, n: el.querySelector('em')!, cost: el.querySelector('.cost')!, gain: el.querySelector('.gain')! }
-}
+const view = new Renderer(canvas)
+const { s } = view.atlas
+const gemUrl = GEM_RGB.map((_, i) => spriteUrl(view.atlas.canvas, s['gem' + i]))
+;($('ic-ore') as HTMLImageElement).src = spriteUrl(view.atlas.canvas, s.oreicon)
+;($('ic-gem') as HTMLImageElement).src = gemUrl[0]
 
 function update() {
   $('ore').textContent = fmt(Math.floor(m.ore))
-  $('rate').textContent = `${fmt(M.perSec(m))} ore/s · ${fmt(M.perTap(m))} per tap`
-  const n = M.layer(m)
-  $('depth').textContent = `${fmt(M.depth(m))} m`
-  $('layer').textContent = `${M.layerName(n)} · ore x${fmt(M.mult(m))}`
-  const lo = n === 0 ? 0 : M.layerOre(n)
-  const frac = (m.total - lo) / (M.layerOre(n + 1) - lo)
-  ;($('layerfill') as HTMLElement).style.transform = `scaleX(${Math.min(1, frac)})`
-  $('layernext').textContent = `Next layer: ${M.layerName(n + 1)} (ore x${fmt(M.mult(m) * M.LAYER_MULT)})`
-  M.UPGRADES.forEach((u, i) => {
-    const r = rows[u.id]
-    r.el.hidden = !M.visible(m, u.id, i)
-    const c = M.cost(m, u.id)
-    r.cost.textContent = fmt(c)
-    r.n.textContent = m.owned[u.id] ? String(m.owned[u.id]) : ''
-    const next = [25, 50, 100].find((x) => x > m.owned[u.id])
-    r.gain.textContent = `+${fmt(M.gain(m, u.id))}${u.tap ? ' per tap' : ' /s'}${next ? ` · x2 at ${next}` : ''}`
-    r.el.disabled = m.ore < c
-  })
-  $('taphint').hidden = m.taps > 25
+  $('rate').textContent = `${fmt(M.perSec(m))} ore/s`
+  $('gems').textContent = fmt(m.gems)
+  $('gemword').textContent = m.gems === 1 ? 'gem' : 'gems'
+  $('hint').hidden = m.gemsFound > 0 || !m.field.length
 }
 
-// ------------------------------------------------------------------ tapping
-let tapsRecent = 0
-canvas.addEventListener('pointerdown', (e) => {
-  const got = M.tap(m)
-  tapsRecent++
-  world.pulse('mine', false)
-  world.bump(0.05)
-  float(`+${fmt(got)}`, e.clientX + (Math.random() - 0.5) * 30, e.clientY - 10)
+// ------------------------------------------------------------------ gems
+/** Closest gem under the pointer. Fingers get a bigger target, and small zoom doesn't shrink it. */
+function gemAt(x: number, y: number, touch: boolean) {
+  const p = view.toWorld(x, y), reach = Math.max(11, (touch ? 30 : 16) / view.cam.zoom)
+  return m.field.map((g) => ({ g, d: Math.hypot(g.x - p.x, g.y - p.y) })).filter((q) => q.d < reach).sort((a, b) => a.d - b.d)[0]?.g
+}
+function collect(id: number) {
+  const g = M.collect(m, id)
+  if (!g) return
+  view.burst(g.x, g.y, g.kind)
+  const from = view.toScreen(g.x, g.y), to = $('ic-gem').getBoundingClientRect()
+  const img = document.createElement('img')
+  img.src = gemUrl[g.kind]
+  img.className = 'fly'
+  $('hud').append(img)
+  const tx = to.left + to.width / 2, ty = to.top + to.height / 2
+  const at = (x: number, y: number, k: number) => `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${k})`
+  const arrive = () => {
+    img.remove()
+    const pill = $('gempill')
+    pill.classList.remove('pop'); void pill.offsetWidth; pill.classList.add('pop')
+  }
+  const a = img.animate([
+    { transform: at(from.x, from.y, 1), easing: 'cubic-bezier(.2,.8,.4,1)' },
+    { transform: at(from.x + (from.x - tx) * 0.06, from.y - 46, 1.5), offset: 0.35, easing: 'cubic-bezier(.6,0,.9,.6)' },
+    { transform: at(tx, ty, 0.7) },
+  ], 750)
+  a.onfinish = arrive
+  a.oncancel = arrive
   update()
+  save()
+}
+
+// ------------------------------------------------------------------ drag, pinch, wheel
+const down = new Map<number, { x: number; y: number }>()
+let moved = 0
+let pinched = false
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return
+  canvas.setPointerCapture(e.pointerId)
+  if (!down.size) { moved = 0; pinched = false }
+  down.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  if (down.size > 1) pinched = true
 })
-
-function float(text: string, x: number, y: number, big = false) {
-  const el = document.createElement('div')
-  el.className = big ? 'floater big' : 'floater'
-  el.textContent = text
-  el.style.left = `${x}px`
-  el.style.top = `${y}px`
-  el.style.color = '#ffd23a'
-  const f = $('floaters')
-  f.append(el)
-  if (f.childElementCount > 40) f.firstElementChild?.remove()
-  el.addEventListener('animationend', () => el.remove())
+canvas.addEventListener('pointermove', (e) => {
+  const p = down.get(e.pointerId)
+  if (!p) { canvas.style.cursor = gemAt(e.clientX, e.clientY, false) ? 'pointer' : 'grab'; return }
+  const dx = e.clientX - p.x, dy = e.clientY - p.y
+  if (down.size === 1) {
+    moved += Math.hypot(dx, dy)
+    if (moved > 7) { view.pan(dx, dy); canvas.style.cursor = 'grabbing' }
+  } else if (down.size === 2) {
+    const o = [...down.entries()].find(([id]) => id !== e.pointerId)![1]
+    const before = Math.hypot(p.x - o.x, p.y - o.y), after = Math.hypot(e.clientX - o.x, e.clientY - o.y)
+    view.pan(dx / 2, dy / 2)
+    view.zoomAt(after / Math.max(1, before), (e.clientX + o.x) / 2, (e.clientY + o.y) / 2, true)
+  }
+  p.x = e.clientX; p.y = e.clientY
+})
+const up = (e: PointerEvent) => {
+  if (!down.delete(e.pointerId)) return
+  if (e.type === 'pointerup' && !down.size && !pinched && moved <= 7) {
+    const g = gemAt(e.clientX, e.clientY, e.pointerType !== 'mouse')
+    if (g) collect(g.id)
+  }
 }
-
-let toastT = 0
-function toast(title: string, sub: string) {
-  const t = $('toast')
-  t.innerHTML = '<b></b><small></small>'
-  ;(t.firstElementChild as HTMLElement).textContent = title
-  ;(t.lastElementChild as HTMLElement).textContent = sub
-  t.style.setProperty('--c', '#ffd23a')
-  t.classList.add('show')
-  clearTimeout(toastT)
-  toastT = window.setTimeout(() => t.classList.remove('show'), 2600)
-}
-
-function resize() {
-  const shop = $('shop').getBoundingClientRect()
-  const side = window.innerWidth >= 900
-  world.resize(window.innerWidth, window.innerHeight, side ? shop.width + 20 : 0, side ? 0 : window.innerHeight - shop.top)
-}
-window.addEventListener('resize', resize)
+canvas.addEventListener('pointerup', up)
+canvas.addEventListener('pointercancel', up)
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault()
+  const px = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY
+  view.zoomAt(Math.exp(-Math.max(-240, Math.min(240, px)) * 0.0022), e.clientX, e.clientY)
+}, { passive: false })
+document.addEventListener('gesturestart', (e) => e.preventDefault())
+$('zin').addEventListener('click', () => view.zoomAt(1.5))
+$('zout').addEventListener('click', () => view.zoomAt(1 / 1.5))
+$('zhome').addEventListener('click', () => view.home())
+window.addEventListener('resize', () => view.resize())
 
 // ------------------------------------------------------------------ loop
 let last = performance.now()
+let clock = savedAt ?? Date.now()
 let uiT = 0
 let saveT = 5
-let lastLayer = M.layer(m)
 function frame(t: number) {
-  const dt = Math.min(0.25, (t - last) / 1000)
-  last = t
-  M.tick(m, dt)
-  const n = M.layer(m)
-  if (n > lastLayer) {
-    lastLayer = n
-    toast(`${M.layerName(n)} reached`, `${fmt(n * M.LAYER_M)} m · all ore x${fmt(M.mult(m))}`)
-    world.pulse('mine', true)
-    world.bump(0.6)
-    const p = world.screenOf('mine')
-    float(`${fmt(n * M.LAYER_M)} m`, p.x, p.y, true)
+  const now = Date.now()
+  const real = Math.max(0, (now - clock) / 1000) // true time passed, also while the tab slept
+  clock = now
+  if (real > 2) {
+    const r = M.offline(m, real)
+    if (real > 120) {
+      $('away-text').innerHTML = `The drill ran for <b>${fmtTime(r.seconds)}</b> and dug <b>${fmt(r.ore)} ore</b>.`
+      $('away').hidden = false
+    }
+  } else {
+    const g = M.tick(m, real)
+    if (g) view.reveal(g.x, g.y, g.kind)
   }
-  // The stand-in base: the mine grows with upgrades and its glow follows how hard it's working.
-  shim.levels.mine = 1 + Object.values(m.owned).reduce((a, b) => a + b, 0)
-  shim.flow.ore = M.perSec(m) + tapsRecent * M.perTap(m)
-  tapsRecent *= 0.9
-  world.update(dt, shim, shimStats, null)
+  const dt = Math.min(0.1, (t - last) / 1000)
+  last = t
+  view.draw(dt, m.field, m.ore % 1)
   uiT -= dt
   if (uiT <= 0) { update(); uiT = 0.1 }
   saveT -= dt
   if (saveT <= 0) { save(); saveT = 5 }
   requestAnimationFrame(frame)
 }
-
-function catchUp(since: number) {
-  const secs = (Date.now() - since) / 1000
-  if (secs < 30 || M.perSec(m) <= 0) return
-  const r = M.offline(m, secs)
-  lastLayer = M.layer(m)
-  $('away-text').innerHTML = `Your miners worked for <b>${fmtTime(r.seconds)}</b> and dug <b>${fmt(r.ore)} ore</b>.`
-  $('away').hidden = false
-  $('away-ok').onclick = () => { $('away').hidden = true; save() }
-}
-let hiddenAt = 0
-document.addEventListener('visibilitychange', () => { if (document.hidden) { hiddenAt = Date.now(); save() } else if (hiddenAt) catchUp(hiddenAt) })
+$('away-ok').addEventListener('click', () => { $('away').hidden = true })
+document.addEventListener('visibilitychange', () => { if (document.hidden) save() })
 window.addEventListener('pagehide', save)
 
-if (loaded.savedAt) catchUp(loaded.savedAt)
+view.resize()
 update()
-resize()
-setTimeout(resize, 50)
 requestAnimationFrame(frame)
 
-;(window as unknown as { deepStatic: unknown }).deepStatic = { m, M, world, update }
+;(window as unknown as { deepStatic: unknown }).deepStatic = { m, M, view, collect, update }

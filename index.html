@@ -17,18 +17,19 @@
     <canvas id="view"></canvas>
     <div id="hud">
       <header id="top">
-        <div class="pill cash"><img data-ic="ore" alt=""><div><span id="ore" class="big">0</span><small id="rate">0 ore/s</small></div></div>
-        <div class="pill depth"><div><span id="depth" class="big">0 m</span><small id="layer">Topsoil</small></div></div>
+        <div class="pill"><img id="ic-ore" alt="Ore"><div><b id="ore">0</b><small id="rate"></small></div></div>
+        <div class="pill" id="gempill"><img id="ic-gem" alt="Gems"><div><b id="gems">0</b><small id="gemword">gems</small></div></div>
       </header>
-      <div id="layerbar"><i id="layerfill"></i><span id="layernext"></span></div>
-      <p id="taphint">Tap the mine</p>
-      <section id="shop"></section>
-      <div id="floaters"></div>
-      <div id="toast"></div>
+      <p id="hint" class="pill" hidden>Gem found. Click it!</p>
+      <nav id="zoom">
+        <button id="zin" type="button" aria-label="Zoom in"><svg viewBox="0 0 20 20"><path d="M10 3v14M3 10h14"/></svg></button>
+        <button id="zout" type="button" aria-label="Zoom out"><svg viewBox="0 0 20 20"><path d="M3 10h14"/></svg></button>
+        <button id="zhome" type="button" aria-label="Back to the drill"><svg viewBox="0 0 20 20"><path d="M10 1v5M10 14v5M1 10h5M14 10h5M9 10h2"/></svg></button>
+      </nav>
       <div id="away" class="overlay" hidden>
-        <div class="sheet center">
+        <div class="sheet">
           <h2>While you were away</h2>
-          <p id="away-text" class="sub"></p>
+          <p id="away-text"></p>
           <button id="away-ok" type="button" class="primary">Collect</button>
         </div>
       </div>

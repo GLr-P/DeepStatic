@@ -1,0 +1,247 @@
+// All GLSL. World units are art pixels, y points down, the ground surface is around y = 0.
+// Order each frame: SCENE (sky + ground, lit) → SPRITE quads → BLUR (glow) → FINAL (upscale to the screen).
+
+/** Terrain texture: covers x -1024..1024, y -128..896. */
+export const TERRAIN = { w: 2048, h: 1024, x: -1024, y: -128 }
+export const SHAFT_BOTTOM = 158
+export const MAX_LIGHTS = 24
+
+export const FULL_VS = `#version 300 es
+void main(){ vec2 p = vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position = vec4(p*2.-1., 0., 1.); }`
+
+const NOISE = `
+float h1(vec2 p){ vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q, q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+vec2 h2(vec2 p){ return vec2(h1(p), h1(p+vec2(57.3,19.1))); }
+float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+  return mix(mix(h1(i),h1(i+vec2(1,0)),f.x), mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x), f.y); }
+float fbm(vec2 p){ float a=.5, s=0.; for(int i=0;i<4;i++){ s+=a*vn(p); p=p*2.03+vec2(17.1,9.2); a*=.5; } return s/.9375; }
+`
+
+/** Draws the ground once into two textures: colour + glow, and surface direction + solid mask. */
+export const BAKE_FS = `#version 300 es
+precision highp float; precision highp int;
+layout(location=0) out vec4 oCol; layout(location=1) out vec4 oNrm;
+${NOISE}
+vec3 voro(vec2 p){ vec2 n=floor(p), f=fract(p); float a=9., b=9., id=0.;
+  for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 g=vec2(i,j); vec2 o=h2(n+g); float d=length(g+o-f);
+    if(d<a){ b=a; a=d; id=h1(n+g+71.7); } else if(d<b) b=d; }
+  return vec3(a, b-a, id); }
+float ground(float x){ float a=smoothstep(80.,300.,abs(x));
+  return floor(a*(-14.*sin(x*.011+1.)-9.*sin(x*.027+2.3)-3.*sin(x*.071))); }
+
+float mat(vec2 p, out vec3 col, out float em){
+  em = 0.;
+  float d = p.y - ground(p.x) + .5;
+  float dd = d + (fbm(p*vec2(.008,.02))-.5)*46.;
+  vec2 w = p + (vec2(vn(p*.035), vn(p*.035+40.))-.5)*16.;
+  vec3 base; float s; 
+  if(dd<20.){ base=vec3(.33,.29,.255); s=7.; }
+  else if(dd<125.){ base=vec3(.40,.385,.37); s=17.; }
+  else if(dd<270.){ base=vec3(.30,.33,.38); s=24.; }
+  else if(dd<450.){ base=vec3(.30,.27,.38); s=20.; }
+  else if(dd<680.){ base=vec3(.38,.27,.245); s=30.; }
+  else { base=vec3(.17,.19,.25); s=38.; }
+  vec3 v = voro(w*vec2(1.,1.5)/s);
+  float edge = smoothstep(.015,.13,v.y);
+  float grain = vn(p*.55);
+  float shade = (.62+.5*v.z)*mix(.42,1.,edge) + (grain-.5)*.2;
+  // thin bedding lines, broken up
+  if(fract((dd+vn(p*.05)*9.)/13.)<.08 && vn(p*.08+5.)>.5) shade *= .74;
+  shade = floor(shade*7.+.5)/7.;
+  col = base*shade;
+  float hgt = edge*(.55+.45*v.z)+grain*.22;
+
+  // pebbles
+  vec3 pb = voro(p/6.5);
+  if(pb.z>.955 && pb.x<.36){ col = base*(1.15+.35*pb.z); hgt = 1.3-pb.x*1.5; }
+
+  // buried slabs of the old city, with rebar
+  for(int k=0;k<2;k++){
+    vec2 cs=vec2(88.,56.); vec2 q0=p+float(k)*vec2(44.,28.); vec2 id=floor(q0/cs)+float(k)*31.;
+    float r=h1(id+3.);
+    if(r<.42 && dd>14. && dd<150.){
+      vec2 c=(floor(q0/cs)+.5)*cs+(h2(id)-.5)*vec2(30.,18.); float an=(h1(id+9.)-.5)*1.5;
+      vec2 q=q0-c; q=vec2(cos(an)*q.x+sin(an)*q.y, -sin(an)*q.x+cos(an)*q.y);
+      vec2 hs=vec2(9.+15.*h1(id+4.), 4.+4.*h1(id+5.));
+      float bite = (vn(q*.25+id)-.4)*5.;
+      if(abs(q.x)<hs.x-max(bite,0.) && abs(q.y)<hs.y){
+        float g=vn(q*.4+id*7.);
+        col=vec3(.55,.545,.53)*(.8+.28*g); 
+        if(q.y<-hs.y+1.5) col*=1.25; if(q.y>hs.y-1.5) col*=.6;
+        if(h1(floor(q/2.)+id)>.93) col*=.55;
+        hgt=1.25+g*.2; }
+      else if(abs(q.x)<hs.x+7. && (abs(q.y-1.5)<.6||abs(q.y+2.)<.6)){ col=vec3(.50,.27,.16); hgt=1.; }
+    }
+  }
+
+  // ore
+  float zone = vn(p*.022+9.)*.7+vn(p*.06+3.)*.3;
+  // chunky nuggets packed at the heart of a vein, thinning to flecks at its edge
+  float rich = smoothstep(.62,.76,zone);
+  vec3 o = voro(w/8.);
+  if(dd>24. && zone>.62){
+    float size = .16+.36*rich*(.5+.5*fract(o.z*7.));
+    if(o.z>.62-.3*rich && o.x<size){
+      float hot = 1.-o.x/size; vec2 fc=floor(p/2.);
+      float facet = floor((hot*.7+h1(fc)*.45)*3.)/3.;
+      col = mix(vec3(.50,.27,.08), vec3(1.,.80,.32), facet); em = facet>.6 ? .5 : .12; hgt=1.6-o.x*1.4; }
+    else col = mix(col, col*vec3(1.25,.95,.62), rich); }
+
+  // hollow pockets
+  float cv = fbm(p*vec2(.013,.022)+90.);
+  float keep = smoothstep(40.,130.,abs(p.x)) ;
+  float lim = .335*max(keep, step(260.,p.y))*smoothstep(50.,110.,dd);
+  if(cv<lim){ col*=.24; em=0.; hgt*=.25; }
+  else if(cv<lim+.012*step(.05,lim)){ col*=1.35; hgt=1.4; }
+
+  // static seams, deep down
+  vec2 sp=p*.0075+vec2(3.,7.); float s0=fbm(sp);
+  // distance to the line in pixels, so seams stay thin everywhere
+  float sm=abs(s0-.5)/max(length(vec2(fbm(sp+vec2(.0075,0.))-s0, fbm(sp+vec2(0.,.0075))-s0)),.0012);
+  if(dd>300. && sm<.9 && vn(p*.03+77.)>.36){
+    col = vn(p*.006+12.)>.5 ? vec3(1.,.25,.85) : vec3(.25,.85,1.); em=.8; }
+  else if(dd>300. && sm<4.) col*=.6;
+
+  // ashy grass lip
+  float lip = 2.+floor(h1(vec2(floor(p.x/2.),4.))*4.);
+  if(d<lip){ col = d<1.2 ? vec3(.60,.62,.58) : vec3(.40,.42,.385)*(.85+.3*h1(p)); hgt=1.; }
+  else if(d<lip+2.) col*=.6;
+
+  // drill shaft and the chamber at its foot
+  float ax=abs(p.x+.5);
+  float R=length((p+.5-vec2(0.,${SHAFT_BOTTOM - 6}.))*vec2(.72,1.))+(vn(p*.18)-.5)*8.;
+  bool sh = ax<9. && p.y<${SHAFT_BOTTOM}.;
+  if(sh||R<18.){ float rib=mod(p.y,12.)<1.5?1.5:1.; col = vec3(.115,.115,.13)*rib*(sh?1.:.8+.6*grain); em=0.; hgt=.2+grain*.3; }
+  else if(ax<12. && p.y<${SHAFT_BOTTOM - 20}.){ float m=mod(p.y,24.); em=0.;
+    col = vec3(.44,.45,.47)*(ax<10.?.65:1.); if(m<1.) col*=.4; else if(m<4.) col*=1.25; hgt=1.; }
+  else if(R<20.5) { col*=1.5; hgt=1.4; }
+  return hgt;
+}
+void main(){
+  vec2 p = floor(gl_FragCoord.xy)+vec2(${TERRAIN.x}.,${TERRAIN.y}.);
+  if(p.y<ground(p.x)){ oCol=vec4(0); oNrm=vec4(0); return; }
+  vec3 c,t; float e,u; float h=mat(p,c,e);
+  float hx=mat(p+vec2(1,0),t,u), hy=mat(p+vec2(0,1),t,u);
+  vec3 n=normalize(vec3((h-hx)*1.6,(h-hy)*1.6,1.));
+  oCol=vec4(c,e); oNrm=vec4(n.xy*.5+.5, 0., 1.);
+}`
+
+const LIGHT = `
+uniform int uLn; uniform vec4 uLp[${MAX_LIGHTS}]; uniform vec3 uLc[${MAX_LIGHTS}];
+vec3 light(vec2 p, vec3 n, vec3 amb){
+  vec3 s=amb;
+  for(int i=0;i<uLn;i++){ vec2 d=uLp[i].xy-p; float r=uLp[i].z; float q=dot(d,d)/(r*r);
+    if(q<1.){ float a=(1.-q); a*=a; vec3 l=normalize(vec3(d,r*.28)); s+=uLc[i]*a*(.25+.95*max(0.,dot(n,l))); } }
+  return s; }
+float bayer(vec2 p){ ivec2 i=ivec2(p)&3; int b[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5); return (float(b[i.y*4+i.x])+.5)/16.; }
+// Steps the shading like hand-placed pixels instead of a smooth gradient.
+vec3 steps(vec3 c, vec2 p){ float l=max(c.r,max(c.g,c.b))+1e-4; float s=sqrt(l)*18.; float q=floor(s+mix(.5,bayer(p),.55)); q/=18.; return c*(q*q/l); }
+`
+
+export const SCENE_FS = `#version 300 es
+precision highp float; precision highp int;
+uniform vec2 uOrg, uCam; uniform float uT; uniform sampler2D uCol, uNrm, uCity0, uCity1, uCity2;
+out vec4 o;
+${NOISE}${LIGHT}
+const vec3 FOG=vec3(.50,.485,.50);
+vec4 city(sampler2D t, vec2 p, float f, float base){
+  vec2 q=vec2(p.x-uCam.x*(1.-f), p.y-uCam.y*(1.-f)*.6-base)+vec2(512.,360.);
+  q=floor(q); if(q.y<0.) return vec4(0); q.y=min(q.y,359.);
+  return texelFetch(t, ivec2(int(mod(q.x,1024.)),int(q.y)),0); }
+void layer(inout vec3 c, inout float em, vec4 b, vec3 tint, float haze, vec2 p, float seed){
+  if(b.a<.5) return;
+  em=0.;
+  vec3 k = tint*(.55+.9*b.r);
+  float h = clamp((p.y+150.)/190.,0.,1.);
+  c = mix(k, FOG, clamp(haze+(1.-haze)*h*.72,0.,1.));
+  if(b.g>.5){ vec3 w = b.b<.3?vec3(1.,.74,.32):b.b<.6?vec3(.35,.9,1.):vec3(1.,.35,.8);
+    float on = step(.22, h1(vec2(b.g*91.+b.b*37., seed+floor(uT*.12+b.g*60.))));
+    c=mix(c,w,.8*on*(1.-haze*.65)); em=.42*on*(1.-haze); }
+}
+void main(){
+  vec2 p=floor(gl_FragCoord.xy)+uOrg;
+  ivec2 tp=ivec2(p)-ivec2(${TERRAIN.x},${TERRAIN.y});
+  if(tp.y>=${TERRAIN.h}) { o=vec4(.01,.01,.015,0.); return; }
+  if(tp.y>=0 && tp.x>=0 && tp.x<${TERRAIN.w}){
+    vec4 nr=texelFetch(uNrm,tp,0);
+    if(nr.a>.5){
+      vec4 a=texelFetch(uCol,tp,0); vec2 nx=nr.xy*2.-1.; vec3 n=vec3(nx,sqrt(max(0.,1.-dot(nx,nx))));
+      float d=max(0.,p.y);
+      float sky=exp(-d/46.);
+      vec3 amb=vec3(.82,.80,.86)*sky*(.55+.75*max(0.,-n.y+.35)) + mix(vec3(.30,.31,.38),vec3(.25,.24,.33),clamp(d/420.,0.,1.));
+      amb*=.8+.5*(-n.y*.6-n.x*.4);
+      vec3 c=a.rgb*light(p+.5,n,amb);
+      c=mix(c,a.rgb,a.a*.85);
+      float pulse=a.a>.6?.65+.35*sin(uT*1.4+p.x*.03+p.y*.05):1.;
+      o=vec4(steps(c,p)*(a.a>.6?pulse:1.),a.a); return; }
+  }
+  // sky
+  float y=(p.y-uCam.y*.35);
+  float g=clamp((y+430.)/430.,0.,1.);
+  vec3 c=mix(vec3(.085,.088,.115), vec3(.30,.295,.335), smoothstep(0.,.62,g));
+  c=mix(c, FOG*1.04, smoothstep(.5,1.,g));
+  float em=0.;
+  // stars
+  vec2 sp=p-uCam*.98; if(g<.55 && h1(sp)>.9975){ c+=.35*(1.-g*1.8)*(.6+.4*sin(uT*2.+h1(sp+4.)*40.)); }
+  // the broken moon: a pale disc cut into slipping bands
+  vec2 mc=vec2(uCam.x*.95+74., uCam.y*.9-150.);
+  vec2 m=p-floor(mc); float band=floor(m.y/5.);
+  float slip = h1(vec2(band,floor(uT*.35)))>.72 ? (h1(vec2(band,9.+floor(uT*5.)))-.5)*16. : 0.;
+  slip = floor(slip + (h1(vec2(band,2.))>.8 ? 7.:0.));
+  float md=length(vec2(m.x+slip,m.y));
+  if(md<44. && mod(m.y,5.)<4.6){ float cr=vn((m+vec2(slip,0.))*.075+8.);
+    c=mix(vec3(.93,.90,.86),vec3(.70,.69,.71),step(.52,cr)*.75)*(m.y>26.?.92:1.); em=.17; }
+  else c+=vec3(.20,.19,.20)*exp(-max(0.,md-44.)/38.);
+  // smog
+  float cl=fbm(vec2((p.x-uCam.x*.85)*.006+uT*.006,(p.y-uCam.y*.7)*.022));
+  float cm=floor(smoothstep(.46,.78,cl)*4.+bayer(p)*.8)/4.;
+  c=mix(c,mix(vec3(.17,.17,.205),FOG*.95,g),cm*.75); em*=1.-cm*.8;
+  layer(c,em,city(uCity0,p,.12,6.),vec3(.285,.285,.325),.50,p,1.);
+  layer(c,em,city(uCity1,p,.28,10.),vec3(.205,.205,.24),.26,p,2.);
+  layer(c,em,city(uCity2,p,.52,16.),vec3(.125,.125,.15),.06,p,3.);
+  // low mist drifting in front of the ruins
+  float mi=fbm(vec2((p.x-uCam.x*.3)*.011-uT*.012,p.y*.03+uT*.004));
+  float mm=smoothstep(-85.,5.,p.y)*smoothstep(.3,.75,mi);
+  c=mix(c,FOG,floor(mm*6.+bayer(p))/6.*.6); em*=1.-mm;
+  o=vec4(steps(c,p),em);
+}`
+
+export const SPRITE_VS = `#version 300 es
+layout(location=0) in vec4 aDst; layout(location=1) in vec4 aSrc; layout(location=2) in vec4 aTint; layout(location=3) in vec2 aOpt;
+uniform vec2 uOrg, uSize; out vec2 vUv, vP; flat out vec4 vTint; flat out vec2 vOpt;
+void main(){ vec2 k=vec2(gl_VertexID&1, gl_VertexID>>1); vP=aDst.xy+k*aDst.zw; vUv=aSrc.xy+k*aSrc.zw; vTint=aTint; vOpt=aOpt;
+  gl_Position=vec4((vP-uOrg)/uSize*2.-1.,0.,1.); }`
+
+/** Atlas alpha: 1 = lit by the scene, about .8 = glows on its own, 0 = empty. aOpt = (glow, opacity as dithering). */
+export const SPRITE_FS = `#version 300 es
+precision highp float; precision highp int;
+in vec2 vUv, vP; flat in vec4 vTint; flat in vec2 vOpt; uniform sampler2D uAtlas; out vec4 o;
+${LIGHT}
+void main(){
+  vec4 t=texelFetch(uAtlas,ivec2(vUv),0); if(t.a<.4) discard;
+  vec2 p=floor(vP); if(vOpt.y<1. && bayer(p)>=vOpt.y) discard;
+  float em = t.a<.95 ? 1. : 0.; vec3 c=t.rgb*vTint.rgb;
+  if(em<.5 && vOpt.x<=0.){ vec3 amb=mix(vec3(.80,.79,.84),vec3(.34,.34,.40),clamp(p.y/60.,0.,1.));
+    c=steps(c*light(p+.5,vec3(0,-.25,.95),amb),p); o=vec4(c,0.); }
+  else o=vec4(c, max(vOpt.x, em*vTint.a));
+}`
+
+export const BLUR_FS = `#version 300 es
+precision highp float; uniform sampler2D uTex; uniform vec2 uDir, uOut; uniform float uFirst; out vec4 o;
+vec3 s(vec2 u){ vec4 t=texture(uTex,u); return uFirst>.5 ? t.rgb*t.a : t.rgb; }
+void main(){ vec2 u=gl_FragCoord.xy/uOut; vec3 c=s(u)*.204;
+  c+=(s(u+uDir*1.4)+s(u-uDir*1.4))*.304; c+=(s(u+uDir*3.3)+s(u-uDir*3.3))*.094; o=vec4(c,1.); }`
+
+export const FINAL_FS = `#version 300 es
+precision highp float; uniform sampler2D uScene,uB1,uB2; uniform vec2 uScreen,uOff,uSize; uniform float uScale; out vec4 o;
+void main(){
+  vec2 s=vec2(gl_FragCoord.x, uScreen.y-gl_FragCoord.y);
+  vec2 t=s/uScale+uOff; vec2 u=t/uSize;
+  // crisp pixels at any zoom: only blend across the last screen pixel of each art pixel
+  vec2 e=floor(t+.5); vec2 q=(e+clamp((t-e)*uScale,-.5,.5))/uSize;
+  vec3 c=texture(uScene,q).rgb;
+  c+=texture(uB1,u).rgb*.75+texture(uB2,u).rgb*1.15;
+  vec2 v=s/uScreen-.5; c*=1.-dot(v,v)*.62;
+  c=mix(c,c*c*(3.-2.*c),.35);
+  o=vec4(c,1.);
+}`

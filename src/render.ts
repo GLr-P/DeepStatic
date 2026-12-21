@@ -1,0 +1,364 @@
+// WebGL2 renderer. Draws the world small (one texel per art pixel), adds glow, then scales it up to the screen.
+import { buildAtlas, buildCity, GEM_RGB, type Spr } from './art'
+import type { Gem } from './core/mine'
+import * as S from './shaders'
+
+const MAX_SPRITES = 1400
+const STRIDE = 14
+/** Where the camera may look (world pixels). */
+const LIMIT = { x: 1000, top: -420, bottom: 880 }
+
+interface Part { x: number; y: number; vx: number; vy: number; g: number; life: number; max: number; c: number[]; glow: number; size: number; puff: boolean }
+interface Target { tex: WebGLTexture; fb: WebGLFramebuffer; w: number; h: number }
+
+/** Height of the ground at x (same formula as in the terrain shader). */
+export function groundY(x: number) {
+  const t = Math.min(1, Math.max(0, (Math.abs(x) - 80) / 220)), a = t * t * (3 - 2 * t)
+  return Math.floor(a * (-14 * Math.sin(x * 0.011 + 1) - 9 * Math.sin(x * 0.027 + 2.3) - 3 * Math.sin(x * 0.071)))
+}
+const rand = (a: number, b: number) => a + Math.random() * (b - a)
+
+export class Renderer {
+  readonly atlas = buildAtlas()
+  cam = { x: 0, y: 40, zoom: 2 }
+  private want = { x: 0, y: 40, zoom: 2 }
+  private gl: WebGL2RenderingContext
+  private prog: Record<string, { p: WebGLProgram; u: (n: string) => WebGLUniformLocation | null }> = {}
+  private tex: Record<string, WebGLTexture> = {}
+  private rt: Record<string, Target> = {}
+  private vbo: WebGLBuffer
+  private vao: WebGLVertexArrayObject
+  private empty: WebGLVertexArrayObject
+  private data = new Float32Array(MAX_SPRITES * STRIDE)
+  private n = 0
+  private lights: number[][] = []
+  private parts: Part[] = []
+  private props: { s: string; x: number; y: number; flip: boolean }[] = []
+  private ash: { x: number; y: number; v: number; p: number }[] = []
+  private t = 0
+  private dpr = 1
+  private sparkT = 0
+  private smokeT = 0
+  private shake = 0
+  private touched = false
+  private w = 1
+  private h = 1
+
+  constructor(private canvas: HTMLCanvasElement) {
+    const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' })
+    if (!gl) throw new Error('WebGL2 is not available')
+    this.gl = gl
+    gl.disable(gl.DEPTH_TEST)
+    this.empty = gl.createVertexArray()!
+    this.program('bake', S.FULL_VS, S.BAKE_FS)
+    this.program('scene', S.FULL_VS, S.SCENE_FS)
+    this.program('sprite', S.SPRITE_VS, S.SPRITE_FS)
+    this.program('blur', S.FULL_VS, S.BLUR_FS)
+    this.program('final', S.FULL_VS, S.FINAL_FS)
+    this.tex.atlas = this.upload(this.atlas.canvas)
+    for (const k of [0, 1, 2] as const) this.tex['city' + k] = this.upload(buildCity(k))
+    this.bake()
+    this.vao = gl.createVertexArray()!
+    this.vbo = gl.createBuffer()!
+    gl.bindVertexArray(this.vao)
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo)
+    gl.bufferData(gl.ARRAY_BUFFER, this.data.byteLength, gl.DYNAMIC_DRAW)
+    ;[4, 4, 4, 2].reduce((off, size, i) => {
+      gl.enableVertexAttribArray(i)
+      gl.vertexAttribPointer(i, size, gl.FLOAT, false, STRIDE * 4, off * 4)
+      gl.vertexAttribDivisor(i, 1)
+      return off + size
+    }, 0)
+    this.scatter()
+    for (let i = 0; i < 90; i++) this.ash.push({ x: Math.random(), y: Math.random(), v: rand(4, 11), p: rand(0, 6) })
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); location.reload() })
+  }
+
+  // ---------------------------------------------------------------- setup
+  private program(name: string, vs: string, fs: string) {
+    const gl = this.gl, p = gl.createProgram()!
+    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const) {
+      const s = gl.createShader(type)!
+      gl.shaderSource(s, src); gl.compileShader(s)
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(`${name}: ${gl.getShaderInfoLog(s)}`)
+      gl.attachShader(p, s)
+    }
+    gl.linkProgram(p)
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`${name}: ${gl.getProgramInfoLog(p)}`)
+    const cache = new Map<string, WebGLUniformLocation | null>()
+    this.prog[name] = { p, u: (n) => { if (!cache.has(n)) cache.set(n, gl.getUniformLocation(p, n)); return cache.get(n)! } }
+  }
+  private newTex(filter: number) {
+    const gl = this.gl, t = gl.createTexture()!
+    gl.bindTexture(gl.TEXTURE_2D, t)
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, filter], [gl.TEXTURE_MAG_FILTER, filter], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
+    return t
+  }
+  private upload(c: HTMLCanvasElement) {
+    const gl = this.gl, t = this.newTex(gl.NEAREST)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c)
+    return t
+  }
+  private target(name: string, w: number, h: number) {
+    const gl = this.gl, old = this.rt[name]
+    if (old && old.w === w && old.h === h) return
+    if (old) { gl.deleteTexture(old.tex); gl.deleteFramebuffer(old.fb) }
+    const tex = this.newTex(gl.LINEAR), fb = gl.createFramebuffer()!
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
+    this.rt[name] = { tex, fb, w, h }
+  }
+  private bake() {
+    const gl = this.gl, { w, h } = S.TERRAIN, fb = gl.createFramebuffer()!
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb)
+    ;['ground', 'normal'].forEach((n, i) => {
+      this.tex[n] = this.newTex(gl.NEAREST)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, this.tex[n], 0)
+    })
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1])
+    gl.viewport(0, 0, w, h)
+    gl.useProgram(this.prog.bake.p)
+    gl.bindVertexArray(this.empty)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    gl.deleteFramebuffer(fb)
+  }
+  /** Trees, ruins, lamps and grass along the surface. */
+  private scatter() {
+    let seed = 5
+    const r = () => { const v = Math.sin(seed++ * 127.1) * 43758.5453; return v - Math.floor(v) }
+    const put = (s: string, x: number) => {
+      const q = this.atlas.s[s]
+      const low = Math.max(groundY(x - q.w * 0.35), groundY(x), groundY(x + q.w * 0.35))
+      this.props.push({ s, x: Math.round(x - q.w / 2), y: low - q.h + 2, flip: r() > 0.5 })
+    }
+    for (const dir of [-1, 1]) for (let x = 150; x < 1010; x += 34 + r() * 62) {
+      const k = r()
+      put(k < 0.46 ? 'tree' + Math.floor(r() * 4) : k < 0.58 ? 'ruin0' : k < 0.7 ? 'ruin1' : k < 0.88 ? 'slab' : 'sign', x * dir)
+    }
+    put('sign', 118); put('tree1', -128)
+    for (const x of [-98, 100, -330, 345, -610, 640, -880, 900]) put('lamp', x)
+    for (let x = -1010; x < 1010; x += 5 + r() * 16) if (Math.abs(x) > 60) this.props.push({ s: 'grass' + Math.floor(r() * 3), x: Math.round(x), y: groundY(x + 4) - 6, flip: r() > 0.5 })
+  }
+
+  // ---------------------------------------------------------------- camera
+  resize() {
+    this.dpr = Math.min(2, window.devicePixelRatio || 1)
+    this.w = window.innerWidth; this.h = window.innerHeight
+    this.canvas.width = Math.round(this.w * this.dpr); this.canvas.height = Math.round(this.h * this.dpr)
+    if (!this.touched) this.home(true)
+    this.clamp(this.want); this.clamp(this.cam)
+  }
+  private range() {
+    const min = Math.max(1 / this.dpr, this.w / (LIMIT.x * 2), this.h / (LIMIT.bottom - LIMIT.top))
+    return { min, max: Math.max(6, min) }
+  }
+  private clamp(c: { x: number; y: number; zoom: number }) {
+    const { min, max } = this.range()
+    c.zoom = Math.min(max, Math.max(min, c.zoom))
+    const hw = this.w / 2 / c.zoom, hh = this.h / 2 / c.zoom
+    c.x = Math.min(LIMIT.x - hw, Math.max(-LIMIT.x + hw, c.x))
+    c.y = Math.min(LIMIT.bottom - hh, Math.max(LIMIT.top + hh, c.y))
+  }
+  /** Back to the drill, sized so the tower and the bit both fit. */
+  home(now = false) {
+    this.want = { x: 0, y: 34, zoom: Math.min(this.h / 345, this.w / 215) }
+    this.clamp(this.want)
+    if (now) this.cam = { ...this.want }
+  }
+  pan(dx: number, dy: number) {
+    this.touched = true
+    this.want.x -= dx / this.want.zoom; this.want.y -= dy / this.want.zoom
+    this.clamp(this.want)
+    this.cam.x = this.want.x; this.cam.y = this.want.y
+  }
+  /** Zoom by a factor, keeping the point under the cursor in place. */
+  zoomAt(k: number, sx = this.w / 2, sy = this.h / 2, now = false) {
+    this.touched = true
+    const o = this.want, ox = sx - this.w / 2, oy = sy - this.h / 2
+    const wx = o.x + ox / o.zoom, wy = o.y + oy / o.zoom
+    o.zoom *= k
+    const r = this.range(); o.zoom = Math.min(r.max, Math.max(r.min, o.zoom))
+    o.x = wx - ox / o.zoom; o.y = wy - oy / o.zoom
+    this.clamp(o)
+    if (now) this.cam = { ...o }
+  }
+  toWorld(sx: number, sy: number) { return { x: this.cam.x + (sx - this.w / 2) / this.cam.zoom, y: this.cam.y + (sy - this.h / 2) / this.cam.zoom } }
+  toScreen(x: number, y: number) { return { x: (x - this.cam.x) * this.cam.zoom + this.w / 2, y: (y - this.cam.y) * this.cam.zoom + this.h / 2 } }
+
+  // ---------------------------------------------------------------- effects
+  private part(p: Partial<Part> & { x: number; y: number }) {
+    if (this.parts.length > 500) this.parts.shift()
+    const life = p.life ?? 0.6
+    this.parts.push({ vx: 0, vy: 0, g: 160, c: [1, 1, 1], glow: 0, size: 1, puff: false, max: life, ...p, life })
+  }
+  burst(x: number, y: number, kind: number) {
+    const c = GEM_RGB[kind].map((v) => v / 255)
+    for (let i = 0; i < 46; i++) { const a = rand(0, 6.283), v = rand(20, 130); this.part({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 25, c: Math.random() < 0.25 ? [1, 1, 1] : c, glow: 0.9, life: rand(0.35, 0.95), size: Math.random() < 0.3 ? 2 : 1 }) }
+    this.shake = 1
+  }
+  /** Rock cracks open where a gem appears. */
+  reveal(x: number, y: number, kind: number) {
+    for (let i = 0; i < 18; i++) this.part({ x: x + rand(-6, 6), y: y + rand(-6, 6), vx: rand(-45, 45), vy: rand(-60, 10), c: [0.5, 0.48, 0.47], life: rand(0.4, 0.9), size: Math.random() < 0.4 ? 2 : 1 })
+    const c = GEM_RGB[kind].map((v) => v / 255)
+    for (let i = 0; i < 14; i++) { const a = (i / 14) * 6.283; this.part({ x, y, vx: Math.cos(a) * 55, vy: Math.sin(a) * 55, g: 0, c, glow: 0.8, life: 0.45 }) }
+  }
+
+  // ---------------------------------------------------------------- frame
+  private spr(name: string, x: number, y: number, o: { flip?: boolean; tint?: number[]; glow?: number; em?: number; a?: number; w?: number; h?: number; sy?: number; sh?: number } = {}) {
+    if (this.n >= MAX_SPRITES) return
+    const s: Spr = this.atlas.s[name], w = o.w ?? s.w, h = o.h ?? o.sh ?? s.h, d = this.data
+    let i = this.n++ * STRIDE
+    d[i++] = Math.round(x); d[i++] = Math.round(y); d[i++] = w; d[i++] = h
+    d[i++] = o.flip ? s.x + s.w : s.x; d[i++] = s.y + (o.sy ?? 0); d[i++] = o.flip ? -s.w : s.w; d[i++] = o.sh ?? s.h
+    const t = o.tint
+    d[i++] = t ? t[0] : 1; d[i++] = t ? t[1] : 1; d[i++] = t ? t[2] : 1; d[i++] = o.em ?? 0.6
+    d[i++] = o.glow ?? 0; d[i++] = o.a ?? 1
+  }
+  private light(x: number, y: number, r: number, c: number[], k = 1) { this.lights.push([x, y, r, c[0] * k, c[1] * k, c[2] * k]) }
+
+  private build(dt: number, gems: Gem[], orePhase: number) {
+    const t = this.t, s = this.atlas.s, B = S.SHAFT_BOTTOM
+    this.n = 0; this.lights = []
+    const hw = this.w / 2 / this.cam.zoom + 60
+    for (const p of this.props) if (Math.abs(p.x - this.cam.x) < hw) {
+      this.spr(p.s, p.x, p.y, { flip: p.flip })
+      if (p.s === 'lamp') { const on = Math.sin(t * 23 + p.x) * Math.sin(t * 3.1 + p.x) > 0.93 ? 0.35 : 1; this.light(p.x + (p.flip ? 3 : 12), p.y + 8, 95, [0.35, 1.05, 1.25], 0.72 * on) }
+      if (p.s === 'ruin1') this.light(p.x + 17, p.y + 36, 46, [1.2, 0.6, 0.2])
+    }
+
+    // shaft: rock being carried up beside the turning auger, then tipped into the hopper
+    const jig = Math.sin(t * 40) > 0 ? 1 : 0
+    const hoist = Math.sin(t * 1.3) * 7
+    for (let y = -4, k = 0; y < B - 12; y += 16, k++) this.spr('auger', -7, y, { sy: 16 - Math.floor((t * 26) % 16), sh: Math.min(16, B - 12 - y) })
+    for (let k = 0; k < 9; k++) { const y = B - 14 - (k + orePhase) * 18; if (y > -6) this.spr('ore' + (k % 3), k % 2 ? 3 : -8, y, { em: 0.35 }) }
+    this.spr('bit' + (Math.floor(t * 16) % 4), -15, B - 14 + jig, { em: 0.75 })
+    const fl = 0.85 + Math.random() * 0.3
+    this.light(0, B + 6, 92, [1.9, 0.95, 0.32], fl)
+    this.light(0, B + 4, 30, [1.4, 1.1, 0.6], fl)
+    for (const y of [26, 64, 102]) { const x = y % 4 ? -16 : 12; this.spr('wall', x, y); this.light(x + 2, y + 3, 46, [1.15, 0.72, 0.25], 0.95) }
+
+    // rig
+    this.spr('house', -92, -48); this.spr('hopper', 48, -40)
+    this.spr('tower', -38, -136)
+    this.spr('dot', -3, -112, { w: 1, h: 42 + hoist, tint: [0.12, 0.12, 0.14] }); this.spr('dot', 2, -112, { w: 1, h: 42 + hoist, tint: [0.12, 0.12, 0.14] })
+    this.spr('auger', -7, -56 + hoist, { sy: 16 - Math.floor((t * 26) % 16), sh: 32 }); this.spr('auger', -7, -24 + hoist, { sy: 16 - Math.floor((t * 26) % 16), sh: 24 })
+    this.spr('block', -10, -70 + hoist)
+    this.spr('chute', 22, -46)
+    if (orePhase < 0.55) { const q = orePhase / 0.55; this.spr('ore1', 24 + q * 34, -48 + q * 15 - Math.sin(q * 3.14) * 4, { em: 0.5 }) }
+    this.spr('base', -58, -12)
+    this.light(-66, -24, 70, [1.35, 0.85, 0.3], 0.55)
+    this.light(-24, -118, 50, [0.4, 1.1, 1.3], 0.42); this.light(25, -118, 50, [0.4, 1.1, 1.3], 0.42)
+    this.light(73, -20, 40, [0.4, 1.1, 1.3], 0.25)
+    this.light(0, -4, 52, [1.3, 0.8, 0.3], 0.7)
+    const blink = t % 1.8 < 0.25
+    this.spr('dot', -1, -138, { w: 3, h: 2, tint: blink ? [1, 0.22, 0.2] : [0.3, 0.06, 0.07], glow: blink ? 1 : 0.05 })
+
+    // gems
+    for (const g of gems) {
+      const born = Math.min(1, g.age / 0.35), c = GEM_RGB[g.kind].map((v) => v / 255)
+      const bob = Math.round(Math.sin(t * 2.2 + g.id) * 1.4), pulse = 0.8 + 0.2 * Math.sin(t * 3 + g.id)
+      this.spr('socket', g.x - 13, g.y - 13, { a: born })
+      const k = born < 1 ? 1 + Math.sin(born * 3.14) * 0.5 : 1, w = Math.max(1, Math.round(s.gem0.w * born * k)), h = Math.max(1, Math.round(s.gem0.h * born * k))
+      this.spr('gem' + g.kind, g.x - (w >> 1), g.y - (h >> 1) + bob, { w, h, em: 0.55 * pulse })
+      this.light(g.x, g.y, 58, c, 1.75 * pulse * born)
+      // a ring that calls for a click, and a glint
+      const q = (t * 0.55 + g.id * 0.37) % 1
+      if (g.age > 0.5) for (let i = 0; i < 20; i++) { const a = (i / 20) * 6.283; this.spr('dot', g.x + Math.cos(a) * (9 + q * 13), g.y + Math.sin(a) * (9 + q * 13), { tint: c, glow: 0.7, a: (1 - q) * 0.9 }) }
+      const gl = (t * 0.8 + g.id * 0.61) % 1.7
+      if (gl < 0.3) { const l = gl < 0.15 ? 1 : 0; const x = g.x - 3, y = g.y - 4 + bob; this.spr('dot', x - 1 - l, y, { w: 3 + 2 * l, h: 1, glow: 1 }); this.spr('dot', x, y - 1 - l, { w: 1, h: 3 + 2 * l, glow: 1 }) }
+      if (Math.random() < dt * 5) this.part({ x: g.x + rand(-7, 7), y: g.y + rand(-7, 7), vy: rand(-14, -5), g: 0, c, glow: 0.7, life: rand(0.5, 1.1) })
+    }
+
+    // sparks and rock dust at the bit, exhaust from the house
+    this.sparkT += dt * 34
+    while (this.sparkT > 1) {
+      this.sparkT--
+      const side = Math.random() < 0.5 ? -1 : 1
+      if (Math.random() < 0.6) this.part({ x: rand(-6, 6), y: B + rand(0, 6), vx: side * rand(15, 85), vy: rand(-75, -5), c: Math.random() < 0.4 ? [1, 0.93, 0.7] : [1, 0.62, 0.2], glow: 0.9, life: rand(0.15, 0.45) })
+      else this.part({ x: rand(-10, 10), y: B + rand(-2, 6), vx: side * rand(5, 40), vy: rand(-45, 0), c: [0.5, 0.45, 0.42], life: rand(0.25, 0.6), size: Math.random() < 0.3 ? 2 : 1 })
+    }
+    this.smokeT -= dt
+    if (this.smokeT < 0) { this.smokeT = 0.26; this.part({ x: -44, y: -50, vx: rand(3, 9), vy: rand(-17, -11), g: 0, life: rand(2.4, 3.8), puff: true, c: [0.8, 0.8, 0.84] }) }
+    this.parts = this.parts.filter((p) => (p.life -= dt) > 0)
+    for (const p of this.parts) {
+      p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt
+      const q = p.life / p.max
+      if (p.puff) { const n = 'puff' + Math.min(2, Math.floor((1 - q) * 3)); this.spr(n, p.x - s[n].w / 2, p.y - s[n].h / 2, { a: q * 0.62, tint: p.c }) }
+      else this.spr('dot', p.x, p.y, { w: p.size, h: p.size, tint: p.c, glow: p.glow, a: Math.min(1, q * 2) })
+    }
+    // ash on the wind, wrapped around the view so it's everywhere
+    const vw = this.w / this.cam.zoom + 40, vh = Math.min(420, this.h / this.cam.zoom + 40)
+    for (const a of this.ash) {
+      a.x = (a.x + (dt * (5 + a.v)) / vw) % 1; a.y = (a.y + (dt * a.v) / vh) % 1
+      const wrap = (v: number, o: number, n: number) => o + ((((v * n - o) % n) + n) % n)
+      const x = wrap(a.x, this.cam.x - vw / 2, vw) + Math.sin(t + a.p) * 4, y = wrap(a.y, this.cam.y - vh / 2, vh)
+      if (y < groundY(x)) this.spr('dot', x, y, { tint: [0.75, 0.74, 0.76], a: 0.7 })
+    }
+  }
+
+  draw(dt: number, gems: Gem[], orePhase: number) {
+    const gl = this.gl
+    this.t += dt
+    const e = 1 - Math.exp(-dt * 14), c = this.cam, o = this.want
+    // ease zoom and position together so the point under the cursor stays put
+    const z0 = c.zoom
+    c.zoom += (o.zoom - c.zoom) * e
+    const k = Math.abs(o.zoom - z0) > 1e-4 ? (1 / c.zoom - 1 / z0) / (1 / o.zoom - 1 / z0) : e
+    c.x += (o.x - c.x) * k; c.y += (o.y - c.y) * k
+    this.build(dt, gems, orePhase)
+    this.shake *= Math.exp(-dt * 12)
+    const cx = c.x + rand(-1, 1) * this.shake * 1.5, cy = c.y + rand(-1, 1) * this.shake * 1.5
+
+    const scale = c.zoom * this.dpr, W = this.canvas.width, H = this.canvas.height
+    const left = cx - W / 2 / scale, top = cy - H / 2 / scale
+    const ox = Math.floor(left) - 1, oy = Math.floor(top) - 1
+    const w = Math.ceil((W / scale + 4) / 8) * 8, h = Math.ceil((H / scale + 4) / 8) * 8
+    this.target('scene', w, h)
+    for (const n of ['a1', 'b1']) this.target(n, w >> 1, h >> 1)
+    for (const n of ['a2', 'b2']) this.target(n, w >> 3, h >> 3)
+
+    // nearest lights first when there are more than the shader takes
+    const near = this.lights.filter((l) => l[0] + l[2] > ox && l[0] - l[2] < ox + w && l[1] + l[2] > oy && l[1] - l[2] < oy + h)
+      .sort((a, b) => Math.hypot(a[0] - c.x, a[1] - c.y) - Math.hypot(b[0] - c.x, b[1] - c.y)).slice(0, S.MAX_LIGHTS)
+    const lp = new Float32Array(S.MAX_LIGHTS * 4), lc = new Float32Array(S.MAX_LIGHTS * 3)
+    near.forEach((l, i) => { lp.set([l[0], l[1], l[2], 0], i * 4); lc.set([l[3], l[4], l[5]], i * 3) })
+    const setLights = (u: (n: string) => WebGLUniformLocation | null) => { gl.uniform1i(u('uLn'), near.length); gl.uniform4fv(u('uLp'), lp); gl.uniform3fv(u('uLc'), lc) }
+    const bind = (u: (n: string) => WebGLUniformLocation | null, list: [string, WebGLTexture][]) => list.forEach(([n, t], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(u(n), i) })
+
+    let P = this.prog.scene
+    gl.useProgram(P.p)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.rt.scene.fb); gl.viewport(0, 0, w, h)
+    gl.uniform2f(P.u('uOrg'), ox, oy); gl.uniform2f(P.u('uCam'), c.x, c.y); gl.uniform1f(P.u('uT'), this.t)
+    setLights(P.u)
+    bind(P.u, [['uCol', this.tex.ground], ['uNrm', this.tex.normal], ['uCity0', this.tex.city0], ['uCity1', this.tex.city1], ['uCity2', this.tex.city2]])
+    gl.bindVertexArray(this.empty); gl.drawArrays(gl.TRIANGLES, 0, 3)
+
+    P = this.prog.sprite
+    gl.useProgram(P.p)
+    gl.uniform2f(P.u('uOrg'), ox, oy); gl.uniform2f(P.u('uSize'), w, h)
+    setLights(P.u); bind(P.u, [['uAtlas', this.tex.atlas]])
+    gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo)
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.data, 0, this.n * STRIDE)
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.n)
+
+    P = this.prog.blur
+    gl.useProgram(P.p); gl.bindVertexArray(this.empty)
+    const blur = (from: string, to: string, dx: number, dy: number, first = 0) => {
+      const a = this.rt[from], b = this.rt[to]
+      gl.bindFramebuffer(gl.FRAMEBUFFER, b.fb); gl.viewport(0, 0, b.w, b.h)
+      gl.uniform2f(P.u('uDir'), dx / b.w, dy / b.h); gl.uniform2f(P.u('uOut'), b.w, b.h); gl.uniform1f(P.u('uFirst'), first)
+      bind(P.u, [['uTex', a.tex]]); gl.drawArrays(gl.TRIANGLES, 0, 3)
+    }
+    blur('scene', 'a1', 1, 0, 1); blur('a1', 'b1', 0, 1); blur('b1', 'a1', 1, 0); blur('a1', 'b1', 0, 1)
+    blur('b1', 'a2', 1, 0); blur('a2', 'b2', 0, 1); blur('b2', 'a2', 1, 0); blur('a2', 'b2', 0, 1)
+
+    P = this.prog.final
+    gl.useProgram(P.p)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H)
+    gl.uniform2f(P.u('uScreen'), W, H); gl.uniform2f(P.u('uOff'), left - ox, top - oy); gl.uniform2f(P.u('uSize'), w, h); gl.uniform1f(P.u('uScale'), scale)
+    bind(P.u, [['uScene', this.rt.scene.tex], ['uB1', this.rt.b1.tex], ['uB2', this.rt.b2.tex]])
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+  }
+}
