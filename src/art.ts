@@ -62,6 +62,9 @@ export const GEM_RGB: RGB[] = [[74, 226, 255], [255, 84, 206], [96, 255, 140], [
 /** The four metals: gold, iron, viridium, umbrite. */
 export const METAL_RGB: RGB[] = [[255, 200, 74], [150, 192, 232], [70, 232, 146], [172, 104, 255]]
 
+/** Gem colour of each ring design. */
+export const RING_RGB: RGB[] = [GEM_RGB[0], GEM_RGB[1], GEM_RGB[2], GEM_RGB[3], [255, 150, 90], [224, 240, 255]]
+
 export function buildAtlas() {
   const { c, g } = canvas(512, 512)
   const r = rng(7)
@@ -242,6 +245,33 @@ export function buildAtlas() {
     (p) => { p.line(1, 18, 9, 10, 1, GRIP, 1.4); p.line(2, 18, 9, 11, 1, GRIP, 0.8); p.line(8, 8, 11, 11, 1, IRO, 1.3); p.line(10, 9, 12, 7, 2, UMB, 1.2); p.line(14, 5, 15, 4, 2, UMB, 1.5); p.px(18, 1, 1, 1, UMB, 2); for (const [x, y] of [[11, 9], [12, 8], [13, 7], [15, 5], [16, 4], [17, 2]]) p.glow(x, y, 1, 1, VIO) },
     (p) => { p.line(3, 17, 10, 10, 2, GRIP); for (let y = 2; y < 15; y++) for (let x = 4; x < 19; x++) { const u = (x + y - 18) / 1.41, v = (x - y - 4) / 1.41; if (Math.abs(u) < 5.4 && Math.abs(v) < 3.6) { if (Math.abs(u) > 3.6 && r() < 0.75) p.glow(x, y, 1, 1, [224, 240, 255]); else p.px(x, y, 1, 1, UMB, v < -2 ? 1.5 : v > 2 ? 0.6 : 0.95 + r() * 0.2) } } p.glow(10, 8, 2, 2, VIR) },
   ]
+  // goods for the shop: plainer, but each with one lit part. a runs up toward the head, c across it.
+  const diag = (p: Pen, has: (a: number, c: number) => RGB | null, k = (_a: number, c: number): number => (c < -1 ? 1.35 : c > 2 ? 0.65 : 1)) => { for (let y = 1; y < 19; y++) for (let x = 1; x < 19; x++) { const a = (x - y) / 1.41, c = (x + y - 20) / 1.41, q = has(a, c); if (q) p.px(x, y, 1, 1, q, k(a, c)) } }
+  const wares: ((p: Pen) => void)[] = [
+    (p) => { p.line(4, 16, 12, 8, 2, GRIP); diag(p, (a, c) => (Math.abs(a - 5) < 2.4 && Math.abs(c) < 5.6 ? STEEL : null)); p.glow(8, 3, 2, 2, YEL); p.glow(15, 10, 2, 2, YEL) },
+    (p) => { p.line(2, 17, 6, 13, 2, GRIP); diag(p, (a, c) => (a > -3 && a < 9.5 && c > -2 && c < 4.6 ? IRO : null), (_a, c) => (c > 3.4 ? 1.5 : c < -1 ? 0.7 : 0.95)); p.px(13, 5, 2, 2, INK); p.glow(8, 10, 1, 1, GEM_RGB[1]); p.glow(10, 8, 1, 1, GEM_RGB[1]) },
+    (p) => { p.line(2, 17, 9, 10, 2, GRIP); for (let y = 1; y < 19; y++) for (let x = 1; x < 19; x++) { const d = Math.hypot(x - 12, y - 7), a = Math.atan2(y - 7, x - 12); if (d < 5 + (Math.floor(a * 3.2 + 20) % 2) * 1.4) { if (d > 2.2 && d < 3.3) p.glow(x, y, 1, 1, [255, 170, 60]); else p.px(x, y, 1, 1, d < 2.2 ? GOLD : IRO, d > 4 ? 1.3 : 0.8) } } },
+    (p) => { p.line(3, 17, 6, 14, 2, GRIP); p.line(5, 11, 9, 15, 1, STEEL, 1.4); diag(p, (a, c) => (a > -4 && Math.abs(c) < (10.5 - a) * 0.24 ? [52, 160, 108] : null)); for (let i = 0; i < 8; i++) p.glow(8 + i, 11 - i, 1, 1, [150, 255, 200]) },
+    (p) => { p.line(1, 18, 12, 7, 1, GRIP, 1.4); diag(p, (a, c) => (a > 4 && a < 11.5 && Math.abs(c) < (11.5 - a) * 0.42 ? [52, 160, 108] : null)); p.line(9, 6, 11, 8, 1, IRO, 1.3); p.line(12, 9, 14, 11, 1, IRO, 1.1); p.glow(13, 6, 1, 1, VIR); p.glow(14, 5, 1, 1, VIR); p.glow(15, 4, 1, 1, VIR) },
+    (p) => { p.line(3, 17, 14, 6, 2, GRIP); arc(p, 9, 11, 9.4, 255, 335, 5.4, UMB, VIO); arc(p, 12, 8, 6, 60, 120, 3, UMB, null); p.px(12, 6, 3, 3, IRO, 1.2) },
+  ]
+  wares.forEach((draw, k) => { add('ware' + k, 20, 20, draw); outline('ware' + k) })
+  // rings as seen in the jeweler's menu
+  const stone = (p: Pen, x: number, y: number, R: number, c: RGB) => { for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) if (Math.abs(i) + Math.abs(j) <= R) p.glow(x + i, y + j, 1, 1, (i + j < -R / 2 ? c.map((v) => v + (255 - v) * 0.6) : i + j > R / 2 ? c.map((v) => v * 0.6) : c) as RGB) }
+  const band = (p: Pen, x: number, y: number, R: number, t: number, c: RGB) => { for (let j = 1; j < 19; j++) for (let i = 1; i < 19; i++) { const d = Math.hypot(i - x, j - y); if (d <= R && d > R - t) p.px(i, j, 1, 1, c, (i - x) + (j - y) < -2 ? 1.25 : (i - x) + (j - y) > 4 ? 0.62 : 0.92) } }
+  const [AU, FE, VI, UM] = METAL_RGB
+  const bigRings: ((p: Pen) => void)[] = [
+    (p) => { band(p, 9.5, 12, 6.4, 2, AU); stone(p, 10, 4, 3, RING_RGB[0]) },
+    (p) => { band(p, 9.5, 12, 6.4, 2.4, FE); p.px(5, 2, 10, 7, INK); p.px(6, 3, 8, 5, FE, 0.8); p.px(6, 3, 8, 1, FE, 1.3); p.glow(8, 4, 4, 1, RING_RGB[1]); p.glow(8, 6, 4, 1, RING_RGB[1]); p.glow(8, 5, 1, 1, RING_RGB[1]) },
+    (p) => { arc(p, 9.5, 11, 7.6, 300, 560, 2.8, VI, null); arc(p, 9.5, 11, 5.2, 130, 380, 2.4, VI, null); stone(p, 13, 4, 2, RING_RGB[2]); stone(p, 6, 17, 1, RING_RGB[2]) },
+    (p) => { band(p, 9.5, 12.5, 6, 2.2, UM); for (let j = -3; j <= 3; j++) { const w = 6 - Math.abs(j) * 1.7; p.px(Math.round(10 - w), 4 + j, Math.round(w * 2), 1, [226, 224, 236]) } stone(p, 10, 4, 2, RING_RGB[3]); p.px(10, 3, 1, 3, INK) },
+    (p) => { band(p, 7, 12.5, 5.4, 1.9, AU); band(p, 12.5, 11, 5.4, 1.9, FE); stone(p, 6, 5, 2, RING_RGB[4]); stone(p, 14, 4, 2, RING_RGB[0]) },
+    (p) => { band(p, 9.5, 13, 5.8, 2.2, UM); p.px(4, 8, 12, 2, AU, 1.1); for (const [x, h] of [[4, 4], [7, 6], [10, 7], [13, 6], [15, 4]]) { p.px(x, 9 - h, 1, h, AU, 0.9); p.glow(x, 8 - h, 1, 2, RING_RGB[5]) } },
+  ]
+  bigRings.forEach((draw, k) => { add('bigring' + k, 20, 20, draw); outline('bigring' + k) })
+  // the gem worm: a blunt boring head, then plated segments with a lit seam
+  add('wormhead', 13, 13, (p) => { shape(p, [128, 92, 116], (x, y) => Math.hypot(x - 6, y - 6) < 5.4, 12, 12); p.px(4, 4, 5, 5, INK); p.glow(5, 5, 3, 3, GEM_RGB[0]); p.glow(6, 6, 1, 1, [255, 255, 255]) }); outline('wormhead')
+  ;[5, 4.4, 3.4, 2.4].forEach((R, k) => { add('worm' + k, 13, 13, (p) => { shape(p, k % 2 ? [104, 74, 98] : [128, 92, 116], (x, y) => Math.hypot(x - 6, y - 6) < R, 12, 12); p.glow(6, 6, 1, 1, k % 2 ? GEM_RGB[1] : GEM_RGB[0]) }); outline('worm' + k) })
   draws.forEach((draw, k) => { add('gear' + k, 20, 20, draw); outline('gear' + k) })
   // An ingot: bright top face, darker sloped front, a glint on the corner.
   ;[-1, 0, 1, 2, 3].forEach((k) => add(k < 0 ? 'barhot' : 'bar' + k, 9, 5, (p) => {
@@ -252,7 +282,8 @@ export function buildAtlas() {
     put(2, 1, 5, top); put(2, 2, 5, edge); put(1, 3, 7, front)
     if (!hot) p.px(2, 1, 1, 1, [255, 255, 240])
   }))
-  GEM_RGB.forEach((col, k) => add('ring' + k, 5, 6, (p) => {
+  RING_RGB.forEach((col, k) => add('ring' + k, 5, 6, (p) => {
+    const GOLD = METAL_RGB[[0, 1, 2, 3, 0, 3][k]]
     p.px(1, 2, 3, 1, GOLD, 1.1); p.px(0, 3, 1, 2, GOLD, 1.1); p.px(4, 3, 1, 2, GOLD, 0.75); p.px(1, 5, 3, 1, GOLD, 0.8)
     p.glow(1, 0, 3, 2, col); p.glow(2, 0, 1, 1, [255, 255, 255])
   }))

@@ -13,7 +13,7 @@ The old 3D base/raids game is at git tag `old-3d-base`.
 
 - `src/core/mine.ts`: pure game state and every number (ore rate, gem timing and area, offline cap). Tested.
   Chain: ore → forge (10 ore = 1 bar) → runner → jeweler (click: 1 gold bar + 1 gem = 1 ring) → customers buy by themselves, $25.
-  Four metals (`METALS`; `ore` and `bars` are arrays in that order): the drill digs one vein (`digVein` also opens the next), the forge smelts one (`smeltNext`). The weaponsmith (`armory`, `GEAR`, `makeGear`) makes one order at a time, to sell (`goods`) or keep (`own`, meant for later PvE/PvP). `serve()` runs either shop's queue. `SPOT` holds
+  Four metals (`METALS`; `ore`, `bars`, `stock` are arrays in that order): the drill digs one vein (`digVein` also opens the next), the forge smelts one (`smeltNext`) or all by itself (`smeltAutoOn`). `RINGS` (chosen: `m.ring`), `WARES` (made to sell nonstop while `wareOn`) and `GEAR` (your own, one of each, `makeGear`, goes ahead of wares, `m.wait`) are separate lists; sprites `bigring`/`ring`, `ware`, `gear` + index. `serve()` runs either shop's queue. The hired worm is `m.worm` (`crawl()`), its body is drawn along the head's path (`crawler()`).
   street positions; building art is placed by `PLACE` in render.ts (keep the two in line). `tick` returns events for effects.
 - `src/art.ts`: pixel art drawn in code: sprite sheet (`add(name, w, h, draw)`) and three skyline layers. `Pen.glow` pixels
   are stored with alpha 0.8, which the sprite shader treats as light-emitting.

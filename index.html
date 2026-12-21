@@ -26,20 +26,27 @@
         <section id="p-res"></section>
         <section id="p-dig"><h3>Digging for</h3><div class="picks"></div></section>
         <section id="p-smelt"><h3>Smelting</h3><div class="picks"></div></section>
-        <section id="p-make">
-          <h3>Make</h3>
-          <div class="picks gear"></div>
-          <div id="make-info"><img alt=""><div><b></b><small></small></div><p id="make-cost"></p></div>
-          <div class="pair">
-            <button id="make-sell" type="button" class="up"><b>Make to sell</b><span></span></button>
-            <button id="make-keep" type="button" class="up"><b>Make to keep</b><span></span></button>
-          </div>
+        <nav id="p-tabs"><button type="button" class="up">For the shop</button><button type="button" class="up">Your gear</button></nav>
+        <section id="p-rings"><h3>Rings to make</h3><div class="picks gear"></div><div class="make-info"></div></section>
+        <section id="p-wares">
+          <h3>Goods to sell</h3><div class="picks gear"></div><div class="make-info"></div>
+          <button id="ware-switch" type="button" class="up sell" role="switch"><b>Keep making these</b><em></em><small></small><span class="switch"></span></button>
         </section>
+        <section id="p-make">
+          <h3>Gear for yourself</h3><div class="picks gear"></div><div class="make-info"></div>
+          <button id="make-gear" type="button" class="up"><b></b><em></em><small></small><span></span></button>
+        </section>
+        <button id="to-gear" type="button" class="up"><b>Make gear</b><em></em><small>At the weaponsmith</small><span></span></button>
         <section id="p-sell">
           <h3>Sell</h3>
           <button id="sell-ore" type="button" class="up sell"><b>Extra ore</b><em></em><small></small><span></span></button>
           <button id="sell-static" type="button" class="up sell"><b>Static ore</b><em></em><small></small><span></span></button>
         </section>
+        <section id="p-smeltauto">
+          <button id="smelt-buy" type="button" class="up"><b>Self-running forge</b><em></em><small></small><span></span></button>
+          <button id="smelt-switch" type="button" class="up sell" role="switch"><b>Self-running forge</b><em></em><small></small><span class="switch"></span></button>
+        </section>
+        <section id="p-worm"><button id="worm-buy" type="button" class="up"><b>Hire the gem worm</b><em></em><small>Slowly fetches gems for you</small><span></span></button></section>
         <section id="p-auto">
           <button id="auto-buy" type="button" class="up"><b>Auto-make rings</b><em></em><small>No more clicking for each ring</small><span><img id="ic-auto" alt="Gems"><i></i></span></button>
           <button id="auto-switch" type="button" class="up sell" role="switch"><b>Auto-make rings</b><em></em><small></small><span class="switch"></span></button>

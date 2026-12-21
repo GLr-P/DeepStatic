@@ -386,6 +386,29 @@ export class Renderer {
       this.spr(this.can[b] ? 'morelit' : 'more', q.bx, q.by, { em: 0.15 })
     }
   }
+  /** The worm's body follows the path its head took. */
+  private path: { x: number; y: number }[] = []
+  private crawler(dt: number, m: M.Mine) {
+    const w = m.worm, P = this.path
+    if (!w) { P.length = 0; return }
+    if (!P.length || Math.hypot(P[0].x - w.x, P[0].y - w.y) > 40) { P.length = 0; for (let i = 0; i < 60; i++) P.push({ x: w.x - Math.cos(w.a) * i, y: w.y - Math.sin(w.a) * i }) }
+    while (Math.hypot(P[0].x - w.x, P[0].y - w.y) >= 1) {
+      const d = Math.hypot(w.x - P[0].x, w.y - P[0].y)
+      P.unshift({ x: P[0].x + (w.x - P[0].x) / d, y: P[0].y + (w.y - P[0].y) / d })
+    }
+    P.length = Math.min(P.length, 60)
+    const t = this.t, N = 9
+    for (let i = N; i > 0; i--) {
+      const q = P[Math.min(P.length - 1, i * 6)], sway = Math.sin(t * 5 - i * 0.9) * 0.9
+      this.spr('worm' + (i > N - 1 ? 3 : i > N - 3 ? 2 : i % 2), q.x - 6 + Math.sin(w.a) * sway, q.y - 6 + Math.cos(w.a) * sway, { em: 0.35 })
+    }
+    // jaws open and close around the head
+    const bite = 0.45 + 0.3 * Math.sin(t * (w.eat ? 16 : 6))
+    for (const s of [-1, 1]) for (const r of [6, 7, 8]) this.spr('dot', w.x + Math.cos(w.a + s * bite) * r, w.y + Math.sin(w.a + s * bite) * r, { w: 2, h: 2, tint: [0.75, 0.7, 0.66] })
+    this.spr('wormhead', w.x - 6, w.y - 6, { em: 0.5 })
+    this.light(w.x, w.y, 44, [0.5, 0.75, 1], 0.7)
+    if (Math.random() < dt * (w.eat ? 26 : 9)) this.part({ x: w.x + rand(-6, 6), y: w.y + rand(-6, 6), vx: rand(-14, 14), vy: rand(-22, 4), c: w.eat ? [0.6, 0.9, 1] : [0.45, 0.38, 0.34], glow: w.eat ? 0.6 : 0, life: rand(0.3, 0.8), size: Math.random() < 0.3 ? 2 : 1 })
+  }
   /** The street: forge, runner, jeweler, customers (all abstract creatures, no people). */
   private street(dt: number, m: M.Mine) {
     const t = this.t
@@ -434,16 +457,16 @@ export class Renderer {
       this.tube(x + 7, -34, 1, 32, NEON.violet, 0.7); this.tube(x + 82, -34, 1, 32, NEON.violet, 0.7)
       this.spr('gemmer' + (t % 1.2 < 0.6 ? 2 : 0), x + 47, -31 + (on ? Math.round(Math.sin(t * 9)) : 0))
       this.spr('counter', x + 30, -13)
-      for (let i = 0; i < m.stock; i++) this.spr('bar0', x + 34, -19 - i * 3)
+      m.stock.flatMap((n, k) => Array(n).fill(k) as number[]).sort((a, b) => M.RINGS[m.ring].bars[b] - M.RINGS[m.ring].bars[a]).slice(0, 4).forEach((k, i) => this.spr('bar' + k, x + 34, -19 - i * 3))
       this.spr('tray', x + 32, -17)
       if (on) { this.spr('crucible', x + 63, -19, { em: 0.7 }); this.light(x + 67, -18, 34, [1.5, 0.8, 0.3], 0.8 + Math.random() * 0.3); if (Math.random() < dt * 9) this.sparks(x + 67, -19, [1, 0.8, 0.45], 1) }
       m.rings.slice(0, 7).forEach((k, i) => this.spr('ring' + k, x + 32 + i * 6, -8, { em: 0.45 }))
       this.light(x + 55, -28, 46, [1.1, 0.8, 0.55], 0.32)
       this.light(x + 46, -64, 46, [1.2, 0.32, 0.95], 0.26 + 0.05 * Math.sin(t * 9))
       this.gauge(x + 4, -45, 15, on ? m.craft / M.craftSec(m) : 0, [1, 0.4, 0.85])
-      this.lamp(x + 22, -46, m.gems < 1 ? 'red' : 'off')
+      this.lamp(x + 22, -46, m.gems < M.RINGS[m.ring].gems ? 'red' : 'off')
       this.spr('cutbar', x + 9, -37)
-      this.lamp(x + 21, -36, m.stock < 1 ? 'red' : 'off')
+      this.lamp(x + 21, -36, M.RINGS[m.ring].bars.some((n, k) => m.stock[k] < n) ? 'red' : 'off')
       this.lamp(x + 73, -9, m.rings.length >= M.maxRings(m) ? 'amber' : 'off')
       // the big gem flashes when it's waiting for a click
       if (!m.autoOn && M.jewelerState(m) === 'ready') this.light(x + 46, -62, 40, [1.2, 0.35, 0.95], 0.3 + 0.3 * Math.sin(t * 2.5))
@@ -456,13 +479,14 @@ export class Renderer {
       this.light(x + 56, -70, 62, NEON.armory, 0.34 * buzz); this.light(x + 26, -70, 40, NEON.violet, 0.3)
       this.light(x + 33, -34, 34, [0.6, 0.8, 1], 0.4)
       const step = Math.min(15, 28 / Math.max(1, m.goods.length - 1))
-      m.goods.forEach((k, i) => this.spr('gear' + k, x + 9 + i * step, -43 + (i % 2), { em: 0.5 }))
+      m.goods.forEach((k, i) => this.spr('ware' + k, x + 9 + i * step, -43 + (i % 2), { em: 0.5 }))
       this.spr('armorer' + (t % 1.4 < 0.7 ? 0 : 1), x + 62, -26 + Math.round(Math.sin(t * 2) * 1.2))
       this.spr('plinth', x + 79, -6)
       if (j && on) { // the piece grows out of light above the plinth
         const y = -30 + Math.round(Math.sin(t * 2.6) * 1.2)
-        this.spr('gear' + j.gear, x + 77, y, { tint: [0.3, 1, 0.65], glow: 0.18, a: -1 })
-        this.spr('gear' + j.gear, x + 77, y, { em: 0.6, a: Math.min(0.99, done) })
+        const piece = (j.keep ? 'gear' : 'ware') + j.gear
+        this.spr(piece, x + 77, y, { tint: [0.3, 1, 0.65], glow: 0.18, a: -1 })
+        this.spr(piece, x + 77, y, { em: 0.6, a: Math.min(0.99, done) })
         this.light(x + 87, -16, 32, NEON.armory, 0.55 + 0.15 * Math.sin(t * 11))
         const scan = y + 19 - Math.floor(((t * 0.8) % 1) * 19)
         this.spr('dot', x + 78, scan, { w: 18, h: 1, tint: NEON.armory, glow: 0.3, a: 0.6 })
@@ -474,16 +498,16 @@ export class Renderer {
       const home = x - 7, bench = x + 68, far = M.SPOT.forge + 6, q = j ? j.t / M.FETCH_SEC : 9, leg = (home - far) / (home - far + bench - far)
       const rx = q < leg ? home + (far - home) * (q / leg) : q < 1 ? far + (bench - far) * ((q - leg) / (1 - leg)) : j ? Math.max(home, bench - (j.t - M.FETCH_SEC) * 34) : home
       this.walker('runner', rx, rx !== home || q < 1, q < leg || q >= 1)
-      if (j && q >= leg && q < 1) this.spr('bar' + M.GEAR[j.gear].bars.findIndex((n) => n > 0), rx - 4, -17 - (Math.floor(t * 7) % 2))
+      if (j && q >= leg && q < 1) this.spr('bar' + (j.keep ? M.GEAR : M.WARES)[j.gear].bars.findIndex((n) => n > 0), rx - 4, -17 - (Math.floor(t * 7) % 2))
     }
     if (m.forge && m.jeweler) {
       const r = m.runner
       this.walker('runner', r.x, r.leg !== 'load', r.leg === 'back')
-      if (r.leg === 'go') { this.spr('barhot', r.x - 4, -17 - (Math.floor(t * 7) % 2), { em: 0.6 }); this.light(r.x, -14, 20, [1.3, 0.6, 0.2], 0.35) }
+      if (r.leg === 'go') { this.spr('bar' + r.metal, r.x - 4, -17 - (Math.floor(t * 7) % 2), { em: 0.6 }); this.light(r.x, -14, 20, [1.3, 0.6, 0.2], 0.35) }
     }
     for (const c of m.customers) {
       this.walker('cust' + c.look, c.x, c.state !== 'wait', c.state !== 'out')
-      if (c.state === 'out') this.spr(c.shop === 'armory' ? 'gear' + c.item : 'ring' + c.item, c.x + (c.shop === 'armory' ? 0 : 7), groundY(c.x) - (c.shop === 'armory' ? 25 : 11), { em: 0.5 })
+      if (c.state === 'out') this.spr(c.shop === 'armory' ? 'ware' + c.item : 'ring' + c.item, c.x + (c.shop === 'armory' ? 0 : 7), groundY(c.x) - (c.shop === 'armory' ? 25 : 11), { em: 0.5 })
     }
   }
 
@@ -554,6 +578,7 @@ export class Renderer {
       this.part({ x, y: mid + rand(-0.7, 0.7) * half, vx: rand(-4, 4), vy: rand(-7, -1), g: 0, c: tint(x), glow: 0.7, life: rand(2, 5) })
     }
 
+    this.crawler(dt, m)
     // gems
     for (const g of gems) {
       const born = Math.min(1, g.age / 0.35), c = GEM_RGB[g.kind].map((v) => v / 255)
