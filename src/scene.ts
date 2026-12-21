@@ -56,7 +56,7 @@ const RES_NEON: Record<C.Res | 'money', THREE.Color> = { ore: NEON.yellow, wood:
 
 // Station spots on the plain (x, z).
 export const SPOT: Record<C.StationId, [number, number]> = {
-  mine: [0, -5], drill: [0, -5], forestry: [-11, 1], smelter: [9, -3], workshop: [9, 7], market: [-2, 9],
+  mine: [-8, -8], drill: [-8, -8], forestry: [-11, 4], smelter: [4, -10], workshop: [12, -1], market: [8, 9],
 }
 const RAID_X = 600
 const MAX_CARGO = 300
@@ -87,7 +87,7 @@ export class World {
   private scene = new THREE.Scene()
   private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 1200)
   private fog = new THREE.Fog(0x15141c, 200, 360)
-  private target = new THREE.Vector3(-1, 0, 2)
+  private target = new THREE.Vector3(1, 0, 0)
   private focusAt: THREE.Vector3 | null = null
   private zoomK = 1
   private halfH = 20
@@ -414,7 +414,7 @@ export class World {
   }
 
   resize(cssW: number, cssH: number, insetR: number, insetB: number) {
-    this.pixelScale = Math.max(2, Math.round(Math.min(cssW, cssH) / 220))
+    this.pixelScale = THREE.MathUtils.clamp(Math.min(cssW, cssH) / 420, 1.25, 1.75)
     const w = Math.max(1, Math.floor(cssW / this.pixelScale))
     const h = Math.max(1, Math.floor(cssH / this.pixelScale))
     this.renderer.setSize(w, h, false)
@@ -640,7 +640,7 @@ export class World {
       const flow = g.flow[b.res]
       const show = built || (toMarket && g.levels[b.from] > 0)
       const belt = this.beltMeshes.find((x) => x.userData.belt === b)!
-      belt.visible = show
+      belt.visible = show && !toMarket
       if (!show || flow <= 0) continue
       if (toMarket && !sellOn(b.res)) continue
       if (!toMarket && b.to === 'workshop' && g.use.workshop <= 0) continue
