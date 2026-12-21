@@ -7,8 +7,7 @@ export const SHAFT_BOTTOM = 158
 export const MAX_LIGHTS = 40
 /** Crystal hollows in the deep: x, y, radius, colour (0 cyan, 1 magenta, 2 gold, 3 green). Drawn in the ground and lit by render.ts. */
 export const POCKETS: [number, number, number, number][] = [
-  [-150, 372, 13, 1], [112, 414, 19, 0], [-390, 455, 17, 2], [-36, 560, 15, 3], [420, 505, 21, 1],
-  [250, 700, 14, 2], [-300, 700, 20, 0], [690, 640, 17, 3], [-700, 560, 18, 1], [40, 810, 16, 0], [-860, 780, 15, 3], [880, 450, 14, 0],
+  [-330, 560, 12, 0], [380, 500, 13, 1], [120, 770, 11, 2], [-760, 720, 12, 3],
 ]
 export const POCKET_RGB = [[0.3, 0.88, 1], [1, 0.34, 0.82], [1, 0.72, 0.28], [0.42, 1, 0.56]]
 
@@ -117,11 +116,6 @@ float mat(vec2 p, out vec3 col, out float em){
     if(r<.5 && dd>40.){ vec2 q=p-(id+.5)*cs-(h2(id+2.)-.5)*vec2(120.,90.); float R=9.+7.*h1(id+5.), l=length(q);
       if(l<R){ float a=atan(q.y,q.x)/6.2832; float sp=fract(log(l+1.)*1.55-a); bool wall=sp<.22; bool ribs=fract(a*22.+log(l+1.)*2.)<.3;
         col=vec3(.62,.57,.48)*(wall?.42:ribs?.78:1.05); hgt=wall?.5:1.3; em=0.; if(l>R-1.2) col*=.5; } } }
-  // dead pipes of the old city
-  { float row=floor(p.y/74.), py=(row+.5)*74.+floor((h1(vec2(row,2.))-.5)*40.), sg=floor((p.x+row*83.)/150.);
-    float y=p.y-py; if(row>=0. && dd<330. && h1(vec2(sg,row+7.))<.3 && abs(y)<4.){
-      float jx=mod(p.x+row*83.,30.); bool j=jx<4.; if(j||abs(y)<3.){ col=vec3(.42,.36,.33)*(y<-1.?1.35:y<1.?1.:.55)*(j?1.15:.92+.2*vn(p*.3)); if(vn(p*.12+4.)>.62) col=mix(col,vec3(.5,.26,.14),.6); hgt=1.2-abs(y)*.2; em=0.; } } }
-
   // hollow pockets
   float cv = fbm(p*vec2(.013,.022)+90.);
   float keep = smoothstep(40.,130.,abs(p.x)) ;
@@ -133,9 +127,11 @@ float mat(vec2 p, out vec3 col, out float em){
   vec2 sp=p*.0075+vec2(3.,7.); float s0=fbm(sp);
   // distance to the line in pixels, so seams stay thin everywhere
   float sm=abs(s0-.5)/max(length(vec2(fbm(sp+vec2(.0075,0.))-s0, fbm(sp+vec2(0.,.0075))-s0)),.0012);
-  if(dd>300. && sm<.9 && vn(p*.03+77.)>.36){
-    col = vn(p*.006+12.)>.5 ? vec3(1.,.25,.85) : vec3(.25,.85,1.); em=.8; }
-  else if(dd>300. && sm<4.) col*=.6;
+  // each seam swells and thins out along its length, and they grow in gradually with depth
+  float str=smoothstep(.55,.80,vn(p*.0085+77.))*smoothstep(290.,440.,d+(vn(p*.012+31.)-.5)*120.);
+  if(str>.02){ vec3 sc=mix(vec3(.25,.85,1.),vec3(1.,.25,.85),smoothstep(.42,.58,vn(p*.004+12.)));
+    if(sm<.35+.6*str){ col=mix(col,sc,str); em=.8*str; }
+    else if(sm<4.) col*=1.-.4*str; }
 
   // crystal hollows: points of light growing in from the walls
   for(int i=0;i<${POCKETS.length};i++){ vec2 q=(p-uPk[i].xy)*vec2(.78,1.12); float l=length(q), R=uPk[i].z;
@@ -217,8 +213,8 @@ void main(){
       amb*=.8+.5*(-n.y*.6-n.x*.4);
       vec3 c=a.rgb*light(p+.5,n,amb);
       c=mix(c,a.rgb,a.a*.85);
-      float pulse=a.a>.6?.65+.35*sin(uT*1.4+p.x*.03+p.y*.05):1.;
-      o=vec4(steps(c,p)*(a.a>.6?pulse:1.),a.a); return; }
+      float pulse=.65+.35*sin(uT*1.4+p.x*.03+p.y*.05);
+      o=vec4(steps(c,p)*mix(1.,pulse,smoothstep(.55,.8,a.a)),a.a); return; }
   }
   // sky
   float y=(p.y-uCam.y*.35);
