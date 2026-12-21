@@ -4,6 +4,8 @@
 /** Terrain texture: covers x -1024..1024, y -128..896. */
 export const TERRAIN = { w: 2048, h: 1024, x: -1024, y: -128 }
 export const MAX_LIGHTS = 80
+/** How deep the dirt goes before solid rock. */
+export const DIRT = 120
 /** The one big cave, running the whole width of the world: middle depth and half height. */
 export const CAVE = { y: 615, ry: 122 }
 /** Middle and half height of the cave at x (same formula as in cave()). */
@@ -53,9 +55,8 @@ float mat(vec2 p, out vec3 col, out float em){
   float dd = d + (fbm(p*vec2(.008,.02))-.5)*46.;
   vec2 w = p + (vec2(vn(p*.035), vn(p*.035+40.))-.5)*16.;
   vec3 base; float s; 
-  if(dd<20.){ base=vec3(.33,.29,.255); s=7.; }
-  else if(dd<125.){ base=vec3(.40,.385,.37); s=17.; }
-  else if(dd<270.){ base=vec3(.30,.33,.38); s=24.; }
+  if(dd<${DIRT + 50}.){ base=vec3(.40,.385,.37); s=17.; }
+  else if(dd<300.){ base=vec3(.30,.33,.38); s=24.; }
   else if(dd<450.){ base=vec3(.30,.27,.38); s=20.; }
   else if(dd<680.){ base=vec3(.38,.27,.245); s=30.; }
   else { base=vec3(.17,.19,.25); s=38.; }
@@ -68,6 +69,19 @@ float mat(vec2 p, out vec3 col, out float em){
   shade = floor(shade*7.+.5)/7.;
   col = base*shade;
   float hgt = edge*(.55+.45*v.z)+grain*.22;
+
+  // dirt: soft clods, roots near the top, loose stones where it meets the rock
+  bool dirt = dd+(v.z-.5)*44.<${DIRT}.;
+  if(dirt){
+    float cl=fbm(p*.10+30.), fine=vn(p*.9+7.); vec3 k=voro(p/5.5+13.);
+    vec3 so=mix(vec3(.43,.315,.215), vec3(.29,.215,.165), smoothstep(0.,${DIRT}.,dd+(cl-.5)*50.));
+    float sh=.56+.62*cl+(fine-.5)*.26; hgt=.4+cl*1.3+fine*.3;
+    if(k.z>.62 && k.x<.42){ sh*=1.16; hgt+=.35-k.x*.5; } else if(k.y<.09 && cl<.52) sh*=.72;
+    sh=floor(sh*8.+.5)/8.;
+    col=so*sh; base=mix(so,vec3(.42,.40,.38),.6);
+    float rt=thread(p*vec2(.055,.026)+vec2(20.+(vn(p*.08)-.5)*.4,3.))/.04, thin=smoothstep(78.,8.,dd);
+    if(thin>0. && vn(p*.03+77.)<.62 && rt<.35+.75*thin){ col=vec3(.56,.44,.31)*(.65+.4*fine); hgt=1.3; }
+  }
 
   // pebbles
   vec3 pb = voro(p/6.5);
@@ -97,7 +111,7 @@ float mat(vec2 p, out vec3 col, out float em){
   // chunky nuggets packed at the heart of a vein, thinning to flecks at its edge
   float rich = smoothstep(.705,.82,zone);
   vec3 o = voro(w/8.);
-  if(dd>24. && zone>.705){
+  if(!dirt && zone>.705){
     float size = .16+.36*rich*(.5+.5*fract(o.z*7.));
     if(o.z>.62-.3*rich && o.x<size){
       float hot = 1.-o.x/size; vec2 fc=floor(p/2.);

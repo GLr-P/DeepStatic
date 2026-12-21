@@ -47,8 +47,6 @@ class Pen {
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.px(x + i, y + j, 1, 1, (i + j) % 6 < 3 ? YEL : INK, j === 0 ? 1.15 : 0.85)
   }
 }
-type Coat = { coat: RGB; legs: RGB; skin: RGB; hair: RGB; hat?: RGB; long?: boolean; apron?: RGB }
-const SKIN: RGB[] = [[224, 176, 142], [168, 112, 78], [112, 74, 54], [236, 196, 168]]
 export const INK: RGB = [20, 20, 25]
 export const CONC: RGB = [150, 147, 144]
 export const STEEL: RGB = [104, 108, 118]
@@ -79,32 +77,64 @@ export function buildAtlas() {
     g.fillStyle = css(INK)
     for (let y = 0; y < q.h; y++) for (let x = 0; x < q.w; x++) if (!a(x, y) && (a(x - 1, y) || a(x + 1, y) || a(x, y - 1) || a(x, y + 1))) g.fillRect(q.x + x, q.y + y, 1, 1)
   }
-  /** A person, facing right: frame 0 stands, 1 to 4 walk. */
-  const person = (name: string, o: Coat) => {
-    const step = [[0, 0], [-2, 2], [-1, 1], [2, -2], [1, -1]]
-    step.forEach(([l, b], f) => {
-      add(name + f, 13, 20, (p) => {
-        const up = f === 2 || f === 4 ? 1 : 0, y = 1 + (up ? 0 : 1)
-        const leg = (d: number, k: number) => { p.px(5 + Math.round(d / 2), 13, 2, 3, o.legs, k); p.px(5 + d, 15, 2, 3, o.legs, k); p.px(5 + d, 18, 3, 1, [44, 40, 42], k) }
-        leg(b, 0.65); leg(l, 1)
-        const h = o.long ? 9 : 7
-        p.px(4, y + 6, 5, h, o.coat); p.px(4, y + 6, 1, h, o.coat, 1.35); p.px(8, y + 6, 1, h, o.coat, 0.65); p.px(4, y + 6, 5, 1, o.coat, 1.3)
-        if (o.apron) p.px(6, y + 8, 3, h - 1, o.apron)
-        p.px(5 + Math.round(b / 2), y + 7, 2, 4, o.coat, 0.75); p.px(5 + Math.round(b / 2), y + 11, 2, 1, o.skin)
-        p.px(4, y + 1, 5, 5, o.skin); p.px(4, y + 1, 1, 5, o.hair); p.px(4, y, 5, 2, o.hair); p.px(7, y + 3, 1, 1, INK)
-        if (o.hat) { p.px(4, y - 1, 5, 2, o.hat, 1.15); p.px(4, y + 1, 6, 1, o.hat, 0.75) }
-      })
-      outline(name + f)
-    })
+  /** A creature, facing right, 17 x 24 with its feet on row 22: frame 0 rests, 1 to 4 move. */
+  const creature = (name: string, draw: (p: Pen, step: number, up: number) => void) => {
+    [0, -2, -1, 2, 1].forEach((step, f) => { add(name + f, 17, 24, (p) => draw(p, step, f === 2 || f === 4 ? 1 : 0)); outline(name + f) })
   }
-  person('runner', { coat: [92, 98, 116], legs: [60, 58, 66], skin: SKIN[0], hair: [60, 44, 36], hat: YEL, apron: [122, 84, 58] })
-  person('smith', { coat: [120, 62, 50], legs: [56, 52, 58], skin: SKIN[1], hair: [32, 28, 30], apron: [84, 66, 56] })
-  person('gemmer', { coat: [66, 58, 96], legs: [50, 48, 60], skin: SKIN[3], hair: [212, 210, 214], apron: [200, 196, 190] })
-  person('cust0', { coat: [150, 58, 62], legs: [58, 60, 74], skin: SKIN[2], hair: [30, 26, 28], long: true })
-  person('cust1', { coat: [72, 110, 118], legs: [72, 62, 56], skin: SKIN[0], hair: [170, 98, 48] })
-  person('cust2', { coat: [168, 150, 112], legs: [54, 54, 62], skin: SKIN[3], hair: [80, 72, 70], hat: [70, 62, 60], long: true })
-  person('cust3', { coat: [104, 82, 128], legs: [44, 46, 58], skin: SKIN[1], hair: [222, 190, 110] })
-  person('cust4', { coat: [84, 100, 72], legs: [66, 60, 58], skin: SKIN[0], hair: [44, 36, 34], hat: [150, 74, 60] })
+  /** A solid shape, lit from the top left. */
+  const shape = (p: Pen, c: RGB, has: (x: number, y: number) => boolean) => {
+    for (let y = 1; y < 23; y++) for (let x = 1; x < 16; x++) if (has(x, y))
+      p.px(x, y, 1, 1, c, !has(x, y - 1) || !has(x - 1, y) ? 1.4 : !has(x, y + 1) || !has(x + 1, y) ? 0.6 : 0.95 + r() * 0.1)
+  }
+  const leg = (p: Pen, c: RGB, x: number, top: number, d: number, k = 1) => p.line(x, top, x + d, 22, 1, c, k)
+  // carries ingots: a walking block of concrete on four thin legs
+  creature('runner', (p, d, up) => {
+    for (const [x, k] of [[5, -1], [11, 1]] as const) { leg(p, STEEL, x, 15, d * k, 1.1); leg(p, STEEL, x + 2, 15, -d * k, 0.7) }
+    shape(p, CONC, (x, y) => x > 2 && x < 15 && y > 8 - up && y < 16 - up)
+    p.hazard(3, 14 - up, 12, 2); p.glow(11, 11 - up, 2, 2, CYAN)
+  })
+  // works the forge: a horned lump of cooling rock, still molten inside
+  creature('smith', (p, d, up) => {
+    leg(p, [92, 62, 58], 6, 19, d); leg(p, [92, 62, 58], 11, 19, -d)
+    shape(p, [92, 62, 58], (x, y) => { const v = y + up; return ((x - 8) / 6.6) ** 2 + ((v - 14) / 6.2) ** 2 < 1 || (v > 3 && v < 11 && (x === 3 + (v < 6 ? 0 : 1) || x === 13 - (v < 6 ? 0 : 1))) })
+    for (const [x, y] of [[4, 15], [5, 16], [6, 16], [7, 17], [8, 17], [9, 16]]) p.glow(x, y - up, 1, 1, [255, 122, 40])
+    p.glow(9, 11 - up, 3, 2, [255, 206, 96])
+  })
+  // makes the rings: a floating crystal with one wide eye and two shards circling it
+  creature('gemmer', (p, d, up) => {
+    shape(p, [122, 92, 172], (x, y) => Math.abs(x - 8) / 5.4 + Math.abs(y + up - 11) / 8.6 < 1)
+    p.px(6, 10 - up, 6, 3, INK); p.glow(8, 10 - up, 3, 3, [255, 150, 232]); p.px(9, 11 - up, 1, 1, INK)
+    p.glow(2, 7 + up + d, 1, 2, [196, 140, 255]); p.glow(14, 14 - up - d, 1, 2, [196, 140, 255])
+  })
+  // customers
+  creature('cust0', (p, d, up) => { // a leaning slab with a slit of light
+    leg(p, STEEL, 6, 17, d); leg(p, STEEL, 10, 17, -d)
+    shape(p, [122, 74, 92], (x, y) => { const v = y + up, o = Math.floor((18 - v) / 7); return v > 1 && v < 18 && x > 4 + o && x < 11 + o })
+    p.glow(10, 5 - up, 1, 6, GEM_RGB[1])
+  })
+  creature('cust1', (p, d, up) => { // an eye on three legs
+    leg(p, [72, 118, 130], 5, 14, d - 1); leg(p, [72, 118, 130], 8, 15, -d, 0.7); leg(p, [72, 118, 130], 11, 14, d + 1)
+    shape(p, [72, 118, 130], (x, y) => (x - 8) ** 2 + (y + up - 10) ** 2 < 31)
+    p.px(8, 8 - up, 5, 5, [226, 232, 232]); p.glow(10, 9 - up, 3, 3, GEM_RGB[0]); p.px(11, 10 - up, 1, 1, INK)
+  })
+  creature('cust2', (p, d, up) => { // a drifting pyramid trailing threads
+    for (const [x, l] of [[5, 5], [8, 7], [11, 4]]) p.line(x, 15 - up, x - d / 2, 14 + l - up, 1, [96, 150, 110], 0.8)
+    shape(p, [92, 128, 98], (x, y) => { const v = y + up; return v > 3 && v < 16 && Math.abs(x - 8) < (v - 2) * 0.5 })
+    p.px(7, 10 - up, 5, 3, INK); p.glow(9, 10 - up, 2, 3, GEM_RGB[2])
+  })
+  creature('cust3', (p, d, up) => { // three stones that keep each other company
+    const q = Math.sign(d)
+    shape(p, [150, 140, 122], (x, y) => ((x - 8) / 5.6) ** 2 + ((y - 19) / 3.6) ** 2 < 1)
+    shape(p, [124, 116, 134], (x, y) => ((x - 8 - q) / 4.4) ** 2 + ((y + up - 12) / 2.9) ** 2 < 1)
+    shape(p, [164, 128, 96], (x, y) => ((x - 8 + q) / 3.4) ** 2 + ((y + up * 2 - 6) / 2.7) ** 2 < 1)
+    p.glow(8 - q, 6 - up * 2, 1, 1, YEL); p.glow(10 - q, 6 - up * 2, 1, 1, YEL)
+  })
+  creature('cust4', (p, d, up) => { // a bell that swims through the air
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 7 - (i % 2) * 2; j++) p.px(4 + i * 3 + Math.round(Math.sin(j * 0.9 + d + i) * 0.9), 13 + j - up, 1, 1, [142, 108, 196], 1.1 - j * 0.09)
+    shape(p, [104, 80, 150], (x, y) => { const v = y + up; return v < 13 && ((x - 8) / 6.8) ** 2 + ((v - 12) / 8.6) ** 2 < 1 })
+    for (const x of [4, 7, 10, 13]) p.glow(x, 11 - up, 1, 1, GEM_RGB[3])
+    p.glow(9, 7 - up, 1, 2, GEM_RGB[0]); p.glow(12, 7 - up, 1, 2, GEM_RGB[0])
+  })
 
   // Forge: a bunker with an open hearth and a tall stack.
   add('forge', 78, 78, (p) => {

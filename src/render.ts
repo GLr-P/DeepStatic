@@ -291,9 +291,9 @@ export class Renderer {
     this.spr('dot', x - 12, y, { w: Math.max(1, Math.round(24 * k)), h: 2, tint: c, glow: 0.45 })
   }
   private walker(name: string, x: number, moving: boolean, left: boolean) {
-    this.spr(name + (moving ? 1 + (Math.floor(this.t * 7 + x * 0.01) % 4) : 0), x - 6, groundY(x) - 18, { flip: left })
+    this.spr(name + (moving ? 1 + (Math.floor(this.t * 7 + x * 0.01) % 4) : 0), x - 8, groundY(x) - 22, { flip: left })
   }
-  /** The street: forge, runner, jeweler, customers. */
+  /** The street: forge, runner, jeweler, customers (all abstract creatures, no people). */
   private street(dt: number, m: M.Mine) {
     const t = this.t
     for (const b of ['forge', 'jeweler'] as const) {
@@ -313,7 +313,7 @@ export class Renderer {
       this.light(x + 43, -12, on ? 84 : 44, [1.7, 0.8, 0.25], (on ? 0.75 : 0.4) * fl)
       this.light(x + 15, -22, 34, [1.2, 0.65, 0.25], 0.25)
       const beat = (t * 1.5) % 1, hit = on && beat > 0.75
-      this.spr('smith0', x + 50, -18)
+      this.spr('smith' + (hit ? 2 : 0), x + 47, -22)
       this.spr('anvil', x + 62, -7)
       if (on) { this.spr('barhot', x + 63, -11, { em: 0.7 }); this.spr('hammer', x + 59, hit ? -14 : -20) }
       if (hit && beat - dt * 1.5 <= 0.75) this.sparks(x + 68, -11, [1, 0.75, 0.3], 7)
@@ -324,7 +324,7 @@ export class Renderer {
     }
     if (m.jeweler && this.risen.jeweler >= 1) {
       const x = PLACE.jeweler.x, on = m.craft >= 0
-      this.spr('gemmer' + (on && t % 0.6 < 0.3 ? 2 : 0), x + 49, -28)
+      this.spr('gemmer' + (t % 1.2 < 0.6 ? 2 : 0), x + 47, -31 + (on ? Math.round(Math.sin(t * 9)) : 0))
       this.spr('counter', x + 30, -13)
       for (let i = 0; i < m.stock; i++) this.spr('bar', x + 33, -17 - i * 4)
       if (on) { this.spr('crucible', x + 63, -19, { em: 0.7 }); this.light(x + 67, -18, 34, [1.5, 0.8, 0.3], 0.8 + Math.random() * 0.3); if (Math.random() < dt * 9) this.sparks(x + 67, -19, [1, 0.8, 0.45], 1) }
@@ -337,12 +337,12 @@ export class Renderer {
     if (m.forge && m.jeweler) {
       const r = m.runner
       this.walker('runner', r.x, r.leg !== 'load', r.leg === 'back')
-      if (r.leg === 'go') { this.spr('barhot', r.x + 1, -10 - (Math.floor(t * 7) % 2), { em: 0.6 }); this.light(r.x + 6, -9, 30, [1.5, 0.75, 0.25], 0.8) }
+      if (r.leg === 'go') { this.spr('barhot', r.x - 4, -17 - (Math.floor(t * 7) % 2), { em: 0.6 }); this.light(r.x, -16, 30, [1.5, 0.75, 0.25], 0.8) }
     }
     for (const c of m.customers) {
       this.walker('cust' + c.look, c.x, c.state !== 'wait', c.state !== 'out')
-      if (c.state === 'wait') this.bubble(c.x, -20, 'ring' + c.ring)
-      if (c.state === 'out') { this.spr('ring' + c.ring, c.x + 2, groundY(c.x) - 14, { em: 0.5 }) }
+      if (c.state === 'wait') this.bubble(c.x, -24, 'ring' + c.ring)
+      if (c.state === 'out') { this.spr('ring' + c.ring, c.x + 6, groundY(c.x) - 13, { em: 0.5 }) }
     }
   }
 
