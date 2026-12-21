@@ -1,6 +1,7 @@
 import './style.css'
 import { GEM_RGB, spriteUrl } from './art'
 import * as M from './core/mine'
+import { frameStep } from './core/time'
 import { fmt, fmtTime } from './format'
 import { Renderer } from './render'
 
@@ -18,7 +19,15 @@ const { m, savedAt } = load()
 const save = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ m, savedAt: Date.now() })) } catch { /* storage blocked */ } }
 
 const canvas = $('view') as HTMLCanvasElement
-const view = new Renderer(canvas)
+let view: Renderer
+try { view = new Renderer(canvas) } catch (e) {
+  // Say so instead of leaving a blank page.
+  const p = document.createElement('p')
+  p.className = 'broken'
+  p.textContent = `The game couldn't start its graphics on this device. (${e instanceof Error ? e.message : e})`
+  document.body.append(p)
+  throw e
+}
 const { s } = view.atlas
 const gemUrl = GEM_RGB.map((_, i) => spriteUrl(view.atlas.canvas, s['gem' + i]))
 ;($('ic-ore') as HTMLImageElement).src = spriteUrl(view.atlas.canvas, s.oreicon)
@@ -117,6 +126,7 @@ let clock = savedAt ?? Date.now()
 let uiT = 0
 let saveT = 5
 function frame(t: number) {
+  requestAnimationFrame(frame) // first, so one bad frame can't stop the game
   const now = Date.now()
   const real = Math.max(0, (now - clock) / 1000) // true time passed, also while the tab slept
   clock = now
@@ -130,14 +140,13 @@ function frame(t: number) {
     const g = M.tick(m, real)
     if (g) view.reveal(g.x, g.y, g.kind)
   }
-  const dt = Math.min(0.1, (t - last) / 1000)
+  const dt = frameStep(t, last)
   last = t
   view.draw(dt, m.field, m.ore % 1)
   uiT -= dt
   if (uiT <= 0) { update(); uiT = 0.1 }
   saveT -= dt
   if (saveT <= 0) { save(); saveT = 5 }
-  requestAnimationFrame(frame)
 }
 $('away-ok').addEventListener('click', () => { $('away').hidden = true })
 document.addEventListener('visibilitychange', () => { if (document.hidden) save() })

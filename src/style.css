@@ -58,3 +58,4 @@ button:focus-visible { outline: 2px solid #6eecff; outline-offset: 2px; }
 .sheet p b { color: #ffd772; }
 .primary { width: 100%; padding: 13px; border-radius: 6px; background: #ffc94f; color: #17130a; font-weight: 800; }
 @media (prefers-reduced-motion: reduce) { .pop { animation: none; } }
+.broken { position: fixed; inset: auto 20px 40%; text-align: center; line-height: 1.5; color: #ffd772; }

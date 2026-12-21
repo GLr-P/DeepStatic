@@ -71,7 +71,8 @@ export class Renderer {
     }, 0)
     this.scatter()
     for (let i = 0; i < 90; i++) this.ash.push({ x: Math.random(), y: Math.random(), v: rand(4, 11), p: rand(0, 6) })
-    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); location.reload() })
+    canvas.addEventListener('webglcontextrestored', () => location.reload())
+    canvas.addEventListener('webglcontextlost', (e) => e.preventDefault())
   }
 
   // ---------------------------------------------------------------- setup
