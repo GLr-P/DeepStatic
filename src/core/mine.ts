@@ -55,6 +55,8 @@ export const COUNTS = ['time', 'taps', 'dug', 'smelted', 'rings', 'gear', 'gearS
 export type Count = (typeof COUNTS)[number]
 export interface Mine {
   st: Record<Count, number>
+  /** Buildings that have shown up, so they can be built. */
+  seen: Record<Building, boolean>
   /** Ore held, by metal; the vein being dug, and how many veins are open. */
   ore: number[]; vein: number; veins: number
   gems: number; gemsFound: number; field: Gem[]; nextGem: number; nextId: number
@@ -77,7 +79,7 @@ export interface Mine {
   /** Upgrade levels bought. */
   up: Record<UpgradeId, number>
 }
-export type Event = { type: 'gem'; gem: Gem } | { type: 'static' } | { type: 'bar' } | { type: 'drop' } | { type: 'ring'; kind: number } | { type: 'gear'; gear: number; keep: boolean } | { type: 'sale'; x: number; paid: number }
+export type Event = { type: 'seen'; building: Building } | { type: 'gem'; gem: Gem } | { type: 'static' } | { type: 'bar' } | { type: 'drop' } | { type: 'ring'; kind: number } | { type: 'gear'; gear: number; keep: boolean } | { type: 'sale'; x: number; paid: number }
 
 export const ORE_PER_SEC = 1
 /** Ore for each click on the drill. */
@@ -102,7 +104,10 @@ export const FIRST_AREA = { x: 92, top: 34, bottom: 150 }
 /** Tells whether a spot is solid rock; the renderer knows where the caves are. */
 export type Solid = (x: number, y: number) => boolean
 
-export const BUILD_COST: Record<Building, number> = { forge: 10, jeweler: 10, armory: 25 }
+/** Gems, and ingots of any metal. The forge is the only source of ingots, so it can't cost any. */
+export const BUILD_COST: Record<Building, { gems: number; bars: number }> = { forge: { gems: 5, bars: 0 }, jeweler: { gems: 5, bars: 5 }, armory: { gems: 5, bars: 5 } }
+/** What makes each building show up. */
+export const SHOWS_AT = { dug: 20, smelted: 5, gems: 5, money: 500 }
 /** Gems for a jeweler that works by itself. */
 export const AUTO_COST = 50
 export const BAR_ORE = 10
@@ -126,6 +131,7 @@ const WALK = { runner: 24, customer: 34 }
 
 export const newMine = (): Mine => ({
   st: { time: 0, taps: 0, dug: 0, smelted: 0, rings: 0, gear: 0, gearSold: 0, earned: 0 },
+  seen: { forge: false, jeweler: false, armory: false },
   ore: [0, 0, 0, 0], vein: 0, veins: 1, gems: 0, gemsFound: 0, field: [], nextGem: FIRST_GEM, nextId: 1,
   rare: 0, rareFound: 0, money: 0, sold: 0, forge: false, jeweler: false, armory: false, bars: [0, 0, 0, 0], melt: 0, hot: 0, stock: 0, rings: [], smelt: -1, craft: -1,
   auto: false, autoOn: false,
@@ -186,6 +192,7 @@ export function loadMine(raw: unknown): Mine {
   m.forge = r.forge === true
   m.jeweler = r.jeweler === true
   m.armory = r.armory === true
+  for (const b of BUILDINGS) m.seen[b] = m[b] || (r.seen as Record<string, unknown> | undefined)?.[b] === true
   m.auto = r.auto === true
   m.autoOn = m.auto && r.autoOn === true
   const up = (r.up ?? {}) as Record<string, unknown>
@@ -200,6 +207,7 @@ export function loadMine(raw: unknown): Mine {
   const job = r.job as Job | null | undefined
   if (m.armory && job && GEAR[job.gear]) m.job = { gear: job.gear, keep: job.keep === true, t: num(job.t) }
   m.bars = each(r.bars, maxBars(m)).map(Math.floor)
+  if (!r.st) { m.st.dug = m.ore.reduce((a, n) => a + n, 0); m.st.smelted = m.bars.reduce((a, n) => a + n, 0) + m.sold } // saves from before the counts
   // a bar in the runner's hands arrives while the game is closed
   const carried = (r.runner as Runner | undefined)?.leg === 'go' ? 1 : 0
   m.stock = Math.min(MAX_STOCK, Math.floor(num(r.stock)) + carried)
@@ -236,6 +244,7 @@ export function tick(m: Mine, dt: number, rnd: () => number = Math.random, solid
   m.st.time += dt
   if (dig(m, perSec(m) * dt, rnd)) ev.push({ type: 'static' })
   work(m, dt, rnd, ev)
+  reveal(m, ev)
   for (const g of m.field) g.age += dt
   if (m.field.length < MAX_FIELD && (m.nextGem -= dt * gemSpeed(m)) <= 0) {
     m.nextGem = GEM_EVERY[0] + rnd() * (GEM_EVERY[1] - GEM_EVERY[0])
@@ -245,12 +254,25 @@ export function tick(m: Mine, dt: number, rnd: () => number = Math.random, solid
   return ev
 }
 
-/** The weaponsmith comes once the forge and the jeweler stand. */
-export const offered = (m: Mine, b: Building) => !m[b] && (b !== 'armory' || (m.forge && m.jeweler))
-export const canBuild = (m: Mine, b: Building) => offered(m, b) && m.gems >= BUILD_COST[b]
+/** Buildings show up one after another, and stay once they have. */
+function reveal(m: Mine, ev: Event[]) {
+  const at = SHOWS_AT
+  const due: Record<Building, boolean> = {
+    forge: m.st.dug >= at.dug,
+    jeweler: m.forge && m.st.smelted >= at.smelted && m.gemsFound >= at.gems,
+    armory: m.jeweler && m.money >= at.money,
+  }
+  for (const b of BUILDINGS) if (due[b] && !m.seen[b]) { m.seen[b] = true; ev.push({ type: 'seen', building: b }) }
+}
+export const allBars = (m: Mine) => m.bars.reduce((a, n) => a + n, 0)
+export const offered = (m: Mine, b: Building) => !m[b] && m.seen[b]
+export const canBuild = (m: Mine, b: Building) => offered(m, b) && m.gems >= BUILD_COST[b].gems && allBars(m) >= BUILD_COST[b].bars
 export function build(m: Mine, b: Building): boolean {
   if (!canBuild(m, b)) return false
-  m.gems -= BUILD_COST[b]
+  m.gems -= BUILD_COST[b].gems
+  // plainest metal first
+  let due = BUILD_COST[b].bars
+  m.bars = m.bars.map((n) => { const k = Math.min(n, due); due -= k; return n - k })
   m[b] = true
   return true
 }

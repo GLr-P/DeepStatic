@@ -104,7 +104,9 @@ describe('mine', () => {
   it('builds with gems, then turns ore and gems into rings and money', () => {
     const m = M.newMine()
     expect(M.build(m, 'forge')).toBe(false)
-    m.gems = 23
+    m.gems = 13
+    m.seen = { forge: true, jeweler: true, armory: true }
+    m.bars[0] = 5
     expect(M.build(m, 'forge') && M.build(m, 'jeweler')).toBe(true)
     expect(M.build(m, 'forge')).toBe(false)
     expect(m.gems).toBe(3)
@@ -121,11 +123,13 @@ describe('mine', () => {
   it('stops when shelves are full and never overspends', () => {
     const m = M.newMine()
     m.gems = 100
+    m.seen = { forge: true, jeweler: true, armory: true }
+    m.bars[0] = 5
     M.build(m, 'forge'); M.build(m, 'jeweler')
     run(m, 900)
     m.rings = Array(M.MAX_RINGS).fill(0)
     expect(M.makeRing(m)).toBe(false)
-    expect(m.gems).toBe(80)
+    expect(m.gems).toBe(90)
     expect(m.stock).toBe(M.MAX_STOCK)
     expect(m.bars[0]).toBe(M.MAX_BARS)
     expect(m.ore[0]).toBeGreaterThan(500)
@@ -162,6 +166,8 @@ describe('mine', () => {
   it('keeps the shops, and a bar being carried, through a save', () => {
     const m = M.newMine()
     m.gems = 20
+    m.seen = { forge: true, jeweler: true, armory: true }
+    m.bars[0] = 5
     M.build(m, 'forge'); M.build(m, 'jeweler')
     m.bars[0] = 1
     M.tick(m, 0.1)
@@ -197,9 +203,14 @@ describe('mine', () => {
   it('makes gear to keep or to sell, and customers buy it', () => {
     const m = M.newMine()
     m.gems = 25
-    expect(M.build(m, 'armory')).toBe(false) // after the other two
+    expect(M.build(m, 'armory')).toBe(false) // hasn't shown up
     m.forge = m.jeweler = true
+    m.seen.armory = true
+    expect(M.build(m, 'armory')).toBe(false) // no ingots
+    m.bars = [3, 4, 0, 0]
     expect(M.build(m, 'armory')).toBe(true)
+    expect([m.gems, m.bars]).toEqual([20, [0, 2, 0, 0]]) // gold goes first
+    m.bars[1] = 0
     expect(M.makeGear(m, 0, true)).toBe(false)
     m.bars[1] = 5; m.vein = 0; m.ore = [0, 0, 0, 0]
     expect(M.makeGear(m, 0, true)).toBe(true)
@@ -238,6 +249,30 @@ describe('mine', () => {
     expect(m.st.dug).toBeCloseTo(31)
     expect([m.st.taps, m.st.smelted, m.st.earned]).toEqual([1, 2, paid])
     expect(M.loadMine(JSON.parse(JSON.stringify(m))).st).toEqual(m.st)
+  })
+  it('shows each building at its milestone and keeps it shown', () => {
+    const m = M.newMine(), seen: string[] = []
+    const go = (sec: number) => { for (let i = 0; i < sec * 10; i++) for (const e of M.tick(m, 0.1)) if (e.type === 'seen') seen.push(e.building) }
+    go(18)
+    expect(M.offered(m, 'forge')).toBe(false)
+    go(3)
+    expect(seen).toEqual(['forge'])
+    m.gems = m.gemsFound = 5
+    expect(M.build(m, 'forge')).toBe(true) // gems only
+    go(30)
+    expect(seen.length).toBe(1)
+    m.ore[0] = 100
+    go(40)
+    expect(seen).toEqual(['forge', 'jeweler'])
+    m.gems = 5; m.bars[0] = 5
+    m.money = 600
+    go(1)
+    expect(M.offered(m, 'armory')).toBe(false) // after the jeweler
+    expect(M.build(m, 'jeweler')).toBe(true)
+    go(1)
+    expect(seen).toEqual(['forge', 'jeweler', 'armory'])
+    m.money = 0
+    expect(M.offered(M.loadMine(JSON.parse(JSON.stringify(m))), 'armory')).toBe(true)
   })
   it('caps time away and survives bad saves', () => {
     const m = M.newMine()

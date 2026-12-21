@@ -227,8 +227,15 @@ export class Renderer {
     c.y = Math.min(LIMIT.bottom - hh, Math.max(LIMIT.top + hh, c.y))
   }
   /** Tell the camera what exists, so the home view can include it. */
-  setBuilt(m: M.Mine) { this.built = { forge: m.forge, jeweler: m.jeweler, armory: m.armory } }
-  private get right() { return this.built.armory ? 578 : this.built.jeweler && this.built.forge ? 516 : this.built.jeweler ? 386 : this.built.forge ? 325 : 107 }
+  setBuilt(m: M.Mine) { this.built = { ...m.seen } }
+  /** A building can now be built: its outline flickers on, and the home view makes room for it. */
+  announce(b: M.Building, m: M.Mine) {
+    this.setBuilt(m)
+    const p = PLACE[b]
+    for (let i = 0; i < 40; i++) this.part({ x: p.x + rand(0, p.w), y: rand(-p.h, 0), vx: rand(-6, 6), vy: rand(-20, -4), g: 0, c: [0.4, 1, 1.15], glow: 0.7, life: rand(0.5, 1.6) })
+    if (!this.touched && !this.narrow) this.home()
+  }
+  private get right() { return this.built.armory ? 578 : this.built.jeweler ? 386 : this.built.forge ? 218 : 107 }
   /** True when the drill and the shops don't fit on screen together (phones). */
   get narrow() { return this.right > 107 && this.w / (this.right + 107) < 1.5 }
   get atDrill() { return Math.abs(this.want.x) < 60 }
@@ -241,7 +248,7 @@ export class Renderer {
   }
   /** The shops, close up: the forge and jeweler, or the weaponsmith. */
   town(b?: M.Building) {
-    const [l, r] = b === 'armory' ? [396, 578] : [118, this.built.jeweler ? 386 : 325]
+    const [l, r] = b === 'armory' ? [396, 578] : [118, this.built.jeweler ? 386 : 218]
     this.want = { x: (l + r) / 2, y: 10, zoom: Math.min(this.h / 260, this.w / (r - l + 6)) }
     this.clamp(this.want)
   }
@@ -387,7 +394,7 @@ export class Renderer {
       if (!m[b] && !M.offered(m, b)) continue
       this.risen[b] = Math.min(1, this.risen[b] + dt / 1.1)
       if (!m[b]) { // the plan, standing where it would go
-        const ok = m.gems >= M.BUILD_COST[b]
+        const ok = M.canBuild(m, b)
         this.spr(b, p.x, 1 - p.h, { tint: ok ? [0.4, 1, 1.15].map((v) => v * (0.85 + 0.2 * Math.sin(t * 4))) : [0.26, 0.42, 0.5], glow: ok ? 0.22 : 0.03, a: -1 })
         continue
       }

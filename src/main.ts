@@ -332,11 +332,12 @@ const cards = M.BUILDINGS.map((b) => {
   const el = document.createElement('button')
   el.type = 'button'
   el.className = 'card'
-  el.innerHTML = `<b>${INFO[b].name}</b><small>${INFO[b].text}</small><span><img src="${gemUrl[0]}" alt="Gems"><i></i></span>`
+  el.innerHTML = `<b>${INFO[b].name}</b><small>${INFO[b].text}</small><span><img src="${gemUrl[0]}" alt="Gems"><i></i>${M.BUILD_COST[b].bars ? `<img src="${barUrl[0]}" alt="Ingots"><i></i>` : ''}</span>`
   el.addEventListener('click', () => build(b))
   $('cards').append(el)
-  return { b, el, cost: el.querySelector('i')! }
+  return { b, el, cost: [...el.querySelectorAll('i')] }
 })
+const priceOf = (b: M.Building) => { const c = M.BUILD_COST[b]; return [`${Math.min(m.gems, c.gems)}/${c.gems}`, `${Math.min(M.allBars(m), c.bars)}/${c.bars}`] }
 function build(b: M.Building) {
   if (!M.build(m, b)) return
   view.raise(b)
@@ -353,7 +354,7 @@ function tip(text: string) {
   tipT = 3.5
 }
 function about(b: M.Building) {
-  if (!m[b]) { if (!M.canBuild(m, b)) tip(`${INFO[b].name}: ${m.gems} of ${M.BUILD_COST[b]} gems`); else build(b); return }
+  if (!m[b]) { if (!M.canBuild(m, b)) tip(`${INFO[b].name}: ${priceOf(b)[0]} gems${M.BUILD_COST[b].bars ? `, ${priceOf(b)[1]} ingots` : ''}`); else build(b); return }
   if (b !== 'jeweler') { openPanel(b); return }
   const q = M.jewelerState(m)
   if (M.makeRing(m)) { view.sparks(PLACE.jeweler.x + 67, -18, [1, 0.8, 0.45], 16); $('tip').hidden = true; update(); save() }
@@ -390,7 +391,8 @@ function update() {
   for (const c of cards) {
     c.el.hidden = !M.offered(m, c.b)
     c.el.disabled = !M.canBuild(m, c.b)
-    c.cost.textContent = `${Math.min(m.gems, M.BUILD_COST[c.b])}/${M.BUILD_COST[c.b]}`
+    const price = priceOf(c.b)
+    c.cost.forEach((el, i) => { el.textContent = price[i] })
   }
   const say = m.gemsFound === 0 && m.field.length ? 'Gem found. Tap it!'
     : m.jeweler && !m.sold && !m.rings.length && !m.autoOn && M.jewelerState(m) === 'ready' ? 'Tap the jeweler to make a ring' : ''
@@ -504,6 +506,7 @@ function frame(t: number) {
       if (e.type === 'gem') view.reveal(e.gem.x, e.gem.y, e.gem.kind)
       else if (e.type === 'static') { view.strike(); view.ping('drill') }
       else if (e.type === 'ring') view.sparks(PLACE.jeweler.x + 54, -20, GEM_RGB[e.kind].map((v) => v / 255), 20)
+      else if (e.type === 'seen') { view.announce(e.building, m); tip(`New building: ${INFO[e.building].name}`); update(); save() }
       else if (e.type === 'gear') { view.sparks(PLACE.armory.x + 87, -20, [0.3, 1, 0.65], 26); view.ping('armory'); if (e.keep) tip(`${M.GEAR[e.gear].name} finished. It's yours to keep`) }
       else if (e.type === 'sale') sold(e.x, e.paid)
       else if (e.type === 'drop') view.sparks(M.SPOT.jeweler, -8, [1, 0.7, 0.3], 8)
