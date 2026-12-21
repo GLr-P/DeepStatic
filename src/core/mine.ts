@@ -1,7 +1,23 @@
-// The whole game state: a drill that makes ore, and gems it sometimes uncovers. Pure: no DOM, no drawing.
+// The whole game state. Pure: no DOM, no drawing.
+// Drill -> ore. Forge: ore -> bars. A runner carries bars to the jeweler. Jeweler: bar + gem -> ring. Customers buy rings.
 
 export interface Gem { id: number; x: number; y: number; kind: number; age: number }
-export interface Mine { ore: number; gems: number; gemsFound: number; field: Gem[]; nextGem: number; nextId: number }
+export type Building = 'forge' | 'jeweler'
+/** leg: 'load' waits at the forge, 'go' carries a bar over, 'back' walks home. */
+export interface Runner { x: number; leg: 'load' | 'go' | 'back' }
+export interface Customer { id: number; x: number; look: number; ring: number; state: 'in' | 'wait' | 'out' }
+export interface Mine {
+  ore: number; gems: number; gemsFound: number; field: Gem[]; nextGem: number; nextId: number
+  money: number; sold: number; forge: boolean; jeweler: boolean
+  /** Bars waiting at the forge and at the jeweler. */
+  bars: number; stock: number
+  /** Finished rings, by gem colour. */
+  rings: number[]
+  /** Seconds worked on the current bar / ring, or -1 when idle. */
+  smelt: number; craft: number
+  runner: Runner; customers: Customer[]; nextCustomer: number
+}
+export type Event = { type: 'gem'; gem: Gem } | { type: 'bar' } | { type: 'drop' } | { type: 'ring'; kind: number }
 
 export const ORE_PER_SEC = 1
 /** Seconds between gems (random in this range). The first one comes quickly so new players see it. */
@@ -14,7 +30,25 @@ export const OFFLINE_CAP = 8 * 3600
 /** Where gems can appear, in world pixels around the drill (y is depth). */
 export const GEM_AREA = { x: 92, minX: 34, top: 34, bottom: 162 }
 
-export const newMine = (): Mine => ({ ore: 0, gems: 0, gemsFound: 0, field: [], nextGem: FIRST_GEM, nextId: 1 })
+export const BUILD_COST: Record<Building, number> = { forge: 10, jeweler: 10 }
+export const BAR_ORE = 10
+export const SMELT_SEC = 8
+export const CRAFT_SEC = 6
+export const RING_PRICE = 25
+export const MAX_BARS = 5
+export const MAX_STOCK = 3
+export const MAX_RINGS = 6
+export const CUSTOMER_EVERY: [number, number] = [4, 9]
+export const LOOKS = 5
+/** Spots along the street (world x). */
+export const SPOT = { forge: 196, jeweler: 246, queue: [322, 341, 360], edge: 640 }
+const WALK = { runner: 24, customer: 30 }
+
+export const newMine = (): Mine => ({
+  ore: 0, gems: 0, gemsFound: 0, field: [], nextGem: FIRST_GEM, nextId: 1,
+  money: 0, sold: 0, forge: false, jeweler: false, bars: 0, stock: 0, rings: [], smelt: -1, craft: -1,
+  runner: { x: SPOT.forge, leg: 'load' }, customers: [], nextCustomer: 3,
+})
 export const perSec = (_m: Mine) => ORE_PER_SEC
 
 export function loadMine(raw: unknown): Mine {
@@ -26,6 +60,17 @@ export function loadMine(raw: unknown): Mine {
   m.gems = Math.floor(num(r.gems))
   m.gemsFound = Math.floor(num(r.gemsFound))
   m.nextGem = Math.min(GEM_EVERY[1], num(r.nextGem, FIRST_GEM))
+  m.money = num(r.money)
+  m.sold = Math.floor(num(r.sold))
+  m.forge = r.forge === true
+  m.jeweler = r.jeweler === true
+  m.bars = Math.min(MAX_BARS, Math.floor(num(r.bars)))
+  // a bar in the runner's hands arrives while the game is closed
+  const carried = (r.runner as Runner | undefined)?.leg === 'go' ? 1 : 0
+  m.stock = Math.min(MAX_STOCK, Math.floor(num(r.stock)) + carried)
+  m.rings = (Array.isArray(r.rings) ? r.rings.slice(0, MAX_RINGS) : []).map((k) => Math.floor(num(k)) % GEM_KINDS)
+  m.smelt = num(r.smelt, -1)
+  m.craft = num(r.craft, -1)
   for (const g of Array.isArray(r.field) ? r.field.slice(0, MAX_FIELD) : []) {
     if (g && Number.isFinite(g.x) && Number.isFinite(g.y)) {
       m.field.push({ id: m.nextId++, x: g.x, y: g.y, kind: Math.floor(num(g.kind)) % GEM_KINDS, age: 9 })
@@ -44,17 +89,82 @@ function placeGem(m: Mine, rnd: () => number): Gem {
   return { id: m.nextId++, x, y, kind: Math.floor(rnd() * GEM_KINDS), age: 0 }
 }
 
-/** Advance the game. Returns the gem uncovered during this step, if any. */
-export function tick(m: Mine, dt: number, rnd: () => number = Math.random): Gem | null {
+/** Advance the game. Returns what happened, for effects. */
+export function tick(m: Mine, dt: number, rnd: () => number = Math.random): Event[] {
+  const ev: Event[] = []
   m.ore += perSec(m) * dt
+  work(m, dt, rnd, ev)
   for (const g of m.field) g.age += dt
-  if (m.field.length >= MAX_FIELD) return null
-  m.nextGem -= dt
-  if (m.nextGem > 0) return null
-  m.nextGem = GEM_EVERY[0] + rnd() * (GEM_EVERY[1] - GEM_EVERY[0])
-  const g = placeGem(m, rnd)
-  m.field.push(g)
-  return g
+  if (m.field.length < MAX_FIELD && (m.nextGem -= dt) <= 0) {
+    m.nextGem = GEM_EVERY[0] + rnd() * (GEM_EVERY[1] - GEM_EVERY[0])
+    const gem = placeGem(m, rnd)
+    m.field.push(gem)
+    ev.push({ type: 'gem', gem })
+  }
+  return ev
+}
+
+export const canBuild = (m: Mine, b: Building) => !m[b] && m.gems >= BUILD_COST[b]
+export function build(m: Mine, b: Building): boolean {
+  if (!canBuild(m, b)) return false
+  m.gems -= BUILD_COST[b]
+  m[b] = true
+  return true
+}
+
+/** Move toward a target; true once there. */
+function walk(o: { x: number }, to: number, step: number) {
+  const d = to - o.x
+  o.x = Math.abs(d) <= step ? to : o.x + Math.sign(d) * step
+  return o.x === to
+}
+
+function work(m: Mine, dt: number, rnd: () => number, ev: Event[]) {
+  if (m.forge) {
+    if (m.smelt < 0 && m.bars < MAX_BARS && m.ore >= BAR_ORE) { m.ore -= BAR_ORE; m.smelt = 0 }
+    if (m.smelt >= 0 && (m.smelt += dt) >= SMELT_SEC) { m.smelt = -1; m.bars++; ev.push({ type: 'bar' }) }
+  }
+  if (m.forge && m.jeweler) {
+    const r = m.runner
+    if (r.leg === 'load') { if (m.bars > 0 && m.stock < MAX_STOCK) { m.bars--; r.leg = 'go' } }
+    else if (r.leg === 'go') { if (walk(r, SPOT.jeweler, WALK.runner * dt)) { m.stock++; r.leg = 'back'; ev.push({ type: 'drop' }) } }
+    else if (walk(r, SPOT.forge, WALK.runner * dt)) r.leg = 'load'
+  }
+  if (!m.jeweler) return
+  if (m.craft < 0 && m.stock > 0 && m.gems > 0 && m.rings.length < MAX_RINGS) { m.stock--; m.gems--; m.craft = 0 }
+  if (m.craft >= 0 && (m.craft += dt) >= CRAFT_SEC) {
+    m.craft = -1
+    const kind = Math.floor(rnd() * GEM_KINDS)
+    m.rings.push(kind)
+    ev.push({ type: 'ring', kind })
+  }
+  // One customer per finished ring, so nobody waits for something that isn't there.
+  const line = m.customers.filter((c) => c.state !== 'out')
+  if (line.length < Math.min(m.rings.length, SPOT.queue.length)) {
+    m.nextCustomer -= dt
+    if (m.nextCustomer <= 0) {
+      m.nextCustomer = CUSTOMER_EVERY[0] + rnd() * (CUSTOMER_EVERY[1] - CUSTOMER_EVERY[0])
+      const c: Customer = { id: m.nextId++, x: SPOT.edge, look: Math.floor(rnd() * LOOKS), ring: m.rings[line.length], state: 'in' }
+      m.customers.push(c)
+      line.push(c)
+    }
+  }
+  line.forEach((c, i) => { c.state = walk(c, SPOT.queue[i], WALK.customer * dt) ? 'wait' : 'in' })
+  for (const c of m.customers) if (c.state === 'out') walk(c, SPOT.edge, WALK.customer * dt)
+  m.customers = m.customers.filter((c) => c.state !== 'out' || c.x < SPOT.edge)
+}
+
+/** Sell a ring to a customer who has reached the counter. Returns the price paid, or 0. */
+export function sell(m: Mine, id: number): number {
+  const c = m.customers.find((q) => q.id === id)
+  if (!c || c.state !== 'wait') return 0
+  const i = m.rings.indexOf(c.ring)
+  if (i < 0) return 0
+  m.rings.splice(i, 1)
+  c.state = 'out'
+  m.money += RING_PRICE
+  m.sold++
+  return RING_PRICE
 }
 
 export function collect(m: Mine, id: number): Gem | null {
@@ -65,10 +175,11 @@ export function collect(m: Mine, id: number): Gem | null {
   return m.field.splice(i, 1)[0]
 }
 
-/** Time away: the drill keeps working for up to 8 hours. */
+/** Time away: the drill keeps working for up to 8 hours, and the shops fill their shelves. */
 export function offline(m: Mine, seconds: number) {
   const s = Math.min(Math.max(0, seconds), OFFLINE_CAP)
   const ore = perSec(m) * s
   m.ore += ore
+  if (m.forge) for (let t = 0; t < Math.min(s, 180); t += 0.25) work(m, 0.25, Math.random, [])
   return { seconds: s, ore }
 }

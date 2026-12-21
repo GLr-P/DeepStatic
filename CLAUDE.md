@@ -12,15 +12,18 @@ The old 3D base/raids game is at git tag `old-3d-base`.
 ## Architecture
 
 - `src/core/mine.ts`: pure game state and every number (ore rate, gem timing and area, offline cap). Tested.
+  Chain: ore → forge (10 ore = 1 bar) → runner → jeweler (1 bar + 1 gem = 1 ring) → customer tap = $25. `SPOT` holds
+  street positions; building art is placed by `PLACE` in render.ts (keep the two in line). `tick` returns events for effects.
 - `src/art.ts`: pixel art drawn in code: sprite sheet (`add(name, w, h, draw)`) and three skyline layers. `Pen.glow` pixels
   are stored with alpha 0.8, which the sprite shader treats as light-emitting.
 - `src/shaders.ts`: `BAKE_FS` draws the ground (strata, ore, slabs, seams, shaft) once into a 2048x1024 texture;
   `SCENE_FS` sky + skyline + lit ground; sprites; blur; `FINAL_FS` upscales. Alpha in the scene target = glow.
-- `src/render.ts`: camera (pan, zoom, home), lights (max 24, nearest win), particles, sprite placement (`build`).
+- `src/render.ts`: camera (pan, zoom, home), lights (max 40, nearest win), `street()` draws the shops and people, particles, sprite placement (`build`).
 - `src/main.ts`: input, HUD, save (`deepstatic.land.v1`), time away.
 - World units are art pixels, y down, surface at y = 0; world is x ±1000, y -420..880. `groundY` in render.ts and `ground`
   in the bake shader must stay the same formula.
-- `window.deepStatic` = `{ m, M, view, collect, update }` for checks.
+- `POCKETS` in shaders.ts (crystal hollows) feeds both the ground bake and the lights.
+- `window.deepStatic` = `{ m, M, view, collect, build, sell, update }` for checks.
 
 ## Rules
 

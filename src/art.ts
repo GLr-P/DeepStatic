@@ -47,6 +47,8 @@ class Pen {
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.px(x + i, y + j, 1, 1, (i + j) % 6 < 3 ? YEL : INK, j === 0 ? 1.15 : 0.85)
   }
 }
+type Coat = { coat: RGB; legs: RGB; skin: RGB; hair: RGB; hat?: RGB; long?: boolean; apron?: RGB }
+const SKIN: RGB[] = [[224, 176, 142], [168, 112, 78], [112, 74, 54], [236, 196, 168]]
 const INK: RGB = [20, 20, 25]
 const CONC: RGB = [150, 147, 144]
 const STEEL: RGB = [104, 108, 118]
@@ -70,6 +72,94 @@ export function buildAtlas() {
     s[name] = { x: cx, y: cy, w, h }
     cx += w + 1; row = Math.max(row, h)
   }
+
+  /** Dark outline around whatever a sprite drew. */
+  const outline = (name: string) => {
+    const q = s[name], im = g.getImageData(q.x, q.y, q.w, q.h), a = (x: number, y: number) => (x < 0 || y < 0 || x >= q.w || y >= q.h ? 0 : im.data[(y * q.w + x) * 4 + 3])
+    g.fillStyle = css(INK)
+    for (let y = 0; y < q.h; y++) for (let x = 0; x < q.w; x++) if (!a(x, y) && (a(x - 1, y) || a(x + 1, y) || a(x, y - 1) || a(x, y + 1))) g.fillRect(q.x + x, q.y + y, 1, 1)
+  }
+  /** A person, facing right: frame 0 stands, 1 to 4 walk. */
+  const person = (name: string, o: Coat) => {
+    const step = [[0, 0], [-2, 2], [-1, 1], [2, -2], [1, -1]]
+    step.forEach(([l, b], f) => {
+      add(name + f, 13, 20, (p) => {
+        const up = f === 2 || f === 4 ? 1 : 0, y = 1 + (up ? 0 : 1)
+        const leg = (d: number, k: number) => { p.px(5 + Math.round(d / 2), 13, 2, 3, o.legs, k); p.px(5 + d, 15, 2, 3, o.legs, k); p.px(5 + d, 18, 3, 1, [44, 40, 42], k) }
+        leg(b, 0.65); leg(l, 1)
+        const h = o.long ? 9 : 7
+        p.px(4, y + 6, 5, h, o.coat); p.px(4, y + 6, 1, h, o.coat, 1.35); p.px(8, y + 6, 1, h, o.coat, 0.65); p.px(4, y + 6, 5, 1, o.coat, 1.3)
+        if (o.apron) p.px(6, y + 8, 3, h - 1, o.apron)
+        p.px(5 + Math.round(b / 2), y + 7, 2, 4, o.coat, 0.75); p.px(5 + Math.round(b / 2), y + 11, 2, 1, o.skin)
+        p.px(4, y + 1, 5, 5, o.skin); p.px(4, y + 1, 1, 5, o.hair); p.px(4, y, 5, 2, o.hair); p.px(7, y + 3, 1, 1, INK)
+        if (o.hat) { p.px(4, y - 1, 5, 2, o.hat, 1.15); p.px(4, y + 1, 6, 1, o.hat, 0.75) }
+      })
+      outline(name + f)
+    })
+  }
+  person('runner', { coat: [92, 98, 116], legs: [60, 58, 66], skin: SKIN[0], hair: [60, 44, 36], hat: YEL, apron: [122, 84, 58] })
+  person('smith', { coat: [120, 62, 50], legs: [56, 52, 58], skin: SKIN[1], hair: [32, 28, 30], apron: [84, 66, 56] })
+  person('gemmer', { coat: [66, 58, 96], legs: [50, 48, 60], skin: SKIN[3], hair: [212, 210, 214], apron: [200, 196, 190] })
+  person('cust0', { coat: [150, 58, 62], legs: [58, 60, 74], skin: SKIN[2], hair: [30, 26, 28], long: true })
+  person('cust1', { coat: [72, 110, 118], legs: [72, 62, 56], skin: SKIN[0], hair: [170, 98, 48] })
+  person('cust2', { coat: [168, 150, 112], legs: [54, 54, 62], skin: SKIN[3], hair: [80, 72, 70], hat: [70, 62, 60], long: true })
+  person('cust3', { coat: [104, 82, 128], legs: [44, 46, 58], skin: SKIN[1], hair: [222, 190, 110] })
+  person('cust4', { coat: [84, 100, 72], legs: [66, 60, 58], skin: SKIN[0], hair: [44, 36, 34], hat: [150, 74, 60] })
+
+  // Forge: a bunker with an open hearth and a tall stack.
+  add('forge', 78, 78, (p) => {
+    p.block(8, 0, 15, 50, [128, 122, 120], 9); p.block(5, 0, 21, 6, CONC, 0); p.hazard(9, 9, 13, 2)
+    p.block(2, 34, 74, 44); p.block(0, 30, 78, 9, [168, 164, 160], 0)
+    p.px(30, 44, 42, 34, INK); p.px(31, 45, 40, 33, [48, 42, 44]); for (let j = 0; j < 33; j += 5) p.px(31, 45 + j, 40, 1, [48, 42, 44], 0.7)
+    p.px(30, 43, 42, 2, STEEL, 1.1)
+    for (let j = 0; j < 24; j++) { const w = 18 - Math.max(0, 5 - j); p.px(34 + ((18 - w) >> 1), 54 + j, w, 1, [112, 82, 74], j % 4 === 0 ? 0.55 : 0.95) }
+    p.px(37, 61, 12, 13, INK); p.px(38, 60, 10, 1, INK)
+    p.block(8, 52, 14, 9, DARK, 0); p.glow(10, 54, 10, 4, [255, 150, 60]); p.px(13, 53, 1, 6, INK); p.px(17, 53, 1, 6, INK)
+    for (let i = 0; i < 4; i++) { p.px(8, 65 + i * 3, 14, 1, INK) }
+    p.px(33, 32, 12, 5, INK); p.glow(34, 33, 10, 3, [255, 158, 54])
+  })
+  for (let f = 0; f < 3; f++) add('fire' + f, 10, 11, (p) => { for (let i = 0; i < 10; i++) { const h = Math.round(5 + 3 * Math.sin(i * 1.3 + f * 2.1) + r() * 2); for (let j = 0; j < h; j++) p.glow(i, 10 - j, 1, 1, j < 3 ? [255, 236, 160] : j < 6 ? [255, 170, 60] : [240, 92, 36]) } })
+  add('anvil', 13, 8, (p) => { p.px(0, 0, 13, 3, INK); p.px(1, 0, 12, 2, STEEL, 1.3); p.px(4, 3, 5, 2, STEEL, 0.7); p.px(2, 5, 9, 3, INK); p.px(3, 5, 7, 2, STEEL, 0.8) })
+  add('hammer', 8, 7, (p) => { p.px(0, 3, 5, 1, RUST); p.px(4, 1, 4, 5, INK); p.px(5, 2, 2, 3, STEEL, 1.5) })
+  // Jeweler: a cantilevered kiosk, wide lit counter, a cut-stone sign on the roof.
+  add('jeweler', 88, 70, (p) => {
+    p.block(6, 28, 78, 42); p.block(0, 20, 88, 11, [168, 164, 164], 0); p.px(4, 31, 80, 2, INK)
+    p.px(32, 35, 46, 23, INK); p.px(33, 36, 44, 22, [84, 70, 82]); for (let i = 0; i < 44; i += 6) p.px(33 + i, 36, 1, 22, [84, 70, 82], 0.7)
+    p.px(34, 41, 12, 1, INK); p.px(64, 41, 12, 1, INK)
+    for (const [x, k] of [[35, 0], [39, 2], [43, 1], [66, 3], [70, 0], [74, 1]]) p.glow(x, 39, 1, 2, GEM_RGB[k])
+    p.glow(33, 35, 44, 1, [255, 226, 170])
+    p.px(12, 42, 13, 28, INK); p.px(13, 43, 11, 27, [80, 62, 92]); p.px(13, 43, 11, 1, [80, 62, 92], 1.6); p.glow(15, 47, 7, 6, [255, 214, 150]); p.px(18, 47, 1, 6, INK); p.glow(22, 58, 1, 2, GOLD)
+    // sign: big outline gem in neon
+    p.px(52, 14, 3, 7, INK); p.px(38, 14, 3, 7, INK)
+    const L = (x0: number, y0: number, x1: number, y1: number, c: RGB) => { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)); for (let i = 0; i <= n; i++) p.glow(Math.round(x0 + ((x1 - x0) * i) / n), Math.round(y0 + ((y1 - y0) * i) / n), 1, 1, c) }
+    for (let j = 0; j < 17; j++) { const w = j < 6 ? 14 + j * 2 : 26 - (j - 5) * 2.2; p.px(Math.round(46 - w / 2), j, Math.round(w), 1, INK) }
+    const M: RGB = [255, 96, 210]
+    L(40, 1, 52, 1, M); L(40, 1, 35, 6, M); L(52, 1, 57, 6, M); L(35, 6, 57, 6, M); L(35, 6, 46, 16, M); L(57, 6, 46, 16, M); L(43, 6, 46, 15, CYAN); L(49, 6, 46, 15, CYAN); L(43, 6, 46, 1, CYAN); L(49, 6, 46, 1, CYAN)
+    p.glow(6, 25, 20, 1, CYAN); p.glow(66, 25, 16, 1, CYAN)
+  })
+  add('counter', 50, 14, (p) => { p.block(0, 2, 50, 12, [120, 116, 124], 0); p.px(0, 0, 50, 3, INK); p.px(1, 0, 48, 2, [176, 150, 120]); p.hazard(3, 11, 44, 1) })
+  add('crucible', 8, 7, (p) => { p.px(0, 0, 8, 7, INK); p.px(1, 1, 6, 5, STEEL, 0.8); p.glow(1, 0, 6, 2, [255, 190, 80]) })
+  const bar = (p: Pen, hot: boolean) => { p.px(0, 0, 10, 5, INK); if (hot) { p.glow(1, 1, 8, 3, [255, 150, 50]); p.glow(2, 1, 6, 1, [255, 226, 140]) } else { p.px(1, 1, 8, 3, GOLD, 0.85); p.px(2, 1, 6, 1, [255, 236, 170]) } }
+  add('barhot', 10, 5, (p) => bar(p, true)); add('bar', 10, 5, (p) => bar(p, false))
+  GEM_RGB.forEach((col, k) => add('ring' + k, 11, 13, (p) => {
+    for (let j = 0; j < 9; j++) for (let i = 0; i < 9; i++) { const d = Math.hypot(i - 4, j - 4); if (d > 2.5 && d < 4.4) p.px(1 + i, 4 + j, 1, 1, GOLD, i + j < 7 ? 1.1 : 0.72) }
+    p.glow(3, 1, 5, 2, col); p.glow(4, 0, 3, 1, col.map((v) => (v + 510) / 3) as RGB); p.glow(4, 3, 3, 1, col); p.glow(5, 4, 1, 1, col); p.glow(4, 1, 1, 1, [255, 255, 255])
+  }))
+  GEM_RGB.forEach((col, k) => add('mini' + k, 7, 9, (p) => {
+    p.px(1, 3, 5, 1, GOLD, 1.1); p.px(0, 4, 1, 3, GOLD, 1.1); p.px(6, 4, 1, 3, GOLD, 0.75); p.px(1, 7, 5, 1, GOLD, 0.8)
+    p.glow(2, 0, 3, 3, col); p.glow(1, 1, 5, 1, col); p.glow(3, 0, 1, 1, [255, 255, 255])
+  }))
+  add('bubble', 19, 22, (p) => { p.px(1, 0, 17, 18, INK); p.px(0, 1, 19, 16, INK); p.px(7, 18, 5, 2, INK); p.px(8, 20, 3, 1, INK); p.px(2, 1, 15, 16, [236, 232, 224]); p.px(1, 2, 17, 14, [236, 232, 224]); p.px(2, 15, 15, 1, [190, 184, 178]); p.px(8, 17, 3, 2, [236, 232, 224]); p.px(9, 19, 1, 1, [236, 232, 224]) })
+  add('coin', 14, 14, (p) => { for (let j = 0; j < 14; j++) for (let i = 0; i < 14; i++) { const d = Math.hypot(i - 6.5, j - 6.5); if (d < 7) p.px(i, j, 1, 1, [120, 224, 130], d > 6 ? 0.15 : d > 4.8 ? (i + j < 13 ? 1.2 : 0.75) : 0.62) } p.px(6, 3, 2, 8, [214, 255, 214]); p.px(4, 4, 6, 1, [214, 255, 214]); p.px(4, 4, 1, 3, [214, 255, 214]); p.px(4, 6, 6, 1, [214, 255, 214]); p.px(9, 7, 1, 3, [214, 255, 214]); p.px(4, 9, 6, 1, [214, 255, 214]) })
+  // Boulders for the surface.
+  ;[[16, 11], [27, 18], [40, 25]].forEach(([w, h], k) => add('rock' + k, w, h, (p) => {
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const u = (i / (w - 1)) * 2 - 1, v = 1 - j / (h - 1), a = Math.atan2(v, u), R = 0.9 + 0.07 * Math.sin(a * 5 + k * 2) + 0.05 * Math.sin(a * 9 + k), d = Math.hypot(u, v)
+      if (d > R) continue
+      const facet = Math.floor((v * 0.75 - u * 0.5 + 0.12 * Math.sin(i * 0.9 + j * 0.5)) * 4) / 4
+      p.px(i, j, 1, 1, [122, 120, 124], d > R - 1.6 / w * 1.2 ? 0.18 : (0.62 + facet * 0.42) * (0.94 + r() * 0.1) * (Math.abs(Math.sin(i * 0.33 + j * 0.7 + k)) < 0.07 ? 0.5 : 1))
+    }
+  }))
 
   // The tower: two battered concrete piers, steel bracing, a heavy crown.
   add('tower', 76, 128, (p) => {

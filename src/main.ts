@@ -3,7 +3,7 @@ import { GEM_RGB, spriteUrl } from './art'
 import * as M from './core/mine'
 import { frameStep } from './core/time'
 import { fmt, fmtTime } from './format'
-import { Renderer } from './render'
+import { PLACE, Renderer } from './render'
 
 const SAVE_KEY = 'deepstatic.land.v1'
 const $ = (id: string) => document.getElementById(id)!
@@ -32,13 +32,79 @@ const { s } = view.atlas
 const gemUrl = GEM_RGB.map((_, i) => spriteUrl(view.atlas.canvas, s['gem' + i]))
 ;($('ic-ore') as HTMLImageElement).src = spriteUrl(view.atlas.canvas, s.oreicon)
 ;($('ic-gem') as HTMLImageElement).src = gemUrl[0]
+;($('ic-money') as HTMLImageElement).src = spriteUrl(view.atlas.canvas, s.coin)
+
+// ------------------------------------------------------------------ buildings
+const INFO: Record<M.Building, { name: string; text: string }> = {
+  forge: { name: 'Forge', text: 'Smelts ore into bars' },
+  jeweler: { name: 'Jeweler', text: 'Bars + gems into rings' },
+}
+const cards = (['forge', 'jeweler'] as const).map((b) => {
+  const el = document.createElement('button')
+  el.type = 'button'
+  el.className = 'card'
+  el.innerHTML = `<b>${INFO[b].name}</b><small>${INFO[b].text}</small><span><img src="${gemUrl[0]}" alt="Gems"><i></i></span>`
+  el.addEventListener('click', () => build(b))
+  $('cards').append(el)
+  return { b, el, cost: el.querySelector('i')! }
+})
+function build(b: M.Building) {
+  if (!M.build(m, b)) return
+  view.raise(b)
+  view.setBuilt(m)
+  if (view.narrow) view.town(); else view.home()
+  update()
+  save()
+}
+let tipT = 0
+function tip(text: string) {
+  $('tip').textContent = text
+  $('tip').hidden = false
+  tipT = 3.5
+}
+function about(b: M.Building) {
+  if (!m[b]) { if (!M.canBuild(m, b)) tip(`${INFO[b].name}: ${m.gems} of ${M.BUILD_COST[b]} gems`); else build(b); return }
+  tip(b === 'forge'
+    ? `Forge: ${M.BAR_ORE} ore makes 1 bar. ${m.bars} of ${M.MAX_BARS} waiting`
+    : `Jeweler: 1 bar and 1 gem make a ring, sold for $${M.RING_PRICE}. ${m.rings.length} of ${M.MAX_RINGS} ready`)
+}
+function sell(id: number) {
+  const c = m.customers.find((q) => q.id === id)
+  const paid = M.sell(m, id)
+  if (!c || !paid) return
+  view.sparks(c.x, -24, [0.5, 1, 0.55], 22)
+  const p = view.toScreen(c.x, -34), el = document.createElement('div')
+  el.className = 'floater'
+  el.textContent = `+$${fmt(paid)}`
+  el.style.left = `${p.x}px`; el.style.top = `${p.y}px`
+  el.addEventListener('animationend', () => el.remove())
+  $('hud').append(el)
+  pop('moneypill')
+  update()
+  save()
+}
+function pop(id: string) { const el = $(id); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop') }
 
 function update() {
   $('ore').textContent = fmt(Math.floor(m.ore))
   $('rate').textContent = `${fmt(M.perSec(m))} ore/s`
   $('gems').textContent = fmt(m.gems)
   $('gemword').textContent = m.gems === 1 ? 'gem' : 'gems'
-  $('hint').hidden = m.gemsFound > 0 || !m.field.length
+  $('money').textContent = `$${fmt(m.money)}`
+  $('moneypill').hidden = !m.jeweler && !m.money
+  for (const c of cards) {
+    c.el.hidden = m[c.b]
+    c.el.disabled = !M.canBuild(m, c.b)
+    c.cost.textContent = `${Math.min(m.gems, M.BUILD_COST[c.b])}/${M.BUILD_COST[c.b]}`
+  }
+  const waiting = m.customers.filter((c) => c.state === 'wait')
+  const hidden = waiting.some((c) => { const p = view.toScreen(c.x, -15); return p.x < 0 || p.x > innerWidth || p.y < 0 || p.y > innerHeight })
+  const say = m.gemsFound === 0 && m.field.length ? 'Gem found. Tap it!'
+    : hidden ? `${waiting.length} customer${waiting.length > 1 ? 's' : ''} waiting`
+    : waiting.length && !m.sold ? 'Tap the customer to sell' : ''
+  $('hint').hidden = !say || !$('tip').hidden
+  $('hint').textContent = say
+  $('hint').classList.toggle('go', hidden)
 }
 
 // ------------------------------------------------------------------ gems
@@ -58,11 +124,7 @@ function collect(id: number) {
   $('hud').append(img)
   const tx = to.left + to.width / 2, ty = to.top + to.height / 2
   const at = (x: number, y: number, k: number) => `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${k})`
-  const arrive = () => {
-    img.remove()
-    const pill = $('gempill')
-    pill.classList.remove('pop'); void pill.offsetWidth; pill.classList.add('pop')
-  }
+  const arrive = () => { img.remove(); pop('gempill') }
   const a = img.animate([
     { transform: at(from.x, from.y, 1), easing: 'cubic-bezier(.2,.8,.4,1)' },
     { transform: at(from.x + (from.x - tx) * 0.06, from.y - 46, 1.5), offset: 0.35, easing: 'cubic-bezier(.6,0,.9,.6)' },
@@ -73,6 +135,19 @@ function collect(id: number) {
   update()
   save()
 }
+
+/** Whatever a tap at this point would do: a gem, a customer or a building. */
+function target(x: number, y: number, touch: boolean): (() => void) | null {
+  const p = view.toWorld(x, y), slack = (touch ? 14 : 4) / view.cam.zoom
+  const c = m.customers.filter((q) => q.state === 'wait' && Math.abs(q.x - p.x) < 9 + slack && p.y > -46 - slack && p.y < 4 + slack)
+    .sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0]
+  if (c) return () => sell(c.id)
+  const g = gemAt(x, y, touch)
+  if (g) return () => collect(g.id)
+  for (const b of ['forge', 'jeweler'] as const) { const q = PLACE[b]; if (p.x > q.x && p.x < q.x + q.w && p.y > -q.h && p.y < 0) return () => about(b) }
+  return null
+}
+$('hint').addEventListener('click', () => { if ($('hint').classList.contains('go')) view.town() })
 
 // ------------------------------------------------------------------ drag, pinch, wheel
 const down = new Map<number, { x: number; y: number }>()
@@ -87,7 +162,7 @@ canvas.addEventListener('pointerdown', (e) => {
 })
 canvas.addEventListener('pointermove', (e) => {
   const p = down.get(e.pointerId)
-  if (!p) { canvas.style.cursor = gemAt(e.clientX, e.clientY, false) ? 'pointer' : 'grab'; return }
+  if (!p) { canvas.style.cursor = target(e.clientX, e.clientY, false) ? 'pointer' : 'grab'; return }
   const dx = e.clientX - p.x, dy = e.clientY - p.y
   if (down.size === 1) {
     moved += Math.hypot(dx, dy)
@@ -103,8 +178,7 @@ canvas.addEventListener('pointermove', (e) => {
 const up = (e: PointerEvent) => {
   if (!down.delete(e.pointerId)) return
   if (e.type === 'pointerup' && !down.size && !pinched && moved <= 7) {
-    const g = gemAt(e.clientX, e.clientY, e.pointerType !== 'mouse')
-    if (g) collect(g.id)
+    target(e.clientX, e.clientY, e.pointerType !== 'mouse')?.()
   }
 }
 canvas.addEventListener('pointerup', up)
@@ -117,7 +191,7 @@ canvas.addEventListener('wheel', (e) => {
 document.addEventListener('gesturestart', (e) => e.preventDefault())
 $('zin').addEventListener('click', () => view.zoomAt(1.5))
 $('zout').addEventListener('click', () => view.zoomAt(1 / 1.5))
-$('zhome').addEventListener('click', () => view.home())
+$('zhome').addEventListener('click', () => { if (view.narrow && view.atDrill) view.town(); else view.home() })
 window.addEventListener('resize', () => view.resize())
 
 // ------------------------------------------------------------------ loop
@@ -137,12 +211,16 @@ function frame(t: number) {
       $('away').hidden = false
     }
   } else {
-    const g = M.tick(m, real)
-    if (g) view.reveal(g.x, g.y, g.kind)
+    for (const e of M.tick(m, real)) {
+      if (e.type === 'gem') view.reveal(e.gem.x, e.gem.y, e.gem.kind)
+      else if (e.type === 'ring') view.sparks(PLACE.jeweler.x + 54, -20, GEM_RGB[e.kind].map((v) => v / 255), 20)
+      else if (e.type === 'drop') view.sparks(M.SPOT.jeweler, -8, [1, 0.7, 0.3], 8)
+    }
   }
   const dt = frameStep(t, last)
   last = t
-  view.draw(dt, m.field, m.ore % 1)
+  view.draw(dt, m)
+  if (tipT > 0 && (tipT -= dt) <= 0) $('tip').hidden = true
   uiT -= dt
   if (uiT <= 0) { update(); uiT = 0.1 }
   saveT -= dt
@@ -152,8 +230,9 @@ $('away-ok').addEventListener('click', () => { $('away').hidden = true })
 document.addEventListener('visibilitychange', () => { if (document.hidden) save() })
 window.addEventListener('pagehide', save)
 
+view.setBuilt(m)
 view.resize()
 update()
 requestAnimationFrame(frame)
 
-;(window as unknown as { deepStatic: unknown }).deepStatic = { m, M, view, collect, update }
+;(window as unknown as { deepStatic: unknown }).deepStatic = { m, M, view, collect, build, sell, update }

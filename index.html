@@ -19,8 +19,13 @@
       <header id="top">
         <div class="pill"><img id="ic-ore" alt="Ore"><div><b id="ore">0</b><small id="rate"></small></div></div>
         <div class="pill" id="gempill"><img id="ic-gem" alt="Gems"><div><b id="gems">0</b><small id="gemword">gems</small></div></div>
+        <div class="pill" id="moneypill" hidden><img id="ic-money" alt="Money"><div><b id="money">$0</b><small>cash</small></div></div>
       </header>
-      <p id="hint" class="pill" hidden>Gem found. Click it!</p>
+      <div id="dock">
+        <button id="hint" type="button" class="pill" hidden></button>
+        <p id="tip" class="pill" hidden></p>
+        <div id="cards"></div>
+      </div>
       <nav id="zoom">
         <button id="zin" type="button" aria-label="Zoom in"><svg viewBox="0 0 20 20"><path d="M10 3v14M3 10h14"/></svg></button>
         <button id="zout" type="button" aria-label="Zoom out"><svg viewBox="0 0 20 20"><path d="M3 10h14"/></svg></button>

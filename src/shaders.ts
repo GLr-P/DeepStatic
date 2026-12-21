@@ -4,7 +4,13 @@
 /** Terrain texture: covers x -1024..1024, y -128..896. */
 export const TERRAIN = { w: 2048, h: 1024, x: -1024, y: -128 }
 export const SHAFT_BOTTOM = 158
-export const MAX_LIGHTS = 24
+export const MAX_LIGHTS = 40
+/** Crystal hollows in the deep: x, y, radius, colour (0 cyan, 1 magenta, 2 gold, 3 green). Drawn in the ground and lit by render.ts. */
+export const POCKETS: [number, number, number, number][] = [
+  [-150, 372, 13, 1], [112, 414, 19, 0], [-390, 455, 17, 2], [-36, 560, 15, 3], [420, 505, 21, 1],
+  [250, 700, 14, 2], [-300, 700, 20, 0], [690, 640, 17, 3], [-700, 560, 18, 1], [40, 810, 16, 0], [-860, 780, 15, 3], [880, 450, 14, 0],
+]
+export const POCKET_RGB = [[0.3, 0.88, 1], [1, 0.34, 0.82], [1, 0.72, 0.28], [0.42, 1, 0.56]]
 
 export const FULL_VS = `#version 300 es
 void main(){ vec2 p = vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position = vec4(p*2.-1., 0., 1.); }`
@@ -26,9 +32,10 @@ vec3 voro(vec2 p){ vec2 n=floor(p), f=fract(p); float a=9., b=9., id=0.;
   for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 g=vec2(i,j); vec2 o=h2(n+g); float d=length(g+o-f);
     if(d<a){ b=a; a=d; id=h1(n+g+71.7); } else if(d<b) b=d; }
   return vec3(a, b-a, id); }
-float ground(float x){ float a=smoothstep(80.,300.,abs(x));
+float ground(float x){ float a=x<0.?smoothstep(80.,300.,-x):smoothstep(390.,560.,x);
   return floor(a*(-14.*sin(x*.011+1.)-9.*sin(x*.027+2.3)-3.*sin(x*.071))); }
 
+uniform vec4 uPk[${POCKETS.length}];
 float mat(vec2 p, out vec3 col, out float em){
   em = 0.;
   float d = p.y - ground(p.x) + .5;
@@ -77,15 +84,43 @@ float mat(vec2 p, out vec3 col, out float em){
   // ore
   float zone = vn(p*.022+9.)*.7+vn(p*.06+3.)*.3;
   // chunky nuggets packed at the heart of a vein, thinning to flecks at its edge
-  float rich = smoothstep(.62,.76,zone);
+  float rich = smoothstep(.705,.82,zone);
   vec3 o = voro(w/8.);
-  if(dd>24. && zone>.62){
+  if(dd>24. && zone>.705){
     float size = .16+.36*rich*(.5+.5*fract(o.z*7.));
     if(o.z>.62-.3*rich && o.x<size){
       float hot = 1.-o.x/size; vec2 fc=floor(p/2.);
       float facet = floor((hot*.7+h1(fc)*.45)*3.)/3.;
       col = mix(vec3(.50,.27,.08), vec3(1.,.80,.32), facet); em = facet>.6 ? .5 : .12; hgt=1.6-o.x*1.4; }
     else col = mix(col, col*vec3(1.25,.95,.62), rich); }
+
+  // boulders: big round stones of other rock
+  for(int k=0;k<2;k++){
+    vec2 cs=vec2(132.,104.); vec2 q0=p+float(k)*vec2(66.,52.); vec2 id=floor(q0/cs)+float(k)*57.;
+    float r=h1(id+21.);
+    if(r<.46 && dd>34.){
+      vec2 q=q0-(floor(q0/cs)+.5)*cs-(h2(id+6.)-.5)*vec2(44.,34.);
+      float R=8.+16.*h1(id+8.)*h1(id+8.)+2.; vec2 e=q*vec2(.8,1.05); float ang=atan(e.y,e.x);
+      float rr=length(e)+sin(ang*3.+r*40.)*R*.07+sin(ang*7.+r*90.)*R*.035;
+      if(rr<R){
+        vec3 st = r<.13?vec3(.52,.50,.49): r<.25?vec3(.43,.31,.27): r<.36?vec3(.27,.34,.36): vec3(.36,.32,.42);
+        float dome=sqrt(max(0.,1.-rr*rr/(R*R)));
+        float ck=abs(vn(q*.16+id*3.)-.5);
+        col=st*(.72+.4*dome+.22*(vn(q*.7+id)-.5)); if(ck<.022) col*=.5; if(h1(floor(q)+id)>.94) col*=1.35;
+        if(r>.36 && abs(fract(rr*.22+vn(q*.1)*.6)-.5)<.12) col*=1.3; // banded agate
+        if(rr>R-1.3) col*=.35;
+        hgt=.4+dome*R*.32; em=0.; }
+    }
+  }
+  // fossils: coiled shells
+  { vec2 cs=vec2(260.,190.); vec2 id=floor(p/cs); float r=h1(id+33.);
+    if(r<.5 && dd>40.){ vec2 q=p-(id+.5)*cs-(h2(id+2.)-.5)*vec2(120.,90.); float R=9.+7.*h1(id+5.), l=length(q);
+      if(l<R){ float a=atan(q.y,q.x)/6.2832; float sp=fract(log(l+1.)*1.55-a); bool wall=sp<.22; bool ribs=fract(a*22.+log(l+1.)*2.)<.3;
+        col=vec3(.62,.57,.48)*(wall?.42:ribs?.78:1.05); hgt=wall?.5:1.3; em=0.; if(l>R-1.2) col*=.5; } } }
+  // dead pipes of the old city
+  { float row=floor(p.y/74.), py=(row+.5)*74.+floor((h1(vec2(row,2.))-.5)*40.), sg=floor((p.x+row*83.)/150.);
+    float y=p.y-py; if(row>=0. && dd<330. && h1(vec2(sg,row+7.))<.3 && abs(y)<4.){
+      float jx=mod(p.x+row*83.,30.); bool j=jx<4.; if(j||abs(y)<3.){ col=vec3(.42,.36,.33)*(y<-1.?1.35:y<1.?1.:.55)*(j?1.15:.92+.2*vn(p*.3)); if(vn(p*.12+4.)>.62) col=mix(col,vec3(.5,.26,.14),.6); hgt=1.2-abs(y)*.2; em=0.; } } }
 
   // hollow pockets
   float cv = fbm(p*vec2(.013,.022)+90.);
@@ -101,6 +136,16 @@ float mat(vec2 p, out vec3 col, out float em){
   if(dd>300. && sm<.9 && vn(p*.03+77.)>.36){
     col = vn(p*.006+12.)>.5 ? vec3(1.,.25,.85) : vec3(.25,.85,1.); em=.8; }
   else if(dd>300. && sm<4.) col*=.6;
+
+  // crystal hollows: points of light growing in from the walls
+  for(int i=0;i<${POCKETS.length};i++){ vec2 q=(p-uPk[i].xy)*vec2(.78,1.12); float l=length(q), R=uPk[i].z;
+    if(l<R*1.5){ float a=atan(q.y,q.x), n=(vn(p*.16)-.5)*5.; float wall=R+n-l;
+      if(wall>0.){ int kc=int(uPk[i].w); vec3 pc = kc==0?vec3(.3,.88,1.):kc==1?vec3(1.,.34,.82):kc==2?vec3(1.,.72,.28):vec3(.42,1.,.56);
+        float k=(a/6.2832+.5)*11.+(vn(vec2(a*1.6+9.,float(i)*3.))-.5)*1.3; float kid=mod(floor(k),11.); float tooth=1.-abs(fract(k)-.5)*2.2; float big=h1(vec2(kid,float(i)+3.)); float len=big<.3?1.5:(2.5+R*.95*big)*tooth;
+        col=vec3(.035,.035,.05)+pc*.03; em=0.; hgt=.2;
+        if(wall<len){ float side=fract(k)<(h1(vec2(kid,8.))>.5?.62:.38)?1.:.5; col=mix(pc*side,vec3(1.),wall>len*.6?.35:.0); em=.55; hgt=1.; }
+        else if(h1(p+3.)>.985){ col=pc; em=.7; } }
+      else if(wall>-2.){ col*=1.5; hgt=1.3; } } }
 
   // ashy grass lip
   float lip = 2.+floor(h1(vec2(floor(p.x/2.),4.))*4.);
@@ -219,7 +264,8 @@ in vec2 vUv, vP; flat in vec4 vTint; flat in vec2 vOpt; uniform sampler2D uAtlas
 ${LIGHT}
 void main(){
   vec4 t=texelFetch(uAtlas,ivec2(vUv),0); if(t.a<.4) discard;
-  vec2 p=floor(vP); if(vOpt.y<1. && bayer(p)>=vOpt.y) discard;
+  vec2 p=floor(vP); if(vOpt.y<0.){ if(mod(p.y,2.)<1.) discard; } // hologram: every other line
+  else if(vOpt.y<1. && bayer(p)>=vOpt.y) discard;
   float em = t.a<.95 ? 1. : 0.; vec3 c=t.rgb*vTint.rgb;
   if(em<.5 && vOpt.x<=0.){ vec3 amb=mix(vec3(.80,.79,.84),vec3(.34,.34,.40),clamp(p.y/60.,0.,1.));
     c=steps(c*light(p+.5,vec3(0,-.25,.95),amb),p); o=vec4(c,0.); }

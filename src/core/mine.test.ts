@@ -30,6 +30,45 @@ describe('mine', () => {
     expect(M.collect(m, id)).toBeNull()
     expect(m.gems).toBe(1)
   })
+  it('builds with gems, then turns ore and gems into rings and money', () => {
+    const m = M.newMine()
+    expect(M.build(m, 'forge')).toBe(false)
+    m.gems = 23
+    expect(M.build(m, 'forge') && M.build(m, 'jeweler')).toBe(true)
+    expect(M.build(m, 'forge')).toBe(false)
+    expect(m.gems).toBe(3)
+    run(m, 120)
+    expect(m.gems).toBe(0) // three gems became three rings
+    expect(m.rings.length).toBe(3)
+    const waiting = m.customers.filter((c) => c.state === 'wait')
+    expect(waiting.length).toBe(3)
+    for (const c of waiting) expect(M.sell(m, c.id)).toBe(M.RING_PRICE)
+    expect(M.sell(m, waiting[0].id)).toBe(0)
+    expect(m.money).toBe(3 * M.RING_PRICE)
+    expect(m.rings.length).toBe(0)
+    run(m, 30)
+    expect(m.customers.length).toBe(0)
+  })
+  it('stops when shelves are full and never overspends', () => {
+    const m = M.newMine()
+    m.gems = 100
+    M.build(m, 'forge'); M.build(m, 'jeweler')
+    run(m, 900)
+    expect(m.rings.length).toBe(M.MAX_RINGS)
+    expect(m.stock).toBe(M.MAX_STOCK)
+    expect(m.bars).toBe(M.MAX_BARS)
+    expect(m.ore).toBeGreaterThan(500)
+  })
+  it('keeps the shops, and a bar being carried, through a save', () => {
+    const m = M.newMine()
+    m.gems = 20
+    M.build(m, 'forge'); M.build(m, 'jeweler')
+    m.bars = 1
+    M.tick(m, 0.1)
+    expect(m.runner.leg).toBe('go')
+    const a = M.loadMine(JSON.parse(JSON.stringify(m)))
+    expect([a.forge, a.jeweler, a.stock]).toEqual([true, true, 1])
+  })
   it('caps time away and survives bad saves', () => {
     const m = M.newMine()
     expect(M.offline(m, 1e9).ore).toBe(M.OFFLINE_CAP * M.ORE_PER_SEC)
