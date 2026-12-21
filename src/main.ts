@@ -30,6 +30,7 @@ try { view = new Renderer(canvas) } catch (e) {
   document.body.append(p)
   throw e
 }
+m.field = m.field.filter((g) => view.solid(g.x, g.y)) // the caves may have changed since the save
 const { s } = view.atlas
 const gemUrl = GEM_RGB.map((_, i) => spriteUrl(view.atlas.canvas, s['gem' + i]))
 ;($('ic-ore') as HTMLImageElement).src = spriteUrl(view.atlas.canvas, s.oreicon)

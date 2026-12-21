@@ -3,9 +3,11 @@
 
 /** Terrain texture: covers x -1024..1024, y -128..896. */
 export const TERRAIN = { w: 2048, h: 1024, x: -1024, y: -128 }
-export const MAX_LIGHTS = 56
-/** The one big cave: centre and half size. */
-export const CAVE = { x: 40, y: 615, rx: 400, ry: 128 }
+export const MAX_LIGHTS = 80
+/** The one big cave, running the whole width of the world: middle depth and half height. */
+export const CAVE = { y: 615, ry: 122 }
+/** Middle and half height of the cave at x (same formula as in cave()). */
+export const caveAt = (x: number) => ({ mid: CAVE.y + 24 * Math.sin(x * 0.0065 + 0.6), half: CAVE.ry + 20 * Math.sin(x * 0.0112 + 2) })
 
 export const FULL_VS = `#version 300 es
 void main(){ vec2 p = vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position = vec4(p*2.-1., 0., 1.); }`
@@ -36,9 +38,8 @@ float thread(vec2 q){ float n=vn(q)*.7+vn(q*2.1+9.)*.3; vec2 e=vec2(.05,0.);
   return abs(n-.5)/max(length(g),.25); }
 // Signed distance to the great cave in pixels, negative inside. Lumpy, with stone teeth above and below.
 float cave(vec2 p){
-  vec2 q=p-vec2(${CAVE.x}.,${CAVE.y}.), ab=vec2(${CAVE.rx}.,${CAVE.ry}.);
-  float k0=length(q/ab), k1=length(q/(ab*ab));
-  float d=k0*(k0-1.)/max(k1,1e-5);
+  vec2 q=vec2(p.x, p.y-${CAVE.y}.-24.*sin(p.x*.0065+.6));
+  float d=abs(q.y)-${CAVE.ry}.-20.*sin(p.x*.0112+2.);
   d+=(fbm(p*.009+vec2(5.,2.))-.5)*95.+(vn(p*.06)-.5)*13.;
   float up=smoothstep(10.,-40.,q.y), dn=smoothstep(10.,50.,q.y);
   float x=p.x+(vn(p*.05+8.)-.5)*9., c=floor(x/23.), t=max(0.,1.-abs(fract(x/23.)-.5)*2.3);
@@ -137,9 +138,9 @@ float mat(vec2 p, out vec3 col, out float em){
   // the great cave, wrapped in glowing mycelium
   float dc=cave(p);
   if(dc<60.){
-    vec3 sc=mix(vec3(.25,.85,1.),vec3(1.,.25,.85),smoothstep(-90.,190.,p.x+(vn(p*.012)-.5)*220.));
+    vec3 sc=mix(vec3(.25,.85,1.),vec3(1.,.25,.85),smoothstep(-420.,460.,p.x+(vn(p*.012)-.5)*260.));
     if(dc<0.){ gHollow=1.; // open air: coloured haze, thicker toward the floor, with far pillars standing in it
-      vec2 q=p-vec2(${CAVE.x}.,${CAVE.y}.);
+      vec2 q=vec2(p.x,p.y-${CAVE.y}.);
       float low=smoothstep(-90.,120.,q.y), hz=.35+.75*low+(fbm(p*vec2(.012,.03)+60.)-.5)*.9;
       for(int k=0;k<2;k++){ float fk=float(k), cw=k==0?74.:118.; float x=p.x+fk*31.+(vn(vec2(p.y*.035,fk*9.+floor(p.x/cw)))-.5)*9.; float c=floor(x/cw);
         float hh=abs(q.y)/${CAVE.ry}., wd=(k==0?.055:.075)*(.6+h1(vec2(c,80.+fk)))*(1.+2.6*hh*hh*hh);

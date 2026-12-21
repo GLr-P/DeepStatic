@@ -22,7 +22,7 @@ The old 3D base/raids game is at git tag `old-3d-base`.
 - `src/main.ts`: input, HUD, save (`deepstatic.land.v1`), time away.
 - World units are art pixels, y down, surface at y = 0; world is x ±1000, y -420..880. `groundY` in render.ts and `ground`
   in the bake shader must stay the same formula.
-- `CAVE` / `cave()` in shaders.ts is the one big mycelium cave.
+- `CAVE` / `cave()` in shaders.ts is the one big mycelium cave, spanning the whole world; `caveAt` is the same shape for render.ts.
 - Gem spots: `tick` takes a `solid(x, y)` test; `Renderer.solid` answers from the open-air mask (`gHollow`) saved by the bake.
 - UI art: `src/ui.ts` draws the plates, slabs and hazard stripes with the palette from art.ts and sets them as CSS variables (used as `border-image` in style.css). `src/font.ts` is the pixel font: glyphs as text, built into a TrueType font in memory. New characters in the HUD need a glyph there. Text is 16px (2px pixels) or 24px (3px).
 - Upgrades: `UPGRADES` in core/mine.ts; read values through the helpers (`perSec(m)`, `barOre(m)`, `ringPrice(m)`...), never the base constants. Panel text is `STATS` / `VALUE` in main.ts.

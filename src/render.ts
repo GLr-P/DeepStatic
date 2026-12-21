@@ -387,11 +387,11 @@ export class Renderer {
     this.spr('dot', -1, -138, { w: 3, h: 2, tint: blink ? [1, 0.22, 0.2] : [0.3, 0.06, 0.07], glow: blink ? 1 : 0.05 })
 
     // the great cave: mycelium light around the rim, spores drifting up inside
-    const C = S.CAVE, tint = (x: number) => { const q = Math.min(1, Math.max(0, (x + 90) / 280)); return [0.3 + 0.7 * q, 0.88 - 0.56 * q, 1 - 0.16 * q] }
-    for (let i = 0; i < 12; i++) { const an = (i / 12) * 6.283 + 0.2, x = C.x + Math.cos(an) * C.rx * 0.86, y = C.y + Math.sin(an) * C.ry * 0.8; this.light(x, y, 125, tint(x), 0.62 + 0.12 * Math.sin(t * 0.7 + i * 1.7)) }
-    if (this.cam.y + this.h / 2 / this.cam.zoom > C.y - C.ry && Math.random() < dt * 9) {
-      const an = rand(0, 6.283), k = Math.sqrt(Math.random()) * 0.78, x = C.x + Math.cos(an) * C.rx * k
-      this.part({ x, y: C.y + Math.sin(an) * C.ry * k, vx: rand(-4, 4), vy: rand(-7, -1), g: 0, c: tint(x), glow: 0.7, life: rand(2, 5) })
+    const C = S.CAVE, tint = (x: number) => { const q = Math.min(1, Math.max(0, (x + 420) / 880)); return [0.3 + 0.7 * q, 0.88 - 0.56 * q, 1 - 0.16 * q] }
+    for (let i = 0, x = -975; x < 1000; i++, x += 150) { const { mid, half } = S.caveAt(x), k = 0.62 + 0.12 * Math.sin(t * 0.7 + i * 1.7); this.light(x, mid - half * 0.8, 140, tint(x), k); this.light(x + 75, mid + half * 0.8, 140, tint(x + 75), k) }
+    if (this.cam.y + this.h / 2 / this.cam.zoom > C.y - C.ry && Math.random() < dt * 11) {
+      const x = this.cam.x + rand(-0.55, 0.55) * this.w / this.cam.zoom, { mid, half } = S.caveAt(x)
+      this.part({ x, y: mid + rand(-0.7, 0.7) * half, vx: rand(-4, 4), vy: rand(-7, -1), g: 0, c: tint(x), glow: 0.7, life: rand(2, 5) })
     }
 
     // gems
