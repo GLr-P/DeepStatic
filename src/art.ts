@@ -430,9 +430,9 @@ export function spriteUrl(atlas: HTMLCanvasElement, s: Spr, size = 16) {
   return c.toDataURL()
 }
 
-/** Skyline layer, 1024 wide (repeats). Red = light and shade, green > 0.5 = a window, blue = its colour. */
+/** Skyline layer, 1024 wide (repeats; the far one 2048). Red = light and shade, green > 0.5 = a window, blue = its colour. */
 export function buildCity(k: 0 | 1 | 2) {
-  const W = 1024, H = 360
+  const W = k === 0 ? 2048 : 1024, H = 360 // the far layer spans the whole world, so its ring shows once
   const { c, g } = canvas(W, H)
   const r = rng(100 + k * 17)
   const fill = (x: number, y: number, w: number, h: number, v: number) => {

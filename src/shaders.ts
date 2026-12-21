@@ -271,7 +271,7 @@ const vec3 FOG=vec3(.50,.485,.50);
 vec4 city(sampler2D t, vec2 p, float f, float base){
   vec2 q=vec2(p.x-uCam.x*(1.-f), p.y-uCam.y*(1.-f)*.6-base)+vec2(512.,360.);
   q=floor(q); if(q.y<0.) return vec4(0); q.y=min(q.y,359.);
-  return texelFetch(t, ivec2(int(mod(q.x,1024.)),int(q.y)),0); }
+  return texelFetch(t, ivec2(int(mod(q.x,float(textureSize(t,0).x))),int(q.y)),0); }
 void layer(inout vec3 c, inout float em, vec4 b, vec3 tint, float haze, vec2 p, float seed){
   if(b.a<.5) return;
   em=0.;
