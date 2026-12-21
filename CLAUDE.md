@@ -16,7 +16,7 @@ The old 3D base/raids game is at git tag `old-3d-base`.
   street positions; building art is placed by `PLACE` in render.ts (keep the two in line). `tick` returns events for effects.
 - `src/art.ts`: pixel art drawn in code: sprite sheet (`add(name, w, h, draw)`) and three skyline layers. `Pen.glow` pixels
   are stored with alpha 0.8, which the sprite shader treats as light-emitting.
-- `src/shaders.ts`: `BAKE_FS` draws the ground (strata, ore, slabs, seams, shaft) once into a 2048x1024 texture;
+- `src/shaders.ts`: `GROUND_STEPS` draw the ground (strata, dirt, slabs, ore, boulders, caves, shaft) once into a 2048x1024 texture;
   `SCENE_FS` sky + skyline + lit ground; sprites; blur; `FINAL_FS` upscales. Alpha in the scene target = glow.
 - `src/render.ts`: camera (pan, zoom, home), lights (max 40, nearest win), `street()` draws the shops and creatures (`creature()` in art.ts; abstract shapes, no people), particles, sprite placement (`build`).
 - `src/main.ts`: input, HUD, save (`deepstatic.land.v1`), time away.
@@ -25,7 +25,7 @@ The old 3D base/raids game is at git tag `old-3d-base`.
 - The top `DIRT` (120) pixels are soil with roots; no ore there.
 - `CAVE` / `cave()` in shaders.ts is the one big mycelium cave, spanning the whole world; `caveAt` is the same shape for render.ts.
 - Static ore is the rare ore (`rare` in the state, `STATIC_CHANCE`); it and extra ore are sold from the drill panel (`sellOre` leaves `KEEP_BARS` ingots' worth for the forge). The hauler creature is only for show.
-- The ground bake is three passes (`AIR_FS`, `BAKE_FS`, `SLOPE_FS`). Loading time is mostly shader compiling: after changing them, time a cold load in Chrome (a loop of `cave()` calls once took it from seconds to 20+).
+- The ground is baked in small steps (`GROUND_STEPS`, then `SLOPE_FS`), each its own shader, all compiled side by side. Loading time is mostly shader compiling: keep steps small, and after changing them time a cold load in real Chrome (new `--user-data-dir`), not the built-in browser, which caches.
 - Buried things in the bake (boulders, slabs, fossils) are drawn only if `whole()` says no cave, shaft or surface cuts them.
 - Gem spots: `tick` takes a `solid(x, y)` test; `Renderer.solid` answers from the open-air mask (`gHollow`) saved by the bake.
 - UI art: `src/ui.ts` draws the plates, slabs and hazard stripes with the palette from art.ts and sets them as CSS variables (used as `border-image` in style.css). `src/font.ts` is the pixel font: glyphs as text, built into a TrueType font in memory. New characters in the HUD need a glyph there. Text is 16px (2px pixels) or 24px (3px).

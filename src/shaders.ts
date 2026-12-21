@@ -41,16 +41,18 @@ float pocket(vec2 p){
   return fbm(p*vec2(.013,.022)+90.)-lim; }
 `
 
-// The ground is drawn once, in three passes. Keep each one small: calling cave() or mat() many times in one
-// shader made it take 20 seconds to compile on Windows.
-/** First pass: where a buried thing may not reach (the caves). */
+// The ground is drawn once, when the game loads, in small steps that each add to the last. One big shader took
+// 10 to 40 seconds to compile on Windows; small ones compile side by side in a few.
+/** Art pixels per texel of the cave map. */
+export const AIR = 4
+/** Marks the caves on a small map; render.ts turns it into the distance to the nearest cave. */
 export const AIR_FS = `#version 300 es
 precision highp float; precision highp int;
 out vec4 o;
 ${NOISE}${CAVES}
-void main(){ vec2 p=floor(gl_FragCoord.xy)+vec2(${TERRAIN.x}.,${TERRAIN.y}.); o=vec4(cave(p)<4.||pocket(p)<.02?1.:0.,0.,0.,1.); }`
+void main(){ vec2 p=floor(gl_FragCoord.xy)*${AIR}.+${AIR / 2}.+vec2(${TERRAIN.x}.,${TERRAIN.y}.); o=vec4(cave(p)<4.||pocket(p)<.02?1.:0.,0.,0.,1.); }`
 
-/** Last pass: turns the heights into the surface direction + open air mask. */
+/** Turns the heights into the surface direction + open air mask. */
 export const SLOPE_FS = `#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D uH; out vec4 o;
@@ -60,10 +62,10 @@ void main(){ ivec2 i=ivec2(gl_FragCoord.xy); vec4 v=texelFetch(uH,i,0);
   float a=h(i); vec3 n=normalize(vec3((a-h(i+ivec2(1,0)))*1.6,(a-h(i+ivec2(0,1)))*1.6,1.));
   o=vec4(n.xy*.5+.5, v.z, 1.); }`
 
-/** Second pass: draws the ground into two textures: colour + glow, and height + open air mask. */
-export const BAKE_FS = `#version 300 es
+/** One step: colour + glow (oCol) and height + mark (oHgt). The mark is "this is dirt" until the last step, then "open air". */
+const step = (body: string, last = false) => `#version 300 es
 precision highp float; precision highp int;
-uniform sampler2D uAir;
+uniform sampler2D uAir, uC, uH;
 layout(location=0) out vec4 oCol; layout(location=1) out vec4 oHgt;
 ${NOISE}${CAVES}
 vec3 voro(vec2 p){ vec2 n=floor(p), f=fract(p); float a=9., b=9., id=0.;
@@ -77,16 +79,24 @@ float thread(vec2 q){ float n=vn(q)*.7+vn(q*2.1+9.)*.3; vec2 e=vec2(.05,0.);
   return abs(n-.5)/max(length(g),.25); }
 // True when a buried thing this size sits whole in the ground, clear of caves, shaft and surface.
 bool whole(vec2 c, float R){
-  if(abs(c.x)<R+15. || c.y-ground(c.x)<R+8.) return false;
-  for(int i=0;i<8;i++){ float a=float(i)*.7854; vec2 q=c+R*vec2(cos(a),sin(a)); if(texelFetch(uAir,clamp(ivec2(q)-ivec2(${TERRAIN.x},${TERRAIN.y}),ivec2(0),ivec2(${TERRAIN.w - 1},${TERRAIN.h - 1})),0).x>.5) return false; }
-  return true; }
-float gHollow; // 1 where this pixel is open air (caves, the shaft)
-float mat(vec2 p, out vec3 col, out float em){
-  gHollow = 0.;
-  em = 0.;
-  float d = p.y - ground(p.x) + .5;
-  float dd = depth(p);
+  return abs(c.x)>R+15. && c.y-ground(c.x)>R+8. && texelFetch(uAir,clamp((ivec2(c)-ivec2(${TERRAIN.x},${TERRAIN.y}))/${AIR},ivec2(0),ivec2(${TERRAIN.w / AIR - 1},${TERRAIN.h / AIR - 1})),0).x*255.>R; }
+void main(){
+  ivec2 px = ivec2(gl_FragCoord.xy);
+  vec2 p = vec2(px)+vec2(${TERRAIN.x}.,${TERRAIN.y}.);
+  vec4 c0 = texelFetch(uC,px,0), h0 = texelFetch(uH,px,0);
+  vec3 col = c0.rgb; float em = c0.a, hgt = (h0.x*65280.+h0.y*255.)/65535.*16., gHollow = 0.; bool dirt = h0.z>.5;
+  float d = p.y - ground(p.x) + .5, dd = depth(p), grain = vn(p*.55);
   vec2 w = p + (vec2(vn(p*.035), vn(p*.035+40.))-.5)*16.;
+${body}
+  float q16 = floor(clamp(hgt/16.,0.,1.)*65535.+.5);
+  oCol = vec4(col,em); oHgt = vec4(floor(q16/256.)/255., mod(q16,256.)/255., ${last ? 'gHollow' : 'dirt?1.:0.'}, 1.);
+  ${last ? 'if(p.y<ground(p.x)){ oCol=vec4(0); oHgt=vec4(0); }' : ''}
+}`
+
+export const GROUND_STEPS = [
+  // rock and dirt
+  step(`
+  em=0.; // nothing drawn yet
   vec3 base; float s; 
   if(dd<${DIRT + 50}.){ base=vec3(.40,.385,.37); s=17.; }
   else if(dd<300.){ base=vec3(.30,.33,.38); s=24.; }
@@ -95,16 +105,15 @@ float mat(vec2 p, out vec3 col, out float em){
   else { base=vec3(.17,.19,.25); s=38.; }
   vec3 v = voro(w*vec2(1.,1.5)/s);
   float edge = smoothstep(.015,.13,v.y);
-  float grain = vn(p*.55);
   float shade = (.62+.5*v.z)*mix(.42,1.,edge) + (grain-.5)*.2;
   // thin bedding lines, broken up
   if(fract((dd+vn(p*.05)*9.)/13.)<.08 && vn(p*.08+5.)>.5) shade *= .74;
   shade = floor(shade*7.+.5)/7.;
   col = base*shade;
-  float hgt = edge*(.55+.45*v.z)+grain*.22;
+  hgt = edge*(.55+.45*v.z)+grain*.22;
 
   // dirt: soft clods, roots near the top, loose stones where it meets the rock
-  bool dirt = dd+(v.z-.5)*44.<${DIRT}.;
+  dirt = dd+(v.z-.5)*44.<${DIRT}.;
   if(dirt){
     float cl=fbm(p*.10+30.), fine=vn(p*.9+7.); vec3 k=voro(p/5.5+13.);
     vec3 so=mix(vec3(.43,.315,.215), vec3(.29,.215,.165), smoothstep(0.,${DIRT}.,dd+(cl-.5)*50.));
@@ -120,6 +129,9 @@ float mat(vec2 p, out vec3 col, out float em){
   vec3 pb = voro(p/6.5);
   if(pb.z>.955 && pb.x<.36){ col = base*(1.15+.35*pb.z); hgt = 1.3-pb.x*1.5; }
 
+`),
+  // the old city's rubble, and ore
+  step(`
   // buried slabs of the old city, with rebar
   for(int k=0;k<2;k++){
     vec2 cs=vec2(88.,56.); vec2 q0=p+float(k)*vec2(44.,28.); vec2 id=floor(q0/cs)+float(k)*31.;
@@ -158,6 +170,9 @@ float mat(vec2 p, out vec3 col, out float em){
   if(dd>300. && z2>.86){ vec3 so=voro(w/6.+50.);
     if(so.x<.40 && so.z>.35){ float f=floor((1.-so.x/.40)*3.+h1(floor(p/2.)))/3.; col=mix(vec3(.30,.32,.42),vec3(.92,.97,1.),min(f,1.)); em=f>.6?.7:.1; hgt=1.7-so.x*2.; } }
 
+`),
+  // boulders and fossils
+  step(`
   // boulders: big round stones of other rock
   for(int k=0;k<2;k++){
     vec2 cs=vec2(132.,104.); vec2 q0=p+float(k)*vec2(66.,52.); vec2 id=floor(q0/cs)+float(k)*57.;
@@ -181,6 +196,9 @@ float mat(vec2 p, out vec3 col, out float em){
     if(r<.5){ vec2 q=p-(id+.5)*cs-(h2(id+2.)-.5)*vec2(120.,90.); float R=9.+7.*h1(id+5.), l=length(q);
       if(l<R && whole(p-q,R+1.)){ float a=atan(q.y,q.x)/6.2832; float sp=fract(log(l+1.)*1.55-a); bool wall=sp<.22; bool ribs=fract(a*22.+log(l+1.)*2.)<.3;
         col=vec3(.62,.57,.48)*(wall?.42:ribs?.78:1.05); hgt=wall?.5:1.3; em=0.; if(l>R-1.2) col*=.5; } } }
+`),
+  // caves, surface and shaft
+  step(`
   // hollow pockets
   float cv = pocket(p);
   if(cv<0.){ gHollow=1.; col*=.24; em=0.; hgt*=.25; }
@@ -228,13 +246,8 @@ float mat(vec2 p, out vec3 col, out float em){
   if(ax<9.){ gHollow=1.; float rib=mod(p.y,12.)<1.5?1.5:1.; col = vec3(.115,.115,.13)*rib; em=0.; hgt=.2+grain*.3; }
   else if(ax<12.){ float m=mod(p.y,24.); em=0.;
     col = vec3(.44,.45,.47)*(ax<10.?.65:1.); if(m<1.) col*=.4; else if(m<4.) col*=1.25; hgt=1.; }
-  return hgt;
-}
-void main(){
-  vec2 p = floor(gl_FragCoord.xy)+vec2(${TERRAIN.x}.,${TERRAIN.y}.);
-  vec3 c; float e; float h=floor(clamp(mat(p,c,e)/16.,0.,1.)*65535.+.5); bool sky=p.y<ground(p.x);
-  oCol=sky?vec4(0):vec4(c,e); oHgt=vec4(floor(h/256.)/255., mod(h,256.)/255., gHollow, sky?0.:1.);
-}`
+`, true),
+]
 
 const LIGHT = `
 uniform int uLn; uniform vec4 uLp[${MAX_LIGHTS}]; uniform vec3 uLc[${MAX_LIGHTS}];

@@ -62,13 +62,12 @@ export class Renderer {
     this.gl = gl
     gl.disable(gl.DEPTH_TEST)
     this.empty = gl.createVertexArray()!
-    this.program('air', S.FULL_VS, S.AIR_FS)
-    this.program('bake', S.FULL_VS, S.BAKE_FS)
-    this.program('slope', S.FULL_VS, S.SLOPE_FS)
-    this.program('scene', S.FULL_VS, S.SCENE_FS)
-    this.program('sprite', S.SPRITE_VS, S.SPRITE_FS)
-    this.program('blur', S.FULL_VS, S.BLUR_FS)
-    this.program('final', S.FULL_VS, S.FINAL_FS)
+    // start them all before asking about any, so the browser compiles them side by side
+    const ready = ([
+      ['air', S.FULL_VS, S.AIR_FS], ...S.GROUND_STEPS.map((fs, i) => ['ground' + i, S.FULL_VS, fs]), ['slope', S.FULL_VS, S.SLOPE_FS],
+      ['scene', S.FULL_VS, S.SCENE_FS], ['sprite', S.SPRITE_VS, S.SPRITE_FS], ['blur', S.FULL_VS, S.BLUR_FS], ['final', S.FULL_VS, S.FINAL_FS],
+    ] as [string, string, string][]).map(([name, vs, fs]) => this.program(name, vs, fs))
+    for (const done of ready) done()
     this.tex.atlas = this.upload(this.atlas.canvas)
     for (const k of [0, 1, 2] as const) this.tex['city' + k] = this.upload(buildCity(k))
     this.bake()
@@ -90,18 +89,20 @@ export class Renderer {
   }
 
   // ---------------------------------------------------------------- setup
+  /** Starts compiling; call the result to finish. */
   private program(name: string, vs: string, fs: string) {
     const gl = this.gl, p = gl.createProgram()!
-    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const) {
+    const shaders = ([[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const).map(([type, src]) => {
       const s = gl.createShader(type)!
-      gl.shaderSource(s, src); gl.compileShader(s)
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(`${name}: ${gl.getShaderInfoLog(s)}`)
-      gl.attachShader(p, s)
-    }
+      gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s)
+      return s
+    })
     gl.linkProgram(p)
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`${name}: ${gl.getProgramInfoLog(p)}`)
-    const cache = new Map<string, WebGLUniformLocation | null>()
-    this.prog[name] = { p, u: (n) => { if (!cache.has(n)) cache.set(n, gl.getUniformLocation(p, n)); return cache.get(n)! } }
+    return () => {
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`${name}: ${shaders.map((s) => gl.getShaderInfoLog(s)).join(' ')} ${gl.getProgramInfoLog(p)}`)
+      const cache = new Map<string, WebGLUniformLocation | null>()
+      this.prog[name] = { p, u: (n) => { if (!cache.has(n)) cache.set(n, gl.getUniformLocation(p, n)); return cache.get(n)! } }
+    }
   }
   private newTex(filter: number) {
     const gl = this.gl, t = gl.createTexture()!
@@ -126,33 +127,52 @@ export class Renderer {
   }
   private hollow = new Uint8Array(0)
   private bake() {
-    const gl = this.gl, { w, h } = S.TERRAIN
-    gl.viewport(0, 0, w, h)
+    const gl = this.gl, { w, h } = S.TERRAIN, aw = w / S.AIR, ah = h / S.AIR, extra: WebGLTexture[] = [], fbs: WebGLFramebuffer[] = []
     gl.bindVertexArray(this.empty)
-    const pass = (prog: string, outs: string[], sampler = '', input = '') => {
-      const fb = gl.createFramebuffer()!
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fb)
-      outs.forEach((n, i) => {
-        this.tex[n] = this.newTex(gl.NEAREST)
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
-        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, this.tex[n], 0)
-      })
-      gl.drawBuffers(outs.map((_, i) => gl.COLOR_ATTACHMENT0 + i))
-      gl.useProgram(this.prog[prog].p)
+    const pass = (prog: string, outs: number, input: Record<string, WebGLTexture>, W = w, H = h) => {
+      const fb = gl.createFramebuffer()!, { p, u } = this.prog[prog]
+      fbs.push(fb)
       gl.activeTexture(gl.TEXTURE0)
-      gl.bindTexture(gl.TEXTURE_2D, input ? this.tex[input] : null)
-      if (input) gl.uniform1i(this.prog[prog].u(sampler), 0)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb)
+      const made = Array.from({ length: outs }, (_, i) => {
+        const t = this.newTex(gl.NEAREST)
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0)
+        return t
+      })
+      gl.drawBuffers(made.map((_, i) => gl.COLOR_ATTACHMENT0 + i))
+      gl.viewport(0, 0, W, H)
+      gl.useProgram(p)
+      Object.entries(input).forEach(([n, t], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(u(n), i) })
       gl.drawArrays(gl.TRIANGLES, 0, 3)
-      return fb
+      return made
     }
-    const fbs = [pass('air', ['air']), pass('bake', ['ground', 'height'], 'uAir', 'air'), pass('slope', ['normal'], 'uH', 'height')]
+    const read = (W: number, H: number) => { const px = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); return px }
+    // how far each spot is from the nearest cave: one sweep down, one sweep up
+    extra.push(...pass('air', 1, {}, aw, ah))
+    const map = read(aw, ah), far = new Float32Array(aw * ah).map((_, i) => (map[i * 4] ? 0 : 1e3)), D = Math.SQRT2
+    const sweep = (i: number, x: number, y: number, s: number) => {
+      const up = y - s >= 0 && y - s < ah, near = (dx: number, dy: number, c: number) => { if (x + dx >= 0 && x + dx < aw) far[i] = Math.min(far[i], far[i + dx + dy * aw] + c) }
+      near(-s, 0, 1)
+      if (up) { near(0, -s, 1); near(-1, -s, D); near(1, -s, D) }
+    }
+    for (let y = 0; y < ah; y++) for (let x = 0; x < aw; x++) sweep(y * aw + x, x, y, 1)
+    for (let y = ah - 1; y >= 0; y--) for (let x = aw - 1; x >= 0; x--) sweep(y * aw + x, x, y, -1)
+    far.forEach((v, i) => { map[i * 4] = Math.min(255, v * S.AIR) })
+    gl.activeTexture(gl.TEXTURE0)
+    const uAir = this.newTex(gl.NEAREST)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, aw, ah, 0, gl.RGBA, gl.UNSIGNED_BYTE, map)
+    extra.push(uAir)
+    let [uC, uH] = [uAir, uAir]
+    S.GROUND_STEPS.forEach((_, i) => { [uC, uH] = pass('ground' + i, 2, { uAir, uC, uH }); extra.push(uC, uH) })
+    this.tex.ground = uC
+    ;[this.tex.normal] = pass('slope', 1, { uH })
     // remember where the open air is, so gems can stay in solid rock
-    const px = new Uint8Array(w * h * 4)
-    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px)
+    const px = read(w, h)
     this.hollow = new Uint8Array(w * h)
     for (let i = 0; i < this.hollow.length; i++) this.hollow[i] = px[i * 4 + 2]
     for (const fb of fbs) gl.deleteFramebuffer(fb)
-    for (const n of ['air', 'height']) { gl.deleteTexture(this.tex[n]); delete this.tex[n] }
+    for (const t of extra) if (t !== uC) gl.deleteTexture(t)
   }
   /** True when there is only rock within a gem's reach of this spot. */
   solid = (x: number, y: number) => {
