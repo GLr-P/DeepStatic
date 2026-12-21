@@ -3,6 +3,9 @@ import * as M from './mine'
 
 const run = (m: M.Mine, sec: number) => { for (let i = 0; i < sec * 10; i++) M.tick(m, 0.1) }
 
+/** Same, clicking the jeweler whenever a ring can be made. */
+const runRings = (m: M.Mine, sec: number) => { for (let i = 0; i < sec * 10; i++) { M.tick(m, 0.1); M.makeRing(m) } }
+
 describe('mine', () => {
   it('drills ore over time', () => {
     const m = M.newMine()
@@ -30,6 +33,11 @@ describe('mine', () => {
     for (let i = 0; i < 300; i++) M.tick(m, 0.1, Math.random, () => false)
     expect(m.field.length).toBe(0)
   })
+  it('gives ore for clicking the drill', () => {
+    const m = M.newMine()
+    for (let i = 0; i < 5; i++) M.tapDrill(m)
+    expect(m.ore).toBe(5 * M.ORE_PER_TAP)
+  })
   it('collects a gem once', () => {
     const m = M.newMine()
     run(m, 7)
@@ -45,7 +53,10 @@ describe('mine', () => {
     expect(M.build(m, 'forge') && M.build(m, 'jeweler')).toBe(true)
     expect(M.build(m, 'forge')).toBe(false)
     expect(m.gems).toBe(3)
-    run(m, 120)
+    run(m, 60)
+    expect([m.gems, m.rings.length, m.craft]).toEqual([3, 0, -1]) // nothing without a click
+    expect(M.jewelerState(m)).toBe('ready')
+    runRings(m, 80)
     expect(m.gems).toBe(0) // three gems became three rings
     expect(m.rings.length).toBe(3)
     const waiting = m.customers.filter((c) => c.state === 'wait')
@@ -61,7 +72,7 @@ describe('mine', () => {
     const m = M.newMine()
     m.gems = 100
     M.build(m, 'forge'); M.build(m, 'jeweler')
-    run(m, 900)
+    runRings(m, 900)
     expect(m.rings.length).toBe(M.MAX_RINGS)
     expect(m.stock).toBe(M.MAX_STOCK)
     expect(m.bars).toBe(M.MAX_BARS)

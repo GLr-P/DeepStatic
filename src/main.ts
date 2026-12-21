@@ -64,24 +64,35 @@ function tip(text: string) {
 }
 function about(b: M.Building) {
   if (!m[b]) { if (!M.canBuild(m, b)) tip(`${INFO[b].name}: ${m.gems} of ${M.BUILD_COST[b]} gems`); else build(b); return }
-  tip(b === 'forge'
-    ? `Forge: ${M.BAR_ORE} ore makes 1 bar. ${m.bars} of ${M.MAX_BARS} waiting`
-    : `Jeweler: 1 bar and 1 gem make a ring, sold for $${M.RING_PRICE}. ${m.rings.length} of ${M.MAX_RINGS} ready`)
+  if (b === 'forge') { tip(`Forge: ${M.BAR_ORE} ore makes 1 bar. ${m.bars} of ${M.MAX_BARS} waiting`); return }
+  const q = M.jewelerState(m)
+  if (M.makeRing(m)) { view.sparks(PLACE.jeweler.x + 67, -18, [1, 0.8, 0.45], 16); $('tip').hidden = true; update(); save() }
+  else tip(q === 'busy' ? 'Already making a ring' : q === 'full' ? 'The counter is full. Sell some rings first' : q === 'gem' ? 'Needs a gem to make a ring' : 'Needs a bar from the forge')
 }
 function sell(id: number) {
   const c = m.customers.find((q) => q.id === id)
   const paid = M.sell(m, id)
   if (!c || !paid) return
   view.sparks(c.x, -24, [0.5, 1, 0.55], 22)
-  const p = view.toScreen(c.x, -34), el = document.createElement('div')
-  el.className = 'floater'
-  el.textContent = `+$${fmt(paid)}`
-  el.style.left = `${p.x}px`; el.style.top = `${p.y}px`
-  el.addEventListener('animationend', () => el.remove())
-  $('hud').append(el)
+  const p = view.toScreen(c.x, -34)
+  float(`+$${fmt(paid)}`, p.x, p.y)
   pop('moneypill')
   update()
   save()
+}
+function float(text: string, x: number, y: number, ore = false) {
+  const el = document.createElement('div')
+  el.className = ore ? 'floater ore' : 'floater'
+  el.textContent = text
+  el.style.left = `${x}px`; el.style.top = `${y}px`
+  el.addEventListener('animationend', () => el.remove())
+  $('hud').append(el)
+}
+function drill(x: number, y: number) {
+  const got = M.tapDrill(m)
+  view.bite()
+  float(`+${fmt(got)}`, x + (Math.random() - 0.5) * 34, y - 16, true)
+  update()
 }
 function pop(id: string) { const el = $(id); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop') }
 
@@ -101,7 +112,8 @@ function update() {
   const hidden = waiting.some((c) => { const p = view.toScreen(c.x, -15); return p.x < 0 || p.x > innerWidth || p.y < 0 || p.y > innerHeight })
   const say = m.gemsFound === 0 && m.field.length ? 'Gem found. Tap it!'
     : hidden ? `${waiting.length} customer${waiting.length > 1 ? 's' : ''} waiting`
-    : waiting.length && !m.sold ? 'Tap the customer to sell' : ''
+    : waiting.length && !m.sold ? 'Tap the customer to sell'
+    : m.jeweler && !m.sold && !m.rings.length && M.jewelerState(m) === 'ready' ? 'Tap the jeweler to make a ring' : ''
   $('hint').hidden = !say || !$('tip').hidden
   $('hint').textContent = say
   $('hint').classList.toggle('go', hidden)
@@ -145,6 +157,7 @@ function target(x: number, y: number, touch: boolean): (() => void) | null {
   const g = gemAt(x, y, touch)
   if (g) return () => collect(g.id)
   for (const b of ['forge', 'jeweler'] as const) { const q = PLACE[b]; if (p.x > q.x && p.x < q.x + q.w && p.y > -q.h && p.y < 0) return () => about(b) }
+  if (view.onDrill(p.x, p.y, slack)) return () => drill(x, y)
   return null
 }
 $('hint').addEventListener('click', () => { if ($('hint').classList.contains('go')) view.town() })

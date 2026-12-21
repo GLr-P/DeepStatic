@@ -1,5 +1,5 @@
 // The whole game state. Pure: no DOM, no drawing.
-// Drill -> ore. Forge: ore -> bars. A runner carries bars to the jeweler. Jeweler: bar + gem -> ring. Customers buy rings.
+// Drill -> ore. Forge: ore -> bars. A runner carries bars to the jeweler. Jeweler: bar + gem -> ring, one per click. Customers buy rings.
 
 export interface Gem { id: number; x: number; y: number; kind: number; age: number }
 export type Building = 'forge' | 'jeweler'
@@ -20,6 +20,8 @@ export interface Mine {
 export type Event = { type: 'gem'; gem: Gem } | { type: 'bar' } | { type: 'drop' } | { type: 'ring'; kind: number }
 
 export const ORE_PER_SEC = 1
+/** Ore for each click on the drill. */
+export const ORE_PER_TAP = 1
 /** Seconds between gems (random in this range). The first one comes quickly so new players see it. */
 export const GEM_EVERY: [number, number] = [8, 18]
 export const FIRST_GEM = 6
@@ -132,7 +134,6 @@ function work(m: Mine, dt: number, rnd: () => number, ev: Event[]) {
     else if (walk(r, SPOT.forge, WALK.runner * dt)) r.leg = 'load'
   }
   if (!m.jeweler) return
-  if (m.craft < 0 && m.stock > 0 && m.gems > 0 && m.rings.length < MAX_RINGS) { m.stock--; m.gems--; m.craft = 0 }
   if (m.craft >= 0 && (m.craft += dt) >= CRAFT_SEC) {
     m.craft = -1
     const kind = Math.floor(rnd() * GEM_KINDS)
@@ -153,6 +154,25 @@ function work(m: Mine, dt: number, rnd: () => number, ev: Event[]) {
   line.forEach((c, i) => { c.state = walk(c, SPOT.queue[i], WALK.customer * dt) ? 'wait' : 'in' })
   for (const c of m.customers) if (c.state === 'out') walk(c, SPOT.edge, WALK.customer * dt)
   m.customers = m.customers.filter((c) => c.state !== 'out' || c.x < SPOT.edge)
+}
+
+/** What the jeweler is waiting for; 'ready' means a click starts a ring. */
+export function jewelerState(m: Mine): 'busy' | 'full' | 'bar' | 'gem' | 'ready' {
+  if (m.craft >= 0) return 'busy'
+  if (m.rings.length >= MAX_RINGS) return 'full'
+  if (m.stock < 1) return 'bar'
+  return m.gems < 1 ? 'gem' : 'ready'
+}
+/** Start one ring, using a bar and a gem. */
+export function makeRing(m: Mine): boolean {
+  if (!m.jeweler || jewelerState(m) !== 'ready') return false
+  m.stock--; m.gems--; m.craft = 0
+  return true
+}
+
+export function tapDrill(m: Mine): number {
+  m.ore += ORE_PER_TAP
+  return ORE_PER_TAP
 }
 
 /** Sell a ring to a customer who has reached the counter. Returns the price paid, or 0. */

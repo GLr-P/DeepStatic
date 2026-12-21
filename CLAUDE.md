@@ -12,7 +12,7 @@ The old 3D base/raids game is at git tag `old-3d-base`.
 ## Architecture
 
 - `src/core/mine.ts`: pure game state and every number (ore rate, gem timing and area, offline cap). Tested.
-  Chain: ore → forge (10 ore = 1 bar) → runner → jeweler (1 bar + 1 gem = 1 ring) → customer tap = $25. `SPOT` holds
+  Chain: ore → forge (10 ore = 1 bar) → runner → jeweler (click: 1 bar + 1 gem = 1 ring) → customer tap = $25. `SPOT` holds
   street positions; building art is placed by `PLACE` in render.ts (keep the two in line). `tick` returns events for effects.
 - `src/art.ts`: pixel art drawn in code: sprite sheet (`add(name, w, h, draw)`) and three skyline layers. `Pen.glow` pixels
   are stored with alpha 0.8, which the sprite shader treats as light-emitting.
