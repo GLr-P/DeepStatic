@@ -6,13 +6,13 @@ import { fmt, money } from './format'
 import { Hud } from './ui'
 import { World } from './scene'
 
-const SAVE_KEY = 'deepstatic.save.v5'
-interface Save { v: 5; game: object; savedAt: number }
+const SAVE_KEY = 'deepstatic.save.v6'
+interface Save { v: 6; game: object; savedAt: number }
 
 function load(): { game: G.Game; savedAt: number | null } {
   try {
     const raw = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as Save | null
-    if (raw?.v === 5) {
+    if (raw?.v === 6) {
       const game = G.loadGame(raw.game)
       if (game) return { game, savedAt: Number(raw.savedAt) || null }
     }
@@ -29,7 +29,7 @@ let raidStats: C.Stats | null = null
 let raidEndT = 0
 
 const save = () => {
-  const data: Save = { v: 5, game: G.serializeGame(g), savedAt: Date.now() }
+  const data: Save = { v: 6, game: G.serializeGame(g), savedAt: Date.now() }
   localStorage.setItem(SAVE_KEY, JSON.stringify(data))
 }
 const refresh = () => { s = G.computeStats(g) }
@@ -81,6 +81,7 @@ const hud = new Hud({
       hud.update(g, s, mode)
     }
   },
+  skill: (id) => { if (G.buySkill(g, id)) { refresh(); hud.update(g, s, mode); hud.toast(C.skillDef(id)!.name, `Level ${G.skillLevel(g, id)}`, '#38e8ff'); save() } },
   mode: (m) => { mode = m; hud.update(g, s, mode) },
   toggleSell: (r) => { g.sell[r] = !g.sell[r]; hud.update(g, s, mode) },
   togglePause: (id) => { g.paused[id] = !g.paused[id]; hud.update(g, s, mode) },
@@ -226,7 +227,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', save)
 
 if (loaded.savedAt) catchUp(loaded.savedAt)
-else hud.toast('Deep Static', 'Tap a building to upgrade it', '#38e8ff')
+else hud.toast('Deep Static', 'Tap a building to upgrade it with materials', '#38e8ff')
 resize()
 hud.update(g, s, mode)
 requestAnimationFrame(frame)

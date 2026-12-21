@@ -3,33 +3,31 @@ import * as C from './content'
 import * as G from './game'
 import * as R from './raid'
 
-// A bot plays idle-optimally (cheapest upgrade first, first pick, a raid every 2 min) and the tests guard the
-// pacing targets in Information/PLAN.md. The game is endless: progress must keep coming without running away.
+// A bot plays like a patient player: upgrades the lowest building it can afford, sells some ore for cash now and
+// then, buys skills, raids every few minutes. The tests guard the slow, material-driven pacing in Information/PLAN.md.
 
-interface Log { st1: number; st5: number; at: Record<number, number>; raidTier: number }
+interface Log { first: number; levels: Record<number, number>; depth: Record<number, number>; skills: number; raidTier: number; money: number }
 
 function play(seed: number, minutes: number): Log {
   const g = G.newGame(seed)
-  const log: Log = { st1: -1, st5: -1, at: {}, raidTier: 0 }
+  const log: Log = { first: -1, levels: {}, depth: {}, skills: 0, raidTier: 0, money: 0 }
   let s = G.computeStats(g)
-  for (let t = 0; t < minutes * 60; t++) {
+  const total = () => C.STATION_IDS.reduce((a, id) => a + g.levels[id], 0)
+  for (let t = 0; t <= minutes * 60; t++) {
     if (t % 5 === 0) s = G.computeStats(g)
-    g.sell.parts = t % 600 < 300 || g.raidTier > 25
+    g.sell.ore = t % 600 < 60
+    g.sell.parts = false
     G.tick(g, s, 1)
-    const st = G.stratumOf(g.depth)
-    if (st >= 1 && log.st1 < 0) log.st1 = t / 60
-    if (st >= 5 && log.st5 < 0) log.st5 = t / 60
-    if (t % 1800 === 0) log.at[t / 60] = st
-    for (let k = 0; k < 50; k++) {
-      const cheapest = C.STATION_IDS.map((id) => ({ id, c: G.stationCost(g, id) })).sort((a, b) => a.c - b.c)[0]
-      if (!G.buyStation(g, cheapest.id)) break
+    if (t % 1800 === 0) { log.levels[t / 60] = total(); log.depth[1000 + t / 60] = Object.values(g.skills).reduce((a, b) => a + b, 0); log.depth[t / 60] = Math.round(g.depth) }
+    for (let k = 0; k < 20; k++) {
+      const ids = [...C.STATION_IDS].sort((a, b) => g.levels[a] - g.levels[b])
+      if (!ids.some((id) => G.buyStation(g, id))) break
+      if (log.first < 0) log.first = t
     }
+    for (const sk of C.SKILLS) G.buySkill(g, sk.id)
     while (G.currentOffer(g, s)) { G.choose(g, 0); s = G.computeStats(g) }
-    if (t % 120 === 60) {
-      for (let k = 0; k < 50; k++) {
-        const ids = C.ARMORY_IDS.filter((id) => !G.armoryMaxed(g, id)).sort((a, b) => C.armoryCost(a, g.armory[a]) - C.armoryCost(b, g.armory[b]))
-        if (!ids.length || !G.buyArmory(g, ids[0])) break
-      }
+    if (t % 300 === 150) {
+      for (const id of C.ARMORY_IDS) if (g.stock.parts > 40) G.buyArmory(g, id)
       s = G.computeStats(g)
       const raid = R.newRaid(g.raidTier, s, seed + t)
       R.resolve(raid, s)
@@ -38,25 +36,24 @@ function play(seed: number, minutes: number): Log {
       while (G.decode(g)) { /* extra picks */ }
     }
   }
-  log.at[minutes] = G.stratumOf(g.depth)
+  log.skills = Object.values(g.skills).reduce((a, b) => a + b, 0)
   log.raidTier = g.raidTier - 1
+  log.money = Math.round(g.money)
   return log
 }
 const report = (...a: unknown[]) => console.log(...a)
 
 describe('pacing', () => {
-  it('first stratum fast, 500 m in 10-75 min, keeps going for hours without running away', () => {
-    for (const seed of [1, 2]) {
-      const log = play(seed, 240)
-      report(seed, JSON.stringify(log))
-      expect(log.st1).toBeGreaterThan(0)
-      expect(log.st1).toBeLessThan(5)
-      expect(log.st5).toBeGreaterThan(10)
-      expect(log.st5).toBeLessThan(75)
-      expect(log.raidTier).toBeGreaterThanOrEqual(6)
-      expect(log.at[240]).toBeGreaterThan(log.at[120])
-      expect(log.at[240]).toBeLessThan(60)
-    }
+  it('slow, material-driven progression that keeps going for hours', () => {
+    const log = play(1, 240)
+    report(JSON.stringify(log))
+    expect(log.first).toBeGreaterThan(5)
+    expect(log.first).toBeLessThan(90)
+    expect(log.levels[60]).toBeGreaterThan(20)
+    expect(log.levels[60]).toBeLessThan(120)
+    expect(log.levels[240]).toBeGreaterThan(log.levels[120])
+    expect(log.depth[60]).toBeGreaterThan(100)
+    expect(log.skills).toBeGreaterThan(3)
   })
 })
 

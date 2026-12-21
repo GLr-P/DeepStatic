@@ -25,6 +25,7 @@ export interface Game {
   /** Operators found in raids and the station each one works at. */
   operators: string[]
   assign: Record<string, C.StationId | null>
+  skills: Record<string, number>
   rng: number
   /** Smoothed per-second flows for the interface (not saved). */
   flow: Record<C.Res | 'money', number>
@@ -38,19 +39,19 @@ export function newGame(seed = Date.now()): Game {
   const levels = {} as Record<C.StationId, number>
   const paused = {} as Record<C.StationId, boolean>
   for (const s of C.STATIONS) {
-    levels[s.id] = s.start
+    levels[s.id] = 1
     paused[s.id] = false
   }
   return {
     time: 0, money: 0, earned: 0, depth: 0, levels, paused,
-    stock: zeroRes(), sell: { ore: true, wood: true, bars: true, parts: true },
+    stock: zeroRes(), sell: { ore: false, wood: false, bars: false, parts: false },
     cores: [], relics: [], pendingPicks: 0, offer: null, rerollsUsed: 0, shards: 0, decodes: 0,
-    armory: { guns: 0, feed: 0, turrets: 0, plating: 0 }, raidTier: 1, operators: [], assign: {}, rng: seed >>> 0,
+    armory: { guns: 0, feed: 0, turrets: 0, plating: 0 }, raidTier: 1, operators: [], assign: {}, skills: {}, rng: seed >>> 0,
     flow: { ore: 0, wood: 0, bars: 0, parts: 0, money: 0 }, use: { smelter: 0, workshop: 0 },
   }
 }
 
-const SAVED: (keyof Game)[] = ['time', 'money', 'earned', 'depth', 'levels', 'paused', 'stock', 'sell', 'cores', 'relics', 'pendingPicks', 'offer', 'rerollsUsed', 'shards', 'decodes', 'armory', 'raidTier', 'operators', 'assign', 'rng']
+const SAVED: (keyof Game)[] = ['time', 'money', 'earned', 'depth', 'levels', 'paused', 'stock', 'sell', 'cores', 'relics', 'pendingPicks', 'offer', 'rerollsUsed', 'shards', 'decodes', 'armory', 'raidTier', 'operators', 'assign', 'skills', 'rng']
 export const serializeGame = (g: Game) => Object.fromEntries(SAVED.map((k) => [k, g[k]]))
 
 export function loadGame(raw: unknown): Game | null {
@@ -75,6 +76,7 @@ export function loadGame(raw: unknown): Game | null {
   if (Array.isArray(r.relics)) g.relics = r.relics.filter((c): c is string => typeof c === 'string' && !!C.relicDef(c))
   if (Array.isArray(r.offer) && r.offer.every((c) => typeof c === 'string' && C.coreDef(c))) g.offer = r.offer as string[]
   if (Array.isArray(r.operators)) g.operators = r.operators.filter((o): o is string => typeof o === 'string' && !!C.operatorDef(o))
+  if (r.skills && typeof r.skills === 'object') for (const sk of C.SKILLS) g.skills[sk.id] = Math.min(sk.max, Math.floor(num((r.skills as Record<string, unknown>)[sk.id])))
   const a = r.assign && typeof r.assign === 'object' ? (r.assign as Record<string, unknown>) : {}
   for (const op of g.operators) g.assign[op] = typeof a[op] === 'string' && C.STATION_IDS.includes(a[op] as C.StationId) ? (a[op] as C.StationId) : null
   return g
@@ -118,7 +120,7 @@ export function computeStats(g: Game): C.Stats {
   s.woodRate *= lv('forestry')
   s.smeltRate *= lv('smelter')
   s.craftRate *= lv('workshop')
-  s.sellMult *= 1.1 ** L.market
+  s.sellMult *= 1.05 ** L.market
   for (const id of C.STATION_IDS) {
     const op = operatorOn(g, id)
     if (!op) continue
@@ -134,6 +136,7 @@ export function computeStats(g: Game): C.Stats {
   for (const t of C.TAG_LIST) for (const syn of C.SYNERGY[t]) if (counts[t] >= syn.at) syn.apply(s, ctx)
   for (const id of g.relics) C.relicDef(id)?.apply(s)
   for (const a of C.ARMORY) a.apply(s, g.armory[a.id])
+  for (const sk of C.SKILLS) if (g.skills[sk.id]) sk.apply(s, g.skills[sk.id])
   s.allPct += 0.04 * s.drones
   const all = 1 + s.allPct
   s.oreRate *= (1 + s.orePct) * all
@@ -222,27 +225,49 @@ export function offline(g: Game, seconds: number) {
 // ------------------------------------------------------------------ buying
 
 export const stationCost = (g: Game, id: C.StationId) => C.stationCost(id, g.levels[id])
+const have = (g: Game, k: C.Pay) => (k === 'money' ? g.money : g.stock[k])
+export const canAfford = (g: Game, c: C.Cost) => (Object.entries(c) as [C.Pay, number][]).every(([k, v]) => have(g, k) >= v)
+export function pay(g: Game, c: C.Cost) {
+  for (const [k, v] of Object.entries(c) as [C.Pay, number][]) { if (k === 'money') g.money -= v; else g.stock[k] -= v }
+}
+const addCost = (a: C.Cost, b: C.Cost) => { for (const [k, v] of Object.entries(b) as [C.Pay, number][]) a[k] = (a[k] ?? 0) + v }
 
 export function buyStation(g: Game, id: C.StationId): boolean {
   const cost = stationCost(g, id)
-  if (g.money < cost) return false
-  g.money -= cost
+  if (!canAfford(g, cost)) return false
+  pay(g, cost)
   g.levels[id]++
+  return true
+}
+
+export const skillLevel = (g: Game, id: string) => g.skills[id] ?? 0
+export function skillState(g: Game, id: string): 'max' | 'locked' | 'open' {
+  const d = C.skillDef(id)!
+  if (skillLevel(g, id) >= d.max) return 'max'
+  if (d.req && skillLevel(g, d.req[0]) < d.req[1]) return 'locked'
+  return 'open'
+}
+export function buySkill(g: Game, id: string): boolean {
+  if (skillState(g, id) !== 'open') return false
+  const cost = C.skillCost(id, skillLevel(g, id))
+  if (!canAfford(g, cost)) return false
+  pay(g, cost)
+  g.skills[id] = skillLevel(g, id) + 1
   return true
 }
 
 export type BuyMode = 1 | 10 | 'max'
 
 /** How many levels a buy button buys and what it costs (for 'max': as many as affordable, at least 1). */
-export function bulk(g: Game, id: C.StationId, mode: BuyMode): { n: number; cost: number } {
+export function bulk(g: Game, id: C.StationId, mode: BuyMode): { n: number; cost: C.Cost } {
   let level = g.levels[id]
-  let cost = 0
+  const cost: C.Cost = {}
   let n = 0
-  const want = mode === 'max' ? 1000 : mode
+  const want = mode === 'max' ? 200 : mode
   while (n < want) {
     const c = C.stationCost(id, level)
-    if (mode === 'max' && n > 0 && cost + c > g.money) break
-    cost += c
+    if (mode === 'max' && n > 0) { const t = { ...cost }; addCost(t, c); if (!canAfford(g, t)) break }
+    addCost(cost, c)
     n++
     level++
   }
@@ -251,7 +276,7 @@ export function bulk(g: Game, id: C.StationId, mode: BuyMode): { n: number; cost
 
 export function buyBulk(g: Game, id: C.StationId, mode: BuyMode): number {
   const { n, cost } = bulk(g, id, mode)
-  if (g.money < cost) return 0
+  if (!canAfford(g, cost)) return 0
   for (let i = 0; i < n; i++) buyStation(g, id)
   return n
 }
@@ -340,8 +365,7 @@ export function raidReward(g: Game, s: C.Stats, tier: number, won: boolean): Rai
   const out: RaidReward = { money: 0, shards: 0, operators: [], first: false }
   if (!won) return out
   out.first = tier >= g.raidTier
-  const income = Math.max(g.flow.money, 1)
-  out.money = income * 30 * s.raidReward * (out.first ? 1 : 0.25)
+  out.money = 40 * 1.3 ** tier * s.raidReward * (out.first ? 1 : 0.25)
   out.shards = out.first ? Math.round((tier % C.SEAL_EVERY === 0 ? 2 : 1) * s.shardMult) : 0
   if (out.first && tier % C.SEAL_EVERY === 0) {
     const free = C.RELICS.filter((r) => !g.relics.includes(r.id))

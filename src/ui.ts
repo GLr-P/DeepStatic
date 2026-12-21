@@ -18,9 +18,19 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const tagChip = (t: C.Tag) => `<span class="chip" style="--c:${C.TAGS[t].css}">${C.TAGS[t].name}</span>`
 const rate = (n: number) => (n >= 10 ? fmt(n) : n.toFixed(2))
 const ic = (n: string) => `<img class="ic" src="${icon(n)}" alt="">`
+/** Cost as icon + amount chips; red when you don't have enough. */
+function costHtml(g: G.Game, c: C.Cost): string {
+  return (Object.entries(c) as [C.Pay, number][])
+    .map(([k, v]) => {
+      const short = (k === 'money' ? g.money : g.stock[k]) < v
+      return `<span class="cost${short ? ' short' : ''}">${ic(k === 'money' ? 'coin' : k)}${fmt(v)}</span>`
+    })
+    .join('')
+}
 
 export interface Handlers {
   buy: (id: C.StationId) => void
+  skill: (id: string) => void
   mode: (m: G.BuyMode) => void
   toggleSell: (r: C.Res) => void
   togglePause: (id: C.StationId) => void
@@ -37,7 +47,7 @@ export interface Handlers {
   /** The bottom sheet opened (with the station it focuses on) or closed. */
   sheet: (open: boolean, station: C.StationId | null) => void
 }
-export type Tab = 'base' | 'build' | 'raids'
+export type Tab = 'base' | 'build' | 'raids' | 'skills'
 
 interface Card { el: HTMLElement; lvl: HTMLElement; line: HTMLElement; sub: HTMLElement; status: HTMLElement; buy: HTMLButtonElement; sell?: HTMLButtonElement; pause?: HTMLButtonElement }
 const RES_OF: Partial<Record<C.StationId, C.Res>> = { mine: 'ore', forestry: 'wood', smelter: 'bars', workshop: 'parts' }
@@ -46,6 +56,7 @@ export class Hud {
   private cards = {} as Record<C.StationId, Card>
   private arm = {} as Record<C.ArmoryId, { el: HTMLButtonElement; lvl: HTMLElement; eff: HTMLElement; cost: HTMLElement }>
   private labelEls = {} as Record<C.StationId, HTMLButtonElement>
+  private skillEls = {} as Record<string, { el: HTMLButtonElement; lvl: HTMLElement; cost: HTMLElement }>
   private toastTimer = 0
   private buildKey = ''
   private opKey = ''
@@ -98,6 +109,19 @@ export class Hud {
         on.mode(m === 'max' ? 'max' : (Number(m) as 1 | 10))
       })
     }
+    const skills = $('skills')
+    for (const br of C.SKILL_BRANCHES) {
+      const col = h('div', 'branch', `<h4>${br}</h4>`)
+      for (const sk of C.SKILLS.filter((x) => x.branch === br)) {
+        const el = h('button', 'skill') as HTMLButtonElement
+        el.type = 'button'
+        el.innerHTML = `<b>${esc(sk.name)}<em></em></b><small>${esc(sk.text)}</small><span class="costs"></span>`
+        el.addEventListener('click', () => on.skill(sk.id))
+        col.append(el)
+        this.skillEls[sk.id] = { el, lvl: el.querySelector('em')!, cost: el.querySelector('.costs')! }
+      }
+      skills.append(col)
+    }
     const armory = $('armory')
     for (const a of C.ARMORY) {
       const el = h('button', 'arm') as HTMLButtonElement
@@ -134,11 +158,11 @@ export class Hud {
     this.tab = tab
     this.focus = station
     this.isOpen = true
-    for (const t of ['base', 'build', 'raids'] as Tab[]) $(`tab-${t}`).hidden = t !== tab
+    for (const t of ['base', 'build', 'raids', 'skills'] as Tab[]) $(`tab-${t}`).hidden = t !== tab
     for (const b of document.querySelectorAll<HTMLButtonElement>('#dock button')) b.classList.toggle('on', b.dataset.tab === tab && !station)
     $('stations').classList.toggle('focus', !!station)
     for (const id of C.STATION_IDS) this.cards[id].el.classList.toggle('sel', id === station || (station === 'mine' && id === 'drill'))
-    $('sheet-title').textContent = station ? C.stationDef(station).name : tab === 'base' ? 'Base' : tab === 'build' ? 'Cores' : 'Raids'
+    $('sheet-title').textContent = station ? C.stationDef(station).name : ({ base: 'Base', build: 'Cores', raids: 'Raids', skills: 'Skill tree' })[tab]
     $('operators').hidden = !!station
     const panel = $('panel')
     panel.classList.remove('open')
@@ -196,6 +220,21 @@ export class Hud {
       armReady ||= !c.el.disabled
     }
     badge('dock-raids', armReady ? '!' : '')
+    let skillReady = false
+    for (const sk of C.SKILLS) {
+      const e = this.skillEls[sk.id]
+      const st = G.skillState(g, sk.id)
+      const L = G.skillLevel(g, sk.id)
+      const cost = C.skillCost(sk.id, L)
+      e.lvl.textContent = ` ${L}/${sk.max}`
+      const html = st === 'max' ? '<span class="cost">MAX</span>' : st === 'locked' ? `<span class="cost">Needs ${esc(C.skillDef(sk.req![0])!.name)} ${sk.req![1]}</span>` : costHtml(g, cost)
+      if (e.cost.innerHTML !== html) e.cost.innerHTML = html
+      e.el.classList.toggle('locked', st === 'locked')
+      e.el.classList.toggle('done', st === 'max')
+      e.el.disabled = st !== 'open' || !G.canAfford(g, cost)
+      skillReady ||= !e.el.disabled
+    }
+    badge('dock-skills', skillReady ? '!' : '')
     const dc = G.decodeCost(g)
     const dec = $<HTMLButtonElement>('decode')
     dec.textContent = `Decode signal: ${dc} shards → extra Core pick`
@@ -212,8 +251,8 @@ export class Hud {
       el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px) translate(-50%, -100%)`
       const L = g.levels[id]
       const { cost } = G.bulk(g, id, 1)
-      const can = g.money >= cost
-      const txt = L > 0 ? `Lv ${L}` : `Build ${money(cost)}`
+      const can = G.canAfford(g, cost)
+      const txt = `Lv ${L}`
       const span = el.querySelector('span')!
       if (span.textContent !== txt) span.textContent = txt
       el.classList.toggle('can', can)
@@ -230,8 +269,10 @@ export class Hud {
     c.lvl.textContent = built ? `Lv ${L}` : 'Not built'
     const { n, cost } = G.bulk(g, def.id, mode)
     ;(c.buy.firstElementChild as HTMLElement).textContent = built ? `Upgrade +${n}` : 'Build'
-    ;(c.buy.lastElementChild as HTMLElement).textContent = money(cost)
-    c.buy.disabled = g.money < cost
+    const ch = costHtml(g, cost)
+    const span = c.buy.lastElementChild as HTMLElement
+    if (span.innerHTML !== ch) span.innerHTML = ch
+    c.buy.disabled = !G.canAfford(g, cost)
     let status = ''
     const op = G.operatorOn(g, def.id)
     const opText = op ? ` · ${op.name} x${C.operatorMult(op, def.id)}` : ''

@@ -32,31 +32,59 @@ export const RES: Record<Res, { name: string; css: string }> = {
 export const RES_LIST: Res[] = ['ore', 'wood', 'bars', 'parts']
 
 export type StationId = 'mine' | 'drill' | 'forestry' | 'smelter' | 'workshop' | 'market'
+export type Pay = Res | 'money'
+export const PAY_LIST: Pay[] = ['ore', 'wood', 'bars', 'parts', 'money']
+export type Cost = Partial<Record<Pay, number>>
 export interface StationDef {
   id: StationId
   name: string
   tag: Tag
   text: string
-  /** Cost of the first purchase, then x growth per level. */
-  base: number
-  growth: number
-  /** Level at the start of a cycle. */
-  start: number
+  /** Upgrade recipe: [amount at level 1, growth per level, first level it is needed]. */
+  recipe: Partial<Record<Pay, [number, number, number]>>
 }
+// Every building starts at level 1. Upgrades are paid in materials; money only for the Market (and skills).
 export const STATIONS: StationDef[] = [
-  { id: 'mine', name: 'Mine', tag: 'kinetic', text: 'Hauls ore up the shaft.', base: 8, growth: 1.45, start: 1 },
-  { id: 'drill', name: 'Drill', tag: 'kinetic', text: 'Digs deeper. Every 100 m: richer ore and a Core pick.', base: 20, growth: 1.6, start: 1 },
-  { id: 'forestry', name: 'Forestry', tag: 'growth', text: 'Grows and cuts wood.', base: 40, growth: 1.45, start: 0 },
-  { id: 'smelter', name: 'Smelter', tag: 'heat', text: 'Melts 3 ore into a bar worth 5.', base: 120, growth: 1.47, start: 0 },
-  { id: 'workshop', name: 'Workshop', tag: 'arc', text: 'Crafts parts from 2 bars + 3 wood.', base: 900, growth: 1.5, start: 0 },
-  { id: 'market', name: 'Market', tag: 'void', text: 'Better prices for everything you sell.', base: 300, growth: 2.0, start: 0 },
+  { id: 'mine', name: 'Mine', tag: 'kinetic', text: 'Hauls ore up the shaft.', recipe: { ore: [15, 1.44, 1], wood: [8, 1.44, 1], bars: [3, 1.41, 5], parts: [1, 1.38, 10] } },
+  { id: 'drill', name: 'Drill', tag: 'kinetic', text: 'Digs deeper. Every 100 m: richer ore and a Core pick.', recipe: { ore: [30, 1.46, 1], bars: [4, 1.44, 2], parts: [1, 1.41, 6] } },
+  { id: 'forestry', name: 'Forestry', tag: 'growth', text: 'Grows and cuts wood.', recipe: { wood: [12, 1.44, 1], ore: [8, 1.44, 1], bars: [2, 1.41, 5], parts: [1, 1.38, 10] } },
+  { id: 'smelter', name: 'Smelter', tag: 'heat', text: 'Melts 3 ore into a bar.', recipe: { ore: [30, 1.45, 1], wood: [15, 1.45, 1], bars: [4, 1.41, 3], parts: [1, 1.38, 9] } },
+  { id: 'workshop', name: 'Workshop', tag: 'arc', text: 'Crafts parts from 2 bars + 3 wood.', recipe: { bars: [8, 1.45, 1], wood: [20, 1.45, 1], parts: [2, 1.41, 4] } },
+  { id: 'market', name: 'Market', tag: 'void', text: 'Sells what you switch to "Sell". Better prices per level.', recipe: { money: [60, 1.8, 1], parts: [2, 1.44, 3] } },
 ]
 export const STATION_IDS = STATIONS.map((s) => s.id)
 export const stationDef = (id: StationId) => STATIONS.find((s) => s.id === id)!
-/** Price of the next level when the station is at `level`. */
-export const stationCost = (id: StationId, level: number) => {
-  const d = stationDef(id)
-  return d.base * d.growth ** Math.max(0, level - d.start)
+/** Materials for the next level when the station is at `level`. */
+export function stationCost(id: StationId, level: number): Cost {
+  const out: Cost = {}
+  for (const [k, r] of Object.entries(stationDef(id).recipe) as [Pay, [number, number, number]][]) {
+    if (level >= r[2]) out[k] = Math.ceil(r[0] * r[1] ** (level - r[2]))
+  }
+  return out
+}
+
+// ------------------------------------------------------------------ skill tree (money + parts)
+
+export interface SkillDef { id: string; name: string; branch: string; text: string; max: number; tier: number; req?: [string, number]; apply: (s: Stats, l: number) => void }
+export const SKILLS: SkillDef[] = [
+  { id: 'bits', name: 'Hardened Bits', branch: 'Extraction', tier: 1, max: 5, text: 'Drill speed +15% per level.', apply: (s, l) => { s.drillPct += 0.15 * l } },
+  { id: 'seams', name: 'Seam Mapping', branch: 'Extraction', tier: 2, max: 5, req: ['bits', 1], text: 'Ore output +15% per level.', apply: (s, l) => { s.orePct += 0.15 * l } },
+  { id: 'survey', name: 'Deep Survey', branch: 'Extraction', tier: 3, max: 1, req: ['seams', 3], text: '+1 choice on every Core pick.', apply: (s, l) => { s.choices += l } },
+  { id: 'bellows', name: 'Bellows', branch: 'Industry', tier: 1, max: 5, text: 'Smelting +15% per level.', apply: (s, l) => { s.smeltPct += 0.15 * l } },
+  { id: 'jigs', name: 'Jigs', branch: 'Industry', tier: 2, max: 5, req: ['bellows', 1], text: 'Crafting +15% per level.', apply: (s, l) => { s.craftPct += 0.15 * l } },
+  { id: 'alloy', name: 'Alloy Recipe', branch: 'Industry', tier: 3, max: 3, req: ['jigs', 2], text: 'Bars need 0.3 less ore per level.', apply: (s, l) => { s.orePerBar -= 0.3 * l } },
+  { id: 'saplings', name: 'Saplings', branch: 'Nature', tier: 1, max: 5, text: 'Wood output +15% per level.', apply: (s, l) => { s.woodPct += 0.15 * l } },
+  { id: 'mulch', name: 'Mulch', branch: 'Nature', tier: 2, max: 5, req: ['saplings', 2], text: 'All output +5% per level.', apply: (s, l) => { s.allPct += 0.05 * l } },
+  { id: 'night', name: 'Night Shift', branch: 'Nature', tier: 3, max: 3, req: ['mulch', 1], text: 'Offline output +25% per level.', apply: (s, l) => { s.offlineMult += 0.25 * l } },
+  { id: 'haggle', name: 'Haggling', branch: 'Trade', tier: 1, max: 5, text: 'Sell prices +10% per level.', apply: (s, l) => { s.sellPct += 0.1 * l } },
+  { id: 'signal', name: 'Spare Signal', branch: 'Trade', tier: 2, max: 3, req: ['haggle', 1], text: '+1 Core reroll per level.', apply: (s, l) => { s.rerolls += l } },
+  { id: 'bounty', name: 'Bounties', branch: 'Trade', tier: 3, max: 3, req: ['signal', 1], text: 'Raid rewards +30% per level.', apply: (s, l) => { s.raidReward *= 1 + 0.3 * l } },
+]
+export const SKILL_BRANCHES = ['Extraction', 'Industry', 'Nature', 'Trade']
+export const skillDef = (id: string) => SKILLS.find((s) => s.id === id)
+export function skillCost(id: string, level: number): Cost {
+  const t = skillDef(id)!.tier
+  return { money: Math.round([0, 300, 3000, 25000][t] * 3 ** level), parts: Math.ceil([0, 4, 20, 80][t] * 2 ** level) }
 }
 
 export const STRATUM_M = 100
@@ -65,7 +93,7 @@ export const TAG_UNLOCK: Partial<Record<Tag, number>> = { swarm: 3, void: 6 }
 /** Ore grade: value of ore, bars and parts per stratum. */
 export const grade = (st: number) => 1.2 ** st
 /** Rock hardness: the drill slows per stratum. */
-export const hardness = (st: number) => 1.7 ** st
+export const hardness = (st: number) => 1.8 ** st
 export const STRATA = ['Topsoil', 'Rebar Layer', 'Old Metro', 'Concrete Sea', 'Static Seam', 'Ferro Deep', 'The Choir', 'Black Glass', 'Core Static', 'Null Mantle']
 export const stratumName = (st: number) => STRATA[st] ?? `Abyss ${st - STRATA.length + 1}`
 
@@ -118,8 +146,8 @@ export interface Stats {
 
 export function baseStats(): Stats {
   return {
-    oreRate: 1.2, drillSpeed: 0.7, woodRate: 1.0, smeltRate: 0.25, orePerBar: 3, craftRate: 0.08,
-    oreValue: 1, woodValue: 1.2, barValue: 5, partValue: 30, sellMult: 1, offlineMult: 0.5, offlineCap: 8 * 3600,
+    oreRate: 1.2, drillSpeed: 0.3, woodRate: 1.0, smeltRate: 0.25, orePerBar: 3, craftRate: 0.08,
+    oreValue: 0.2, woodValue: 0.25, barValue: 5, partValue: 6, sellMult: 1, offlineMult: 0.5, offlineCap: 8 * 3600,
     choices: 3, rerolls: 1, shardMult: 1, raidReward: 1,
     orePct: 0, drillPct: 0, woodPct: 0, smeltPct: 0, craftPct: 0, allPct: 0, sellPct: 0,
     dmg: 8, fireRate: 1.5, turrets: 2, hull: 150, regen: 3, range: 16, crit: 0.05, critMult: 2, burn: 0, chain: 0,

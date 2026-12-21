@@ -422,3 +422,21 @@ body.raiding #panel, body.raiding #dock, body.raiding #labels, body.raiding .pic
   #panel.open { transform: none; }
   #top { right: auto; }
 }
+
+/* ------------------------------------------------ costs and skill tree */
+.cost { display: inline-flex; align-items: center; gap: 2px; margin: 0 3px; font-size: 13px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.cost.short { color: #ff6b6b; }
+.st-buy span { display: flex; flex-wrap: wrap; justify-content: center; }
+#skills { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.branch h4 { margin: 4px 2px 6px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
+.skill { display: flex; flex-direction: column; gap: 3px; width: 100%; margin-bottom: 6px; padding: 8px; text-align: left;
+  background: #1f2129; border: 2px solid #000; border-radius: 10px; box-shadow: 0 3px 0 #000; }
+.skill b { font-size: 13px; }
+.skill em { font-style: normal; color: var(--dim); font-size: 11px; margin-left: 4px; }
+.skill small { font-size: 11px; color: #b9bcc2; }
+.skill .costs { display: flex; flex-wrap: wrap; }
+.skill:not(:disabled) { border-color: #38e8ff; box-shadow: 0 0 10px rgba(56, 232, 255, 0.3), 0 3px 0 #000; }
+.skill.locked { opacity: 0.45; }
+.skill.done { border-color: #5cff7a; }
+.skill:active:not(:disabled) { transform: translateY(2px); }
+#dock button { width: 64px; }
