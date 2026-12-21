@@ -241,3 +241,23 @@ export function sky(): HTMLCanvasElement {
   x.fillRect(0, 0, 4, 128)
   return c
 }
+
+/** Brutalist concrete panel (32x32, one tile = 4 m): seams, form-tie holes, rain streaks. Bright: tinted by the material. */
+export function panel(seed: number): HTMLCanvasElement {
+  const r = rnd(seed)
+  const { c, x } = canvas(32, 32)
+  for (let j = 0; j < 32; j++) for (let i = 0; i < 32; i++) {
+    let v = 196 + Math.floor((r() - 0.5) * 14)
+    if (i === 0 || j === 0) v = 120
+    else if (i === 31 || j === 31) v = 220
+    x.fillStyle = `rgb(${v},${v},${v + 2})`
+    x.fillRect(i, j, 1, 1)
+  }
+  for (const [i, j] of [[8, 8], [24, 8], [8, 24], [24, 24], [16, 16]]) { x.fillStyle = 'rgb(110,110,112)'; x.fillRect(i, j, 2, 2); x.fillStyle = 'rgb(225,225,226)'; x.fillRect(i, j + 2, 2, 1) }
+  for (let k = 0; k < 4; k++) {
+    const i = 2 + Math.floor(r() * 28)
+    const len = 6 + Math.floor(r() * 18)
+    for (let j = 1; j < len; j++) { const v = 165 + j; x.fillStyle = `rgba(${v},${v},${v},0.6)`; x.fillRect(i, j, 1, 1) }
+  }
+  return c
+}

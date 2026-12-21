@@ -24,6 +24,17 @@ const sprite = (c: HTMLCanvasElement, n: number) => {
   const m = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ map: tex(c), alphaTest: 0.5 }), n)
   return m
 }
+/** A box with UVs in metres (one texture tile = 4 m), so textures don't stretch. */
+function boxUV(w: number, h: number, d: number) {
+  const g = new THREE.BoxGeometry(w, h, d)
+  const uv = g.attributes.uv as THREE.BufferAttribute
+  const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]]
+  for (let f = 0; f < 6; f++) for (let i = 0; i < 4; i++) {
+    const k = f * 4 + i
+    uv.setXY(k, (uv.getX(k) * dims[f][0]) / 4, (uv.getY(k) * dims[f][1]) / 4)
+  }
+  return g
+}
 const ISO = new THREE.Vector3(1, 1.25, 1).normalize()
 const SIN_E = ISO.y
 
@@ -136,14 +147,15 @@ export class World {
       this.lights[st.id] = l
     }
 
-    const conc = (v: number) => new THREE.MeshLambertMaterial({ color: new THREE.Color(v, v, v * 1.03) })
+    const panelTex = tex(PX.panel(5))
+    const conc = (v: number) => new THREE.MeshLambertMaterial({ color: new THREE.Color(Math.min(1, v * 1.9), Math.min(1, v * 1.9), Math.min(1, v * 1.96)), map: panelTex })
     const box = new THREE.BoxGeometry(1, 1, 1)
     // Ground and skyline
     const ground = new THREE.Mesh(new THREE.BoxGeometry(1600, 1, 400), new THREE.MeshLambertMaterial({ map: tex(PX.concrete(3), 200, 50) }))
     ground.receiveShadow = true
     ground.position.set(300, -0.5, -60)
     this.scene.add(ground)
-    const towers = conc(0.09)
+    const towers = new THREE.MeshLambertMaterial({ color: new THREE.Color(0.09, 0.09, 0.1) })
     for (let i = 0; i < 70; i++) {
       const x = (hash(i, 1) - 0.5) * 260
       const z = -45 - hash(i, 2) * 140
@@ -167,13 +179,51 @@ export class World {
         this.scene.add(lamp)
       }
     }
-    // Low walls around the base
-    for (const [x, z, w, d] of [[0, -14, 46, 1.2], [-23, 0, 1.2, 28], [23, 0, 1.2, 28]] as const) {
-      const wall = new THREE.Mesh(box, conc(0.3))
-      wall.scale.set(w, 2.2, d)
-      wall.position.set(x, 1.1, z)
-      this.scene.add(wall)
+    // The compound: a raised yard, a full perimeter wall with pillars and lamps, and a gate.
+    const X0 = -20, X1 = 20, Z0 = -14, Z1 = 16
+    const piece = (w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material) => {
+      const mesh = new THREE.Mesh(box, mat)
+      mesh.scale.set(w, h, d)
+      mesh.position.set(x, y, z)
+      mesh.castShadow = mesh.receiveShadow = true
+      this.scene.add(mesh)
+      return mesh
     }
+    const yard = new THREE.Mesh(new THREE.BoxGeometry(X1 - X0, 0.3, Z1 - Z0), new THREE.MeshLambertMaterial({ map: tex(PX.concrete(9, 74), 10, 7.5) }))
+    yard.position.set((X0 + X1) / 2, 0.05, (Z0 + Z1) / 2)
+    yard.receiveShadow = true
+    this.scene.add(yard)
+    const wallM = conc(0.3)
+    const capM = conc(0.42)
+    const lampM = new THREE.MeshBasicMaterial({ color: NEON.cyan.clone().multiplyScalar(0.8) })
+    const gateL = 3, gateR = 9
+    const runs: [number, number, number, number][] = [
+      [X0, Z0, X1, Z0], [X0, Z1, gateL, Z1], [gateR, Z1, X1, Z1], [X0, Z0, X0, Z1], [X1, Z0, X1, Z1],
+    ]
+    for (const [ax, az, bx, bz] of runs) {
+      const len = Math.hypot(bx - ax, bz - az)
+      const alongX = az === bz
+      piece(alongX ? len : 1, 2.4, alongX ? 1 : len, (ax + bx) / 2, 1.2, (az + bz) / 2, wallM)
+      piece(alongX ? len : 1.4, 0.3, alongX ? 1.4 : len, (ax + bx) / 2, 2.55, (az + bz) / 2, capM)
+    }
+    const pillars: [number, number][] = []
+    for (let x = X0; x <= X1; x += 8) pillars.push([x, Z0])
+    for (let z = Z0 + 6; z <= Z1; z += 6) { pillars.push([X0, z]); pillars.push([X1, z]) }
+    for (const x of [X0 + 8, X0 + 16, gateL, gateR, X1 - 4]) pillars.push([x, Z1])
+    for (const [x, z] of pillars) {
+      piece(1.8, 3.6, 1.8, x, 1.8, z, capM)
+      const gate = z === Z1 && (x === gateL || x === gateR)
+      const lamp = new THREE.Mesh(box, gate ? new THREE.MeshBasicMaterial({ color: NEON.red }) : lampM)
+      lamp.scale.set(0.7, 0.5, 0.7)
+      lamp.position.set(x, 3.85, z)
+      if (gate) lamp.userData.blink = x
+      this.scene.add(lamp)
+    }
+    piece(gateR - gateL + 1.8, 0.8, 1.6, (gateL + gateR) / 2, 5, Z1, capM)
+    const sign = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: NEON.red.clone().multiplyScalar(0.7) }))
+    sign.scale.set(gateR - gateL - 1, 0.25, 0.1)
+    sign.position.set((gateL + gateR) / 2, 5, Z1 + 0.82)
+    this.scene.add(sign)
 
     this.trees = sprite(PX.tree(7), 24)
     this.workers = [sprite(PX.worker('#ffffff', 0), 40), sprite(PX.worker('#ffffff', 1), 40)]
@@ -212,9 +262,16 @@ export class World {
     this.seal.visible = false
     this.arena.add(this.seal)
 
+    this.scene.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh || !(o.geometry instanceof THREE.BoxGeometry)) return
+      if (o.geometry.parameters.width !== 1 || !(o.material as THREE.MeshLambertMaterial).map) return
+      o.geometry = boxUV(o.scale.x, o.scale.y, o.scale.z)
+      o.scale.set(1, 1, 1)
+    })
+
     this.composer = new EffectComposer(this.renderer)
     this.composer.addPass(new RenderPass(this.scene, this.camera))
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.75, 0.25, 0.92)
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.2, 0.95)
     this.composer.addPass(this.bloom)
     this.composer.addPass(new OutputPass())
   }
