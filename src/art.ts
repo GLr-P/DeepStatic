@@ -205,8 +205,8 @@ export function buildAtlas() {
     p.glow(1, 0, 3, 2, col); p.glow(2, 0, 1, 1, [255, 255, 255])
   }))
   // Warning lamps set into the walls.
-  for (const [n, c] of [['off', null], ['red', [255, 62, 48]], ['amber', [255, 176, 50]]] as [string, RGB | null][]) add('lamp' + n, 5, 5, (p) => {
-    p.px(0, 0, 5, 5, INK); if (c) { p.glow(1, 1, 3, 3, c); p.glow(1, 1, 1, 1, [255, 226, 214]) } else { p.px(1, 1, 3, 3, [74, 50, 52]); p.px(1, 1, 1, 1, [122, 98, 100]) }
+  for (const [n, c] of [['off', null], ['red', [190, 44, 38]], ['amber', [186, 124, 44]]] as [string, RGB | null][]) add('lamp' + n, 5, 5, (p) => {
+    p.px(0, 0, 5, 5, INK); if (c) { p.glow(1, 1, 3, 3, c); } else { p.px(1, 1, 3, 3, [74, 50, 52]); p.px(1, 1, 1, 1, [122, 98, 100]) }
   })
   add('coin', 14, 14, (p) => { for (let j = 0; j < 14; j++) for (let i = 0; i < 14; i++) { const d = Math.hypot(i - 6.5, j - 6.5); if (d < 7) p.px(i, j, 1, 1, [120, 224, 130], d > 6 ? 0.15 : d > 4.8 ? (i + j < 13 ? 1.2 : 0.75) : 0.62) } p.px(6, 3, 2, 8, [214, 255, 214]); p.px(4, 4, 6, 1, [214, 255, 214]); p.px(4, 4, 1, 3, [214, 255, 214]); p.px(4, 6, 6, 1, [214, 255, 214]); p.px(9, 7, 1, 3, [214, 255, 214]); p.px(4, 9, 6, 1, [214, 255, 214]) })
   // Boulders for the surface.
@@ -331,7 +331,7 @@ export function buildAtlas() {
   // The way into a building's menu: a shallow plate with three dots.
   for (const lit of [false, true]) add(lit ? 'morelit' : 'more', 13, 7, (p) => {
     p.px(0, 0, 13, 7, [96, 92, 96]); p.px(1, 1, 12, 6, [196, 192, 188]); p.px(1, 1, 11, 5, lit ? [52, 54, 58] : [134, 130, 130])
-    for (const x of [2, 5, 8]) if (lit) p.glow(x, 3, 2, 1, [70, 240, 120]); else p.px(x, 3, 2, 1, [58, 54, 58])
+    for (const x of [2, 5, 8]) if (lit) p.glow(x, 3, 2, 1, [58, 150, 88]); else p.px(x, 3, 2, 1, [58, 54, 58])
   })
   const PALE: RGB = [232, 244, 255]
   add('static', 9, 9, (p) => { for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) { const d = Math.abs(x - 4) + Math.abs(y - 4) * 0.9; if (d < 3.4) { if (r() < 0.72) p.glow(x, y, 1, 1, PALE); else p.px(x, y, 1, 1, [70, 76, 98]) } else if (d < 4.6) p.px(x, y, 1, 1, INK) } })

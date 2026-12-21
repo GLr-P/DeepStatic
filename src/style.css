@@ -48,7 +48,7 @@ button:focus-visible { outline: 2px solid #6eecff; outline-offset: 2px; }
 #menu:active { transform: translateY(2px); }
 /* the same three dots as on the buildings: green when something can be bought */
 .dots { width: 22px; height: 4px; margin-left: 4px; background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 9px); color: #6d6f78; }
-#menu.can .dots { color: #46f078; }
+#menu.can .dots { color: #4a9e68; }
 .pop { animation: pop 0.32s ease-out; }
 @keyframes pop { 35% { transform: scale(1.12); } }
 .fly { position: absolute; left: 0; top: 0; width: 40px; height: 40px; }

@@ -36,6 +36,7 @@ The old 3D base/raids game is at git tag `old-3d-base`.
 
 ## Rules
 
+- Keep light low: owner found bright lamps and forge flashes "way too bright, ruins the vibe". Indicators glow, they never light up a wall.
 - Neon only for things that matter (gems, lamps, drill, seams); everything else stays gray.
 - Check phone (375x812) and desktop before pushing anything visual.
 - Add features one at a time, only when the owner asks.

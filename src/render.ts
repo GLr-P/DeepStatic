@@ -324,13 +324,13 @@ export class Renderer {
   /** A slot in a wall that fills up as the work gets done. */
   private gauge(x: number, y: number, w: number, k: number, c: number[]) {
     const n = Math.round(w * Math.max(0, Math.min(1, k)))
-    if (n) this.spr('dot', x, y, { w: n, h: 3, tint: c, glow: 0.45 })
+    if (n) this.spr('dot', x, y, { w: n, h: 3, tint: c.map((v) => v * 0.62), glow: 0.1 })
   }
   /** A small lamp: blinks red when something has run out, amber when there's no room left. */
   private lamp(x: number, y: number, state: 'off' | 'red' | 'amber') {
     const lit = state === 'amber' || (state === 'red' && this.t % 1.4 < 0.95)
-    this.spr('lamp' + (lit ? state : 'off'), x, y)
-    if (lit) this.light(x + 2, y + 2, 26, state === 'red' ? [1.7, 0.25, 0.2] : [1.4, 0.85, 0.2], 0.8)
+    this.spr('lamp' + (lit ? state : 'off'), x, y, { em: 0.2 })
+    if (lit) this.light(x + 2, y + 2, 13, state === 'red' ? [1, 0.12, 0.1] : [0.8, 0.45, 0.1], 0.3)
   }
   private walker(name: string, x: number, moving: boolean, left: boolean) {
     this.spr(name + (moving ? 1 + (Math.floor(this.t * 7 + x * 0.01) % 4) : 0), x - 8, groundY(x) - 22, { flip: left })
@@ -358,7 +358,7 @@ export class Renderer {
         if (m.rareFound) this.scrape(q.x, q.y + 9, 'static', fmt(m.rare), f)
       } else if (b === 'forge') this.scrape(q.x, q.y, 'bar', String(m.bars), f)
       else this.scrape(q.x, q.y, 'gem', fmt(m.gems), f)
-      this.spr(this.can[b] ? 'morelit' : 'more', q.bx, q.by)
+      this.spr(this.can[b] ? 'morelit' : 'more', q.bx, q.by, { em: 0.15 })
     }
   }
   /** The street: forge, runner, jeweler, customers (all abstract creatures, no people). */
@@ -378,8 +378,8 @@ export class Renderer {
     if (m.forge && this.risen.forge >= 1) {
       const x = PLACE.forge.x, on = m.smelt >= 0, fl = 0.85 + Math.random() * 0.3
       this.spr('fire' + (Math.floor(t * 9) % 3), x + 38, -15 + (on ? 0 : 5), { h: on ? 11 : 6, em: on ? 0.8 : 0.4 })
-      this.light(x + 43, -12, on ? 84 : 44, [1.7, 0.8, 0.25], (on ? 0.75 : 0.4) * fl)
-      this.light(x + 15, -22, 34, [1.2, 0.65, 0.25], 0.25)
+      this.light(x + 43, -12, on ? 66 : 40, [1.5, 0.66, 0.2], (on ? 0.42 : 0.28) * fl)
+      this.light(x + 15, -22, 30, [1.2, 0.65, 0.25], 0.14)
       // the smith's own iron floats over, presses the hot metal, kneads it a little and lifts again
       const beat = (t * 0.55) % 1, ease = (k: number) => k * k * (3 - 2 * k)
       const down = !on ? 1 : beat < 0.3 ? 0 : beat < 0.42 ? ease((beat - 0.3) / 0.12) : beat < 0.8 ? 1 : 1 - ease((beat - 0.8) / 0.2)
@@ -390,7 +390,7 @@ export class Renderer {
       if (on) this.spr(done < 0.34 ? 'lump0' : done < 0.67 ? 'lump1' : 'barhot', x + 64, -11, { em: 0.7 })
       for (const k of [0.12, 0.45, 0.78]) this.spr('link', x + 58 + (mx - x - 54) * k - 2, -17 + (my + 17) * k - Math.sin(k * 3.14) * (on ? 7 : 4) + Math.sin(t * 3 + k * 5) * 0.7)
       this.spr('mould', mx, my, { em: 0.6 })
-      if (press) { this.light(x + 69, -12, 44, [1.8, 0.9, 0.35], 0.9); if (Math.random() < dt * 10) this.sparks(x + 69 + rand(-6, 6), -12, [1, 0.72, 0.3], 1) }
+      if (press) { this.light(x + 69, -11, 20, [1.4, 0.6, 0.2], 0.3); if (Math.random() < dt * 5) this.sparks(x + 69 + rand(-6, 6), -12, [1, 0.72, 0.3], 1) }
       for (let i = 0; i < Math.min(12, m.bars); i++) this.spr('bar', x + 3 + (i % 3) * 9, -5 - Math.floor(i / 3) * 4)
       this.gauge(x + 34, -44, 22, on ? m.smelt / M.smeltSec(m) : 0, [1, 0.6, 0.2])
       this.spr('cutore', x + 3, -46)
@@ -405,20 +405,20 @@ export class Renderer {
       for (let i = 0; i < m.stock; i++) this.spr('bar', x + 34, -18 - i * 4)
       if (on) { this.spr('crucible', x + 63, -19, { em: 0.7 }); this.light(x + 67, -18, 34, [1.5, 0.8, 0.3], 0.8 + Math.random() * 0.3); if (Math.random() < dt * 9) this.sparks(x + 67, -19, [1, 0.8, 0.45], 1) }
       m.rings.slice(0, 7).forEach((k, i) => this.spr('ring' + k, x + 32 + i * 6, -8, { em: 0.45 }))
-      this.light(x + 55, -28, 52, [1.25, 0.95, 0.65], 0.5)
-      this.light(x + 46, -64, 52, [1.3, 0.35, 1.05], 0.4 + 0.05 * Math.sin(t * 9))
+      this.light(x + 55, -28, 46, [1.1, 0.8, 0.55], 0.32)
+      this.light(x + 46, -64, 46, [1.2, 0.32, 0.95], 0.26 + 0.05 * Math.sin(t * 9))
       this.gauge(x + 4, -45, 15, on ? m.craft / M.craftSec(m) : 0, [1, 0.4, 0.85])
       this.lamp(x + 22, -46, m.gems < 1 ? 'red' : 'off')
       this.spr('cutbar', x + 9, -37)
       this.lamp(x + 21, -36, m.stock < 1 ? 'red' : 'off')
       this.lamp(x + 73, -9, m.rings.length >= M.maxRings(m) ? 'amber' : 'off')
       // the big gem flashes when it's waiting for a click
-      if (!m.autoOn && M.jewelerState(m) === 'ready') this.light(x + 46, -62, 64, [1.6, 0.5, 1.3], 0.9 * Math.max(0, Math.sin(t * 4)))
+      if (!m.autoOn && M.jewelerState(m) === 'ready') this.light(x + 46, -62, 40, [1.2, 0.35, 0.95], 0.3 + 0.3 * Math.sin(t * 2.5))
     }
     if (m.forge && m.jeweler) {
       const r = m.runner
       this.walker('runner', r.x, r.leg !== 'load', r.leg === 'back')
-      if (r.leg === 'go') { this.spr('barhot', r.x - 4, -17 - (Math.floor(t * 7) % 2), { em: 0.6 }); this.light(r.x, -16, 30, [1.5, 0.75, 0.25], 0.8) }
+      if (r.leg === 'go') { this.spr('barhot', r.x - 4, -17 - (Math.floor(t * 7) % 2), { em: 0.6 }); this.light(r.x, -14, 20, [1.3, 0.6, 0.2], 0.35) }
     }
     for (const c of m.customers) {
       this.walker('cust' + c.look, c.x, c.state !== 'wait', c.state !== 'out')
