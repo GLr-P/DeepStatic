@@ -1,66 +1,180 @@
 import './style.css'
-import * as G from './game'
+import * as C from './core/content'
+import * as M from './core/meta'
+import * as R from './core/run'
 import { money } from './format'
 import { Hud } from './ui'
-import { NEON, oreColor, World } from './scene'
+import { World, oreColor } from './scene'
+import { stratumName } from './core/world'
 
-const now = () => Date.now()
-const state = G.deserialize(localStorage.getItem(G.SAVE_KEY)) ?? G.newState()
+const SAVE_KEY = 'deepstatic.save.v3'
+interface Save { v: 3; meta: M.Meta; run: object | null; savedAt: number }
+
+function load(): { meta: M.Meta; run: R.Run | null; savedAt: number } {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as Save | null
+    if (raw?.v === 3) return { meta: M.loadMeta(raw.meta), run: R.loadRun(raw.run), savedAt: Number(raw.savedAt) || Date.now() }
+  } catch { /* fresh start */ }
+  return { meta: M.newMeta(), run: null, savedAt: Date.now() }
+}
+
+const loaded = load()
+const meta = loaded.meta
+let run: R.Run | null = loaded.run && !loaded.run.over ? loaded.run : null
+let stats: C.Stats | null = run ? R.computeStats(meta, run) : null
+
+const save = () => {
+  const data: Save = { v: 3, meta, run: run && !run.over ? R.serializeRun(run) : null, savedAt: Date.now() }
+  localStorage.setItem(SAVE_KEY, JSON.stringify(data))
+}
+
 const canvas = document.getElementById('view') as HTMLCanvasElement
 const world = new World(canvas)
-const css = (c: { r: number; g: number; b: number }) => `rgb(${Math.min(255, c.r * 120)},${Math.min(255, c.g * 120)},${Math.min(255, c.b * 120)})`
+const cssColor = (c: { r: number; g: number; b: number }) => `rgb(${Math.min(255, c.r * 120)},${Math.min(255, c.g * 120)},${Math.min(255, c.b * 120)})`
 
-const save = () => localStorage.setItem(G.SAVE_KEY, G.serialize(state, now()))
+const refresh = () => {
+  if (run) stats = R.computeStats(meta, run)
+}
 
-const hud = new Hud(
-  (id) => {
-    if (G.buy(state, id)) {
-      const tip = world.drillTip(state.depth)
-      world.particles.burst({ x: tip.x, y: tip.y + 2.5, color: NEON.white, count: 24, speed: 8, life: 0.5 })
-      hud.update(state, now())
-      save()
-    }
+function openPick() {
+  if (!run || !stats) return
+  const offer = R.currentOffer(run, meta, stats)
+  if (offer && offer.ids.length) hud.showPick(run, stats, offer)
+}
+
+function endRun() {
+  if (!run) return
+  const bp = M.blueprintsFor(meta, run)
+  const best = run.depth > meta.bestDepth
+  meta.blueprints += bp
+  meta.totalBlueprints += bp
+  meta.bestDepth = Math.max(meta.bestDepth, run.depth)
+  meta.runs++
+  hud.hidePick()
+  hud.showOver(run, bp, best)
+  save()
+}
+
+function toBase() {
+  run = null
+  stats = null
+  hud.hideOver()
+  hud.setPlaying(false)
+  hud.showBase(meta)
+  resize()
+  save()
+}
+
+const hud = new Hud({
+  buy: (id) => {
+    if (run && R.buyUpgrade(run, id)) { refresh(); hud.update(run, stats!) }
   },
-  () => {
-    if (!G.overclock(state, now())) return
-    const tip = world.drillTip(state.depth)
-    world.particles.burst({ x: tip.x, y: tip.y + 1.5, color: NEON.orange, count: 70, speed: 26, life: 0.8, size: 1, trail: true })
-    world.particles.burst({ x: tip.x, y: tip.y + 1.5, color: NEON.yellow, count: 30, speed: 12, life: 0.5, size: 1 })
-    world.bump(1)
-    hud.toast('OVERCLOCK', `Drill x${G.OVERCLOCK_MULT}`, '#ff8a2a')
+  ability: () => {
+    if (run && stats) R.overclock(run, stats)
   },
-)
-
-// Taps on the scene: an ore vein if one is close, otherwise a hammer blow on the drill.
-canvas.addEventListener('pointerdown', (e) => {
-  const r = canvas.getBoundingClientRect()
-  const x = e.clientX - r.left
-  const y = e.clientY - r.top
-  const vein = world.veinAt(x, y, 46)
-  if (vein) {
-    world.mined.add(vein.seg)
-    const got = G.mineVein(state, now())
-    const c = oreColor(vein.stratum)
-    world.particles.burst({ x: vein.x, y: vein.y, z: vein.z, color: c, count: 40, speed: 16, life: 0.7, size: 1, trail: true })
-    world.particles.burst({ x: vein.x, y: vein.y, z: vein.z, color: NEON.white, count: 20, speed: 6, life: 0.3 })
-    world.bump(0.35)
-    hud.float(`+${money(got)}`, x, y, css(c), true)
-    return
-  }
-  const res = G.tap(state)
-  const tip = world.drillTip(state.depth)
-  world.particles.burst({ x: tip.x, y: tip.y + 0.4, color: NEON.yellow, count: 16, speed: 11, life: 0.45, size: 1, gravity: 12 })
-  const at = world.toScreen(tip.x, tip.y + 2, 1)
-  hud.float(`+${money(res.money)}`, at.x + (Math.random() - 0.5) * 60, at.y - 20, '#ffe680')
-  world.bump(0.12)
+  openPick,
+  choose: (i) => {
+    if (!run || !R.choose(run, i)) return
+    refresh()
+    hud.hidePick()
+    world.particles.burst({ x: 0, y: -run.depth + 2, color: oreColor(run.cores.length), count: 80, speed: 18, life: 0.8, size: 1, trail: true })
+    world.bump(0.4)
+    if (run.pendingCore + run.pendingRelic > 0) openPick()
+    save()
+  },
+  reroll: () => {
+    if (run && stats && R.reroll(run, meta, stats)) openPick()
+  },
+  closePick: () => hud.hidePick(),
+  closeOver: toBase,
+  start: () => {
+    run = R.newRun(meta, meta.rig)
+    refresh()
+    hud.hideBase()
+    hud.setPlaying(true)
+    resize()
+    hud.update(run, stats!)
+    const rig = C.rigDef(meta.rig)
+    hud.toast(rig.name, 'Descent started', C.TAGS[rig.tag].css)
+    save()
+  },
+  buyNode: (id) => {
+    if (M.buyNode(meta, id)) { hud.showBase(meta); save() }
+  },
+  selectRig: (id) => {
+    if (M.rigUnlocked(meta, id)) { meta.rig = id; hud.showBase(meta); save() }
+  },
 })
+
+// Taps on the scene: an enemy, an ore vein, otherwise a hammer blow on the drill.
+canvas.addEventListener('pointerdown', (e) => {
+  if (!run || !stats || run.over || hud.pickOpen) return
+  const rect = canvas.getBoundingClientRect()
+  const x = e.clientX - rect.left
+  const y = e.clientY - rect.top
+  const hit = world.pick(run, x, y)
+  if (hit.enemy !== undefined) R.tapEnemy(run, stats, hit.enemy)
+  else if (hit.vein !== undefined) R.mineVein(run, stats, hit.vein)
+  else R.tapDrill(run, stats)
+  drain(x, y)
+})
+
+/** Play out simulation events: effects, floating numbers, toasts. */
+function drain(tapX?: number, tapY?: number) {
+  if (!run) return
+  for (const e of run.ev) {
+    world.fx(e, run.depth)
+    switch (e.t) {
+      case 'vein': {
+        const sp = world.toScreen(e.x, e.y, 1.8)
+        hud.float(`+${money(e.money)}`, sp.x, sp.y, e.auto ? '#7fe9ff' : '#fff', !e.auto)
+        break
+      }
+      case 'tap':
+        if (!e.auto) {
+          const sp = world.toScreen(0, -run.depth + 2.4, 1)
+          hud.float(`+${money(e.money)}${e.crit ? '!' : ''}`, (tapX ?? sp.x) + (Math.random() - 0.5) * 30, (tapY ?? sp.y) - 24, e.crit ? '#fff4b0' : '#ffe680', e.crit)
+        }
+        break
+      case 'hit': {
+        const sp = world.toScreen(e.x, e.y, 1.2)
+        hud.float(`${e.crit ? 'CRIT ' : ''}${money(e.dmg).slice(1)}`, sp.x, sp.y - 16, e.crit ? '#ffe680' : '#fff', e.crit)
+        break
+      }
+      case 'kill':
+        if (e.type === 'seal' || e.type === 'brute') {
+          const sp = world.toScreen(e.x, e.y, 1)
+          hud.float(`+${money(e.money)}`, sp.x, sp.y, '#ff8a8a', true)
+        }
+        break
+      case 'stratum':
+        hud.toast(stratumName(e.st), e.st % C.BOSS_EVERY === C.BOSS_EVERY - 1 ? 'Core ready. A Seal waits below' : 'Core ready: tap Choose Core', cssColor(oreColor(e.st)))
+        break
+      case 'boss':
+        hud.toast('SEAL', 'The shaft is blocked. Destroy it.', '#ff4060')
+        break
+      case 'bossDown':
+        hud.toast('Seal destroyed', 'Relic ready', '#ffd23a')
+        break
+      case 'oc':
+        hud.toast('OVERCLOCK', 'Drill and guns surge', '#ff8a2a')
+        break
+      case 'revive':
+        hud.toast('Lazarus Plate', 'Rig rebuilt', '#5cff7a')
+        break
+      case 'over':
+        setTimeout(endRun, 1200)
+        break
+    }
+  }
+  run.ev.length = 0
+}
 
 function resize() {
   const p = hud.panelInsets()
-  world.resize(window.innerWidth, window.innerHeight, p.right, p.bottom)
+  world.resize(window.innerWidth, window.innerHeight, run ? p.right : 0, run ? p.bottom : 0)
 }
 window.addEventListener('resize', resize)
-resize()
 
 let last = performance.now()
 let uiTimer = 0
@@ -68,37 +182,40 @@ let saveTimer = 0
 function frame(t: number) {
   const dt = Math.min(0.1, (t - last) / 1000)
   last = t
-  const n = now()
-  const res = G.tick(state, dt, n)
-  if (res.stratumUp) {
-    const st = G.stratumOf(state.depth)
-    const tip = world.drillTip(state.depth)
-    const c = oreColor(st)
-    world.particles.burst({ x: tip.x, y: tip.y, color: c, count: 60, speed: 20, life: 0.9, size: 1, trail: true })
-    world.bump(0.6)
-    hud.toast(G.stratumName(st), `Ore value x${(1.15 ** st).toFixed(2)}`, css(c))
+  if (run && stats && !run.over && !hud.pickOpen) {
+    R.tick(run, stats, dt)
+    drain()
   }
-  world.update(dt, state.depth, G.isOverclocked(state, n))
+  world.update(dt, run, stats)
   uiTimer -= dt
-  if (uiTimer <= 0) { hud.update(state, n); uiTimer = 0.1 }
+  if (uiTimer <= 0 && run && stats) { hud.update(run, stats); uiTimer = 0.1 }
   saveTimer -= dt
   if (saveTimer <= 0) { save(); saveTimer = 5 }
   requestAnimationFrame(frame)
 }
 
-// Offline progress on start and when coming back to the tab.
-function catchUp() {
-  const r = G.offline(state, now())
-  if (r.seconds > 60) hud.away(r, save)
+// Offline: the rig holds position and refines ore while the game is closed.
+function catchUp(since: number) {
+  if (!run || !stats || run.over) return
+  const r = R.offline(run, stats, (Date.now() - since) / 1000)
+  if (r.seconds > 60 && r.money > 0) hud.away(r.seconds, r.money, save)
 }
-catchUp()
+let hiddenAt = 0
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) save()
-  else catchUp()
+  if (document.hidden) { hiddenAt = Date.now(); save() } else if (hiddenAt) catchUp(hiddenAt)
 })
 window.addEventListener('pagehide', save)
-hud.update(state, now())
+
+if (run) {
+  hud.setPlaying(true)
+  hud.update(run, stats!)
+  catchUp(loaded.savedAt)
+} else {
+  hud.setPlaying(false)
+  hud.showBase(meta)
+}
+resize()
 requestAnimationFrame(frame)
 
-// Test hook: lets automated checks read state without poking internals.
-;(window as unknown as { deepStatic: unknown }).deepStatic = { state, world }
+// Test hook for automated checks.
+;(window as unknown as { deepStatic: unknown }).deepStatic = { get run() { return run }, get stats() { return stats }, meta, world, R }

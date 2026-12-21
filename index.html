@@ -16,31 +16,93 @@
   <body>
     <canvas id="view"></canvas>
     <div id="hud">
+      <div id="vignette"></div>
       <header id="top">
         <div class="stat">
           <span id="money" class="big">$0</span>
           <small id="rate">+$0/s</small>
+        </div>
+        <div class="mid">
+          <div class="hull"><i id="hullfill"></i><span id="hulltext">100</span></div>
+          <div class="pressure"><i id="pressfill"></i><span id="presstext">Static 1.0x</span></div>
         </div>
         <div class="stat right">
           <span id="depth" class="big">0 m</span>
           <small id="stratum">Topsoil</small>
         </div>
       </header>
+      <div id="bossbar" hidden><b>SEAL</b><div class="bar"><i id="bossfill"></i></div><small>Drill blocked: destroy it</small></div>
       <section id="panel">
-        <button id="ability" class="ability" type="button">
-          <span class="fill"></span>
-          <span class="label">Overclock</span>
-          <small class="sub">Drill x3 for 10s</small>
-        </button>
-        <div id="upgrades"></div>
+        <div class="actions">
+          <button id="ability" class="ability" type="button">
+            <span class="fill"></span>
+            <span class="label">Overclock</span>
+            <small class="sub">Ready</small>
+          </button>
+          <button id="pickbtn" class="pickbtn" type="button" hidden>
+            <span class="label">Choose Core</span><b id="pickcount">1</b>
+          </button>
+        </div>
+        <nav class="tabs">
+          <button type="button" data-tab="upg" class="on">Upgrades</button>
+          <button type="button" data-tab="build">Build <span id="buildcount"></span></button>
+        </nav>
+        <div id="tab-upg" class="tab"><div id="upgrades"></div></div>
+        <div id="tab-build" class="tab" hidden></div>
       </section>
       <div id="floaters"></div>
       <div id="toast"></div>
-      <div id="modal" hidden>
-        <div class="card">
+
+      <div id="pick" class="overlay" hidden>
+        <div class="sheet">
+          <h2 id="pick-title">Choose a Core</h2>
+          <p id="pick-sub" class="sub"></p>
+          <div id="pick-cards" class="cards"></div>
+          <div class="row">
+            <button id="reroll" type="button" class="ghost">Reroll</button>
+            <button id="pick-later" type="button" class="ghost">Later</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="over" class="overlay" hidden>
+        <div class="sheet center">
+          <h2 class="danger">Rig destroyed</h2>
+          <div id="over-stats" class="statgrid"></div>
+          <div id="over-build" class="chips"></div>
+          <div class="bp"><span>Blueprints earned</span><b id="over-bp">+0</b></div>
+          <button id="over-ok" type="button" class="primary">Return to base</button>
+        </div>
+      </div>
+
+      <div id="base" class="screen" hidden>
+        <div class="base-inner">
+          <h1>DEEP STATIC</h1>
+          <p class="tag">Drill. Build. Hold off the Static.</p>
+          <div class="base-stats">
+            <div><small>Blueprints</small><b id="bp">0</b></div>
+            <div><small>Best depth</small><b id="best">0 m</b></div>
+            <div><small>Runs</small><b id="runs">0</b></div>
+          </div>
+          <h3>Rig</h3>
+          <div id="rigs" class="rigs"></div>
+          <h3>Blueprint upgrades</h3>
+          <div id="nodes" class="nodes"></div>
+          <button id="start" type="button" class="primary big-btn">Start descent</button>
+          <details class="how">
+            <summary>How to play</summary>
+            <p>Your drill digs on its own and earns money. Spend it on <b>Upgrades</b>. Every 100 m you pick one of three <b>Cores</b>: stack Cores of the same colour to unlock synergies and shape a build.</p>
+            <p>The <b>Static</b> crawls out of the rock and attacks your rig. Turrets fire on their own; tap enemies to hit them, tap the drill to dig, tap glowing ore for cash. The longer you sit in one layer, the more Static gathers.</p>
+            <p>Every 500 m a <b>Seal</b> blocks the shaft. Destroy it for a Relic. When your rig falls, depth and Seals turn into <b>Blueprints</b> for permanent unlocks.</p>
+          </details>
+        </div>
+      </div>
+
+      <div id="away" class="overlay" hidden>
+        <div class="sheet center">
           <h2>While you were away</h2>
-          <p id="away"></p>
-          <button id="modal-ok" type="button">Collect</button>
+          <p id="away-text" class="sub"></p>
+          <button id="away-ok" type="button" class="primary">Collect</button>
         </div>
       </div>
     </div>
