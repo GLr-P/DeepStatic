@@ -62,7 +62,9 @@ export class Renderer {
     this.gl = gl
     gl.disable(gl.DEPTH_TEST)
     this.empty = gl.createVertexArray()!
+    this.program('air', S.FULL_VS, S.AIR_FS)
     this.program('bake', S.FULL_VS, S.BAKE_FS)
+    this.program('slope', S.FULL_VS, S.SLOPE_FS)
     this.program('scene', S.FULL_VS, S.SCENE_FS)
     this.program('sprite', S.SPRITE_VS, S.SPRITE_FS)
     this.program('blur', S.FULL_VS, S.BLUR_FS)
@@ -124,25 +126,33 @@ export class Renderer {
   }
   private hollow = new Uint8Array(0)
   private bake() {
-    const gl = this.gl, { w, h } = S.TERRAIN, fb = gl.createFramebuffer()!
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fb)
-    ;['ground', 'normal'].forEach((n, i) => {
-      this.tex[n] = this.newTex(gl.NEAREST)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, this.tex[n], 0)
-    })
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1])
+    const gl = this.gl, { w, h } = S.TERRAIN
     gl.viewport(0, 0, w, h)
-    gl.useProgram(this.prog.bake.p)
     gl.bindVertexArray(this.empty)
-    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    const pass = (prog: string, outs: string[], sampler = '', input = '') => {
+      const fb = gl.createFramebuffer()!
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb)
+      outs.forEach((n, i) => {
+        this.tex[n] = this.newTex(gl.NEAREST)
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, this.tex[n], 0)
+      })
+      gl.drawBuffers(outs.map((_, i) => gl.COLOR_ATTACHMENT0 + i))
+      gl.useProgram(this.prog[prog].p)
+      gl.activeTexture(gl.TEXTURE0)
+      gl.bindTexture(gl.TEXTURE_2D, input ? this.tex[input] : null)
+      if (input) gl.uniform1i(this.prog[prog].u(sampler), 0)
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
+      return fb
+    }
+    const fbs = [pass('air', ['air']), pass('bake', ['ground', 'height'], 'uAir', 'air'), pass('slope', ['normal'], 'uH', 'height')]
     // remember where the open air is, so gems can stay in solid rock
     const px = new Uint8Array(w * h * 4)
-    gl.readBuffer(gl.COLOR_ATTACHMENT1)
     gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px)
     this.hollow = new Uint8Array(w * h)
     for (let i = 0; i < this.hollow.length; i++) this.hollow[i] = px[i * 4 + 2]
-    gl.deleteFramebuffer(fb)
+    for (const fb of fbs) gl.deleteFramebuffer(fb)
+    for (const n of ['air', 'height']) { gl.deleteTexture(this.tex[n]); delete this.tex[n] }
   }
   /** True when there is only rock within a gem's reach of this spot. */
   solid = (x: number, y: number) => {

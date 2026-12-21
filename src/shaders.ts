@@ -22,22 +22,9 @@ float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
 float fbm(vec2 p){ float a=.5, s=0.; for(int i=0;i<4;i++){ s+=a*vn(p); p=p*2.03+vec2(17.1,9.2); a*=.5; } return s/.9375; }
 `
 
-/** Draws the ground once into two textures: colour + glow, and surface direction + solid mask. */
-export const BAKE_FS = `#version 300 es
-precision highp float; precision highp int;
-layout(location=0) out vec4 oCol; layout(location=1) out vec4 oNrm;
-${NOISE}
-vec3 voro(vec2 p){ vec2 n=floor(p), f=fract(p); float a=9., b=9., id=0.;
-  for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 g=vec2(i,j); vec2 o=h2(n+g); float d=length(g+o-f);
-    if(d<a){ b=a; a=d; id=h1(n+g+71.7); } else if(d<b) b=d; }
-  return vec3(a, b-a, id); }
+const CAVES = `
 float ground(float x){ float a=x<0.?smoothstep(80.,300.,-x):smoothstep(390.,560.,x);
   return floor(a*(-14.*sin(x*.011+1.)-9.*sin(x*.027+2.3)-3.*sin(x*.071))); }
-
-// Distance to the nearest wandering line, in noise units.
-float thread(vec2 q){ float n=vn(q)*.7+vn(q*2.1+9.)*.3; vec2 e=vec2(.05,0.);
-  vec2 g=vec2(vn(q+e.xy)*.7+vn((q+e.xy)*2.1+9.)*.3-n, vn(q+e.yx)*.7+vn((q+e.yx)*2.1+9.)*.3-n)/.05;
-  return abs(n-.5)/max(length(g),.25); }
 // Signed distance to the great cave in pixels, negative inside. Lumpy, with stone teeth above and below.
 float cave(vec2 p){
   vec2 q=vec2(p.x, p.y-${CAVE.y}.-24.*sin(p.x*.0065+.6));
@@ -52,10 +39,46 @@ float depth(vec2 p){ return p.y-ground(p.x)+.5+(fbm(p*vec2(.008,.02))-.5)*46.; }
 float pocket(vec2 p){
   float lim=.335*smoothstep(40.,130.,abs(p.x))*smoothstep(${DIRT+45}.,${DIRT+90}.,depth(p))*(1.-smoothstep(300.,370.,p.y));
   return fbm(p*vec2(.013,.022)+90.)-lim; }
+`
+
+// The ground is drawn once, in three passes. Keep each one small: calling cave() or mat() many times in one
+// shader made it take 20 seconds to compile on Windows.
+/** First pass: where a buried thing may not reach (the caves). */
+export const AIR_FS = `#version 300 es
+precision highp float; precision highp int;
+out vec4 o;
+${NOISE}${CAVES}
+void main(){ vec2 p=floor(gl_FragCoord.xy)+vec2(${TERRAIN.x}.,${TERRAIN.y}.); o=vec4(cave(p)<4.||pocket(p)<.02?1.:0.,0.,0.,1.); }`
+
+/** Last pass: turns the heights into the surface direction + open air mask. */
+export const SLOPE_FS = `#version 300 es
+precision highp float; precision highp int;
+uniform sampler2D uH; out vec4 o;
+float h(ivec2 i){ vec4 v=texelFetch(uH,clamp(i,ivec2(0),textureSize(uH,0)-1),0); return (v.x*65280.+v.y*255.)/65535.*16.; }
+void main(){ ivec2 i=ivec2(gl_FragCoord.xy); vec4 v=texelFetch(uH,i,0);
+  if(v.a<.5){ o=vec4(0); return; }
+  float a=h(i); vec3 n=normalize(vec3((a-h(i+ivec2(1,0)))*1.6,(a-h(i+ivec2(0,1)))*1.6,1.));
+  o=vec4(n.xy*.5+.5, v.z, 1.); }`
+
+/** Second pass: draws the ground into two textures: colour + glow, and height + open air mask. */
+export const BAKE_FS = `#version 300 es
+precision highp float; precision highp int;
+uniform sampler2D uAir;
+layout(location=0) out vec4 oCol; layout(location=1) out vec4 oHgt;
+${NOISE}${CAVES}
+vec3 voro(vec2 p){ vec2 n=floor(p), f=fract(p); float a=9., b=9., id=0.;
+  for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 g=vec2(i,j); vec2 o=h2(n+g); float d=length(g+o-f);
+    if(d<a){ b=a; a=d; id=h1(n+g+71.7); } else if(d<b) b=d; }
+  return vec3(a, b-a, id); }
+
+// Distance to the nearest wandering line, in noise units.
+float thread(vec2 q){ float n=vn(q)*.7+vn(q*2.1+9.)*.3; vec2 e=vec2(.05,0.);
+  vec2 g=vec2(vn(q+e.xy)*.7+vn((q+e.xy)*2.1+9.)*.3-n, vn(q+e.yx)*.7+vn((q+e.yx)*2.1+9.)*.3-n)/.05;
+  return abs(n-.5)/max(length(g),.25); }
 // True when a buried thing this size sits whole in the ground, clear of caves, shaft and surface.
 bool whole(vec2 c, float R){
   if(abs(c.x)<R+15. || c.y-ground(c.x)<R+8.) return false;
-  for(int i=0;i<8;i++){ float a=float(i)*.7854; vec2 q=c+R*vec2(cos(a),sin(a)); if(cave(q)<4. || pocket(q)<.02) return false; }
+  for(int i=0;i<8;i++){ float a=float(i)*.7854; vec2 q=c+R*vec2(cos(a),sin(a)); if(texelFetch(uAir,clamp(ivec2(q)-ivec2(${TERRAIN.x},${TERRAIN.y}),ivec2(0),ivec2(${TERRAIN.w - 1},${TERRAIN.h - 1})),0).x>.5) return false; }
   return true; }
 float gHollow; // 1 where this pixel is open air (caves, the shaft)
 float mat(vec2 p, out vec3 col, out float em){
@@ -209,11 +232,8 @@ float mat(vec2 p, out vec3 col, out float em){
 }
 void main(){
   vec2 p = floor(gl_FragCoord.xy)+vec2(${TERRAIN.x}.,${TERRAIN.y}.);
-  if(p.y<ground(p.x)){ oCol=vec4(0); oNrm=vec4(0); return; }
-  vec3 c,t; float e,u; float h=mat(p,c,e); float hollow=gHollow;
-  float hx=mat(p+vec2(1,0),t,u), hy=mat(p+vec2(0,1),t,u);
-  vec3 n=normalize(vec3((h-hx)*1.6,(h-hy)*1.6,1.));
-  oCol=vec4(c,e); oNrm=vec4(n.xy*.5+.5, hollow, 1.);
+  vec3 c; float e; float h=floor(clamp(mat(p,c,e)/16.,0.,1.)*65535.+.5); bool sky=p.y<ground(p.x);
+  oCol=sky?vec4(0):vec4(c,e); oHgt=vec4(floor(h/256.)/255., mod(h,256.)/255., gHollow, sky?0.:1.);
 }`
 
 const LIGHT = `
