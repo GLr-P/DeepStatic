@@ -9,18 +9,26 @@ describe('mine', () => {
     run(m, 60)
     expect(m.ore).toBeCloseTo(60 * M.ORE_PER_SEC, 3)
   })
-  it('uncovers gems up to the cap, clear of the shaft and inside the area', () => {
+  it('puts the first gem by the drill, the rest anywhere in solid rock, up to the cap', () => {
     const m = M.newMine()
     run(m, 7)
     expect(m.field.length).toBe(1)
-    run(m, 600)
+    expect(Math.abs(m.field[0].x)).toBeLessThanOrEqual(M.FIRST_AREA.x)
+    const solid = (x: number, y: number) => Math.hypot(x, y - 400) > 300 // a pretend cave
+    for (let i = 0; i < 6000; i++) M.tick(m, 0.1, Math.random, solid)
     expect(m.field.length).toBe(M.MAX_FIELD)
-    for (const g of m.field) {
-      expect(Math.abs(g.x)).toBeGreaterThanOrEqual(M.GEM_AREA.minX)
+    for (const g of m.field.slice(1)) {
+      expect(solid(g.x, g.y)).toBe(true)
       expect(Math.abs(g.x)).toBeLessThanOrEqual(M.GEM_AREA.x)
       expect(g.y).toBeGreaterThanOrEqual(M.GEM_AREA.top)
       expect(g.y).toBeLessThanOrEqual(M.GEM_AREA.bottom)
     }
+    expect(Math.max(...m.field.map((g) => Math.abs(g.x)))).toBeGreaterThan(200)
+  })
+  it('finds no gem when there is no solid rock', () => {
+    const m = M.newMine()
+    for (let i = 0; i < 300; i++) M.tick(m, 0.1, Math.random, () => false)
+    expect(m.field.length).toBe(0)
   })
   it('collects a gem once', () => {
     const m = M.newMine()

@@ -115,6 +115,7 @@ export class Renderer {
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
     this.rt[name] = { tex, fb, w, h }
   }
+  private hollow = new Uint8Array(0)
   private bake() {
     const gl = this.gl, { w, h } = S.TERRAIN, fb = gl.createFramebuffer()!
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb)
@@ -128,7 +129,22 @@ export class Renderer {
     gl.useProgram(this.prog.bake.p)
     gl.bindVertexArray(this.empty)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
+    // remember where the open air is, so gems can stay in solid rock
+    const px = new Uint8Array(w * h * 4)
+    gl.readBuffer(gl.COLOR_ATTACHMENT1)
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px)
+    this.hollow = new Uint8Array(w * h)
+    for (let i = 0; i < this.hollow.length; i++) this.hollow[i] = px[i * 4 + 2]
     gl.deleteFramebuffer(fb)
+  }
+  /** True when there is only rock within a gem's reach of this spot. */
+  solid = (x: number, y: number) => {
+    const { w, h } = S.TERRAIN, r = 18
+    for (let j = -r; j <= r; j += 3) for (let i = -r; i <= r; i += 3) {
+      const u = Math.round(x + i - S.TERRAIN.x), v = Math.round(y + j - S.TERRAIN.y)
+      if (u < 0 || v < 0 || u >= w || v >= h || this.hollow[v * w + u]) return false
+    }
+    return true
   }
   /** Trees, ruins, lamps and grass along the surface. */
   private scatter() {

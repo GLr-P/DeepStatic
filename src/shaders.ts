@@ -4,7 +4,7 @@
 /** Terrain texture: covers x -1024..1024, y -128..896. */
 export const TERRAIN = { w: 2048, h: 1024, x: -1024, y: -128 }
 export const SHAFT_BOTTOM = 158
-export const MAX_LIGHTS = 48
+export const MAX_LIGHTS = 56
 /** The one big cave: centre and half size. */
 export const CAVE = { x: 40, y: 615, rx: 400, ry: 128 }
 
@@ -45,7 +45,9 @@ float cave(vec2 p){
   float x=p.x+(vn(p*.05+8.)-.5)*9., c=floor(x/23.), t=max(0.,1.-abs(fract(x/23.)-.5)*2.3);
   d+=t*(up*46.*pow(h1(vec2(c,71.)),1.8)+dn*30.*pow(h1(vec2(c,72.)),1.8));
   return d; }
+float gHollow; // 1 where this pixel is open air (caves, the shaft)
 float mat(vec2 p, out vec3 col, out float em){
+  gHollow = 0.;
   em = 0.;
   float d = p.y - ground(p.x) + .5;
   float dd = d + (fbm(p*vec2(.008,.02))-.5)*46.;
@@ -130,14 +132,14 @@ float mat(vec2 p, out vec3 col, out float em){
   float cv = fbm(p*vec2(.013,.022)+90.);
   float keep = smoothstep(40.,130.,abs(p.x)) ;
   float lim = .335*keep*smoothstep(50.,110.,dd)*(1.-smoothstep(280.,350.,p.y));
-  if(cv<lim){ col*=.24; em=0.; hgt*=.25; }
+  if(cv<lim){ gHollow=1.; col*=.24; em=0.; hgt*=.25; }
   else if(cv<lim+.012*step(.05,lim)){ col*=1.35; hgt=1.4; }
 
   // the great cave, wrapped in glowing mycelium
   float dc=cave(p);
   if(dc<60.){
     vec3 sc=mix(vec3(.25,.85,1.),vec3(1.,.25,.85),smoothstep(-90.,190.,p.x+(vn(p*.012)-.5)*220.));
-    if(dc<0.){ // open air: coloured haze, thicker toward the floor, with far pillars standing in it
+    if(dc<0.){ gHollow=1.; // open air: coloured haze, thicker toward the floor, with far pillars standing in it
       vec2 q=p-vec2(${CAVE.x}.,${CAVE.y}.);
       float low=smoothstep(-90.,120.,q.y), hz=.35+.75*low+(fbm(p*vec2(.012,.03)+60.)-.5)*.9;
       for(int k=0;k<2;k++){ float fk=float(k), cw=k==0?74.:118.; float x=p.x+fk*31.+(vn(vec2(p.y*.035,fk*9.+floor(p.x/cw)))-.5)*9.; float c=floor(x/cw);
@@ -174,7 +176,7 @@ float mat(vec2 p, out vec3 col, out float em){
   float ax=abs(p.x+.5);
   float R=length((p+.5-vec2(0.,${SHAFT_BOTTOM - 6}.))*vec2(.72,1.))+(vn(p*.18)-.5)*8.;
   bool sh = ax<9. && p.y<${SHAFT_BOTTOM}.;
-  if(sh||R<18.){ float rib=mod(p.y,12.)<1.5?1.5:1.; col = vec3(.115,.115,.13)*rib*(sh?1.:.8+.6*grain); em=0.; hgt=.2+grain*.3; }
+  if(sh||R<18.){ gHollow=1.; float rib=mod(p.y,12.)<1.5?1.5:1.; col = vec3(.115,.115,.13)*rib*(sh?1.:.8+.6*grain); em=0.; hgt=.2+grain*.3; }
   else if(ax<12. && p.y<${SHAFT_BOTTOM - 20}.){ float m=mod(p.y,24.); em=0.;
     col = vec3(.44,.45,.47)*(ax<10.?.65:1.); if(m<1.) col*=.4; else if(m<4.) col*=1.25; hgt=1.; }
   else if(R<20.5) { col*=1.5; hgt=1.4; }
@@ -183,10 +185,10 @@ float mat(vec2 p, out vec3 col, out float em){
 void main(){
   vec2 p = floor(gl_FragCoord.xy)+vec2(${TERRAIN.x}.,${TERRAIN.y}.);
   if(p.y<ground(p.x)){ oCol=vec4(0); oNrm=vec4(0); return; }
-  vec3 c,t; float e,u; float h=mat(p,c,e);
+  vec3 c,t; float e,u; float h=mat(p,c,e); float hollow=gHollow;
   float hx=mat(p+vec2(1,0),t,u), hy=mat(p+vec2(0,1),t,u);
   vec3 n=normalize(vec3((h-hx)*1.6,(h-hy)*1.6,1.));
-  oCol=vec4(c,e); oNrm=vec4(n.xy*.5+.5, 0., 1.);
+  oCol=vec4(c,e); oNrm=vec4(n.xy*.5+.5, hollow, 1.);
 }`
 
 const LIGHT = `

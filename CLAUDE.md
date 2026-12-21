@@ -23,6 +23,7 @@ The old 3D base/raids game is at git tag `old-3d-base`.
 - World units are art pixels, y down, surface at y = 0; world is x ±1000, y -420..880. `groundY` in render.ts and `ground`
   in the bake shader must stay the same formula.
 - `CAVE` / `cave()` in shaders.ts is the one big mycelium cave.
+- Gem spots: `tick` takes a `solid(x, y)` test; `Renderer.solid` answers from the open-air mask (`gHollow`) saved by the bake.
 - `window.deepStatic` = `{ m, M, view, collect, build, sell, update }` for checks.
 
 ## Rules

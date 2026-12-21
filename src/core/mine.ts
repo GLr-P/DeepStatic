@@ -21,14 +21,17 @@ export type Event = { type: 'gem'; gem: Gem } | { type: 'bar' } | { type: 'drop'
 
 export const ORE_PER_SEC = 1
 /** Seconds between gems (random in this range). The first one comes quickly so new players see it. */
-export const GEM_EVERY: [number, number] = [12, 30]
+export const GEM_EVERY: [number, number] = [8, 18]
 export const FIRST_GEM = 6
 /** Gems wait until clicked; the drill stops finding more once this many are waiting. */
-export const MAX_FIELD = 5
+export const MAX_FIELD = 12
 export const GEM_KINDS = 4
 export const OFFLINE_CAP = 8 * 3600
-/** Where gems can appear, in world pixels around the drill (y is depth). */
-export const GEM_AREA = { x: 92, minX: 34, top: 34, bottom: 162 }
+/** Where gems can appear, in world pixels (y is depth): the whole underground, but the very first one is beside the drill. */
+export const GEM_AREA = { x: 960, top: 34, bottom: 850 }
+export const FIRST_AREA = { x: 92, top: 34, bottom: 150 }
+/** Tells whether a spot is solid rock; the renderer knows where the caves are. */
+export type Solid = (x: number, y: number) => boolean
 
 export const BUILD_COST: Record<Building, number> = { forge: 10, jeweler: 10 }
 export const BAR_ORE = 10
@@ -79,27 +82,25 @@ export function loadMine(raw: unknown): Mine {
   return m
 }
 
-function placeGem(m: Mine, rnd: () => number): Gem {
-  let x = 0, y = 0
-  for (let i = 0; i < 20; i++) {
-    x = Math.round((rnd() < 0.5 ? -1 : 1) * (GEM_AREA.minX + rnd() * (GEM_AREA.x - GEM_AREA.minX)))
-    y = Math.round(GEM_AREA.top + rnd() * (GEM_AREA.bottom - GEM_AREA.top))
-    if (m.field.every((g) => Math.hypot(g.x - x, g.y - y) > 30)) break
+function placeGem(m: Mine, rnd: () => number, solid: Solid): Gem | null {
+  const area = m.gemsFound || m.field.length ? GEM_AREA : FIRST_AREA
+  for (let i = 0; i < 60; i++) {
+    const x = Math.round((rnd() * 2 - 1) * area.x), y = Math.round(area.top + rnd() * (area.bottom - area.top))
+    if (solid(x, y) && m.field.every((g) => Math.hypot(g.x - x, g.y - y) > 60)) return { id: m.nextId++, x, y, kind: Math.floor(rnd() * GEM_KINDS), age: 0 }
   }
-  return { id: m.nextId++, x, y, kind: Math.floor(rnd() * GEM_KINDS), age: 0 }
+  return null
 }
 
 /** Advance the game. Returns what happened, for effects. */
-export function tick(m: Mine, dt: number, rnd: () => number = Math.random): Event[] {
+export function tick(m: Mine, dt: number, rnd: () => number = Math.random, solid: Solid = () => true): Event[] {
   const ev: Event[] = []
   m.ore += perSec(m) * dt
   work(m, dt, rnd, ev)
   for (const g of m.field) g.age += dt
   if (m.field.length < MAX_FIELD && (m.nextGem -= dt) <= 0) {
     m.nextGem = GEM_EVERY[0] + rnd() * (GEM_EVERY[1] - GEM_EVERY[0])
-    const gem = placeGem(m, rnd)
-    m.field.push(gem)
-    ev.push({ type: 'gem', gem })
+    const gem = placeGem(m, rnd, solid)
+    if (gem) { m.field.push(gem); ev.push({ type: 'gem', gem }) }
   }
   return ev
 }

@@ -211,7 +211,7 @@ function frame(t: number) {
       $('away').hidden = false
     }
   } else {
-    for (const e of M.tick(m, real)) {
+    for (const e of M.tick(m, real, Math.random, view.solid)) {
       if (e.type === 'gem') view.reveal(e.gem.x, e.gem.y, e.gem.kind)
       else if (e.type === 'ring') view.sparks(PLACE.jeweler.x + 54, -20, GEM_RGB[e.kind].map((v) => v / 255), 20)
       else if (e.type === 'drop') view.sparks(M.SPOT.jeweler, -8, [1, 0.7, 0.3], 8)
