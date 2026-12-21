@@ -131,17 +131,17 @@ float mat(vec2 p, out vec3 col, out float em){
   float grown=smoothstep(.46,.62,vn(p*.0065+77.))*smoothstep(270.,400.,d);
   if(grown>.02){
     vec2 cf=vec2(.013,.022);
-    float dc=(cv-.335)/max(length(vec2(fbm((p+vec2(1.,0.))*cf+90.)-cv, fbm((p+vec2(0.,1.))*cf+90.)-cv)),.0016);
-    float reach=14.+22.*vn(p*.03+11.);
+    float dc=(cv-.335)/max(length(vec2(fbm((p+vec2(1.,0.))*cf+90.)-cv, fbm((p+vec2(0.,1.))*cf+90.)-cv)),.003);
+    float reach=18.+26.*vn(p*.03+11.);
     if(dc>-9. && dc<reach){
       vec3 sc=mix(vec3(.25,.85,1.),vec3(1.,.25,.85),smoothstep(.42,.58,vn(p*.004+12.)));
-      float near=dc<0.?1.+dc/9.:(1.-dc/reach)*(1.-smoothstep(.03,.065,cv-.335)); // only where there really is a cave
+      float near=dc<0.?1.+dc/9.:(1.-dc/reach)*(1.-smoothstep(.11,.20,cv-.335)); // only where there really is a cave
       vec2 tp=mat2(.80,.60,-.60,.80)*p+(vec2(vn(p*.07),vn(p*.07+50.))-.5)*14.; // turned and bent, so no thread follows the grid
       float a=thread(tp*.045+3.), b=thread(tp*.10+vec2(41.,7.));
       float w=0.;
       if(dc>=0.){
         if(dc<1.6+1.6*vn(p*.15)) w=.55+.45*vn(p*.09+5.);      // the thick cord on the rim
-        w=max(w, (1.-smoothstep(.5,1.1,a/.045))*smoothstep(.12,.6,near));          // main threads
+        w=max(w, (1.-smoothstep(.5,1.1,a/.045))*smoothstep(.0,.45,near));          // main threads
         w=max(w, (1.-smoothstep(.4,.9,b/.10))*near*near*.75);   // fine hairs close in
       } else w=(1.-smoothstep(.4,.9,b/.10))*near*near*.5;       // a few strands dangling inside
       w*=grown;
