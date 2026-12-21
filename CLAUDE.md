@@ -12,7 +12,7 @@ The old 3D base/raids game is at git tag `old-3d-base`.
 ## Architecture
 
 - `src/core/mine.ts`: pure game state and every number (ore rate, gem timing and area, offline cap). Tested.
-  Chain: ore → forge (10 ore = 1 bar) → runner → jeweler (click: 1 bar + 1 gem = 1 ring) → customer tap = $25. `SPOT` holds
+  Chain: ore → forge (10 ore = 1 bar) → runner → jeweler (click: 1 bar + 1 gem = 1 ring) → customers buy by themselves, $25. `SPOT` holds
   street positions; building art is placed by `PLACE` in render.ts (keep the two in line). `tick` returns events for effects.
 - `src/art.ts`: pixel art drawn in code: sprite sheet (`add(name, w, h, draw)`) and three skyline layers. `Pen.glow` pixels
   are stored with alpha 0.8, which the sprite shader treats as light-emitting.
@@ -24,9 +24,10 @@ The old 3D base/raids game is at git tag `old-3d-base`.
   in the bake shader must stay the same formula.
 - `CAVE` / `cave()` in shaders.ts is the one big mycelium cave.
 - Gem spots: `tick` takes a `solid(x, y)` test; `Renderer.solid` answers from the open-air mask (`gHollow`) saved by the bake.
+- UI art: `src/ui.ts` draws the plates, slabs and hazard stripes with the palette from art.ts and sets them as CSS variables (used as `border-image` in style.css). `src/font.ts` is the pixel font: glyphs as text, built into a TrueType font in memory. New characters in the HUD need a glyph there. Text is 16px (2px pixels) or 24px (3px).
 - Upgrades: `UPGRADES` in core/mine.ts; read values through the helpers (`perSec(m)`, `barOre(m)`, `ringPrice(m)`...), never the base constants. Panel text is `STATS` / `VALUE` in main.ts.
 - Counts over buildings: `TAG` (render.ts) + `placeSpots()` (main.ts); they dock in the top bar when off screen.
-- `window.deepStatic` = `{ m, M, view, collect, build, sell, openPanel, update }` for checks.
+- `window.deepStatic` = `{ m, M, view, collect, build, openPanel, update }` for checks.
 
 ## Rules
 

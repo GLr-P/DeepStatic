@@ -44,6 +44,7 @@ export class Renderer {
   private smokeT = 0
   private shake = 0
   private kick = 0
+  private spin = 0
   private lift = 0
   private touched = false
   /** How far each building has risen, 0 to 1. */
@@ -192,7 +193,7 @@ export class Renderer {
   /** True when the drill and the shops don't fit on screen together (phones). */
   get narrow() { return this.right > 107 && this.w / (this.right + 107) < 1.5 }
   get atDrill() { return Math.abs(this.want.x) < 60 }
-  /** Back to the drill, sized so the tower and the bit fit, plus the shops when there's room. */
+  /** Back to the drill, sized so the tower and a good stretch of shaft fit, plus the shops when there's room. */
   home(now = false) {
     const r = this.narrow ? 107 : this.right
     this.want = { x: (r - 107) / 2, y: 20, zoom: Math.min(this.h / 390, this.w / (r + 107)) }
@@ -213,17 +214,18 @@ export class Renderer {
     for (let i = 0; i < 60; i++) this.part({ x: p.x + rand(0, p.w), y: rand(-6, 0), vx: rand(-40, 40), vy: rand(-90, -10), c: [0.55, 0.52, 0.5], life: rand(0.5, 1.4), size: Math.random() < 0.4 ? 2 : 1 })
     for (let i = 0; i < 14; i++) this.part({ x: p.x + rand(0, p.w), y: rand(-10, 0), vx: rand(-14, 14), vy: rand(-14, -4), g: 0, puff: true, c: [0.9, 0.86, 0.84], life: rand(1, 2.2) })
   }
-  /** Whether this spot is on the drill: tower, base, shaft or bit. */
+  /** Whether this spot is on the drill: tower, base or shaft. */
   onDrill(x: number, y: number, slack = 0) {
     const ax = Math.abs(x) - slack
-    return (y > -138 && y <= 4 && ax < (y > -14 ? 58 : 38)) || (y > 0 && y < S.SHAFT_BOTTOM + 14 && ax < (y > S.SHAFT_BOTTOM - 26 ? 26 : 13))
+    return (y > -138 && y <= 4 && ax < (y > -14 ? 58 : 38)) || (y > 0 && ax < 13)
   }
-  /** The bit bites harder for a moment. */
-  bite() {
+  /** The drill spins up for a moment, throwing sparks where it was hit. */
+  bite(at: number) {
+    const y = Math.max(-6, at)
     this.kick = 1
     this.shake = Math.max(this.shake, 0.3)
-    this.sparks(rand(-5, 5), S.SHAFT_BOTTOM + 5, [1, 0.72, 0.28], 9)
-    for (let i = 0; i < 4; i++) this.part({ x: rand(-8, 8), y: S.SHAFT_BOTTOM, vx: rand(-50, 50), vy: rand(-80, -30), c: Math.random() < 0.5 ? [1, 0.78, 0.3] : [0.5, 0.46, 0.43], life: rand(0.4, 0.8), size: 2 })
+    this.sparks(rand(-5, 5), y, [1, 0.72, 0.28], 9)
+    for (let i = 0; i < 4; i++) this.part({ x: rand(-8, 8), y, vx: rand(-50, 50), vy: rand(-80, -30), c: Math.random() < 0.5 ? [1, 0.78, 0.3] : [0.5, 0.46, 0.43], life: rand(0.4, 0.8), size: 2 })
   }
   sparks(x: number, y: number, c: number[], n: number) {
     for (let i = 0; i < n; i++) this.part({ x, y, vx: rand(-55, 55), vy: rand(-85, -15), c, glow: 0.9, life: rand(0.2, 0.7) })
@@ -349,7 +351,7 @@ export class Renderer {
     // a faster motor lifts rock faster, up to what the eye can follow
     this.lift = (this.lift + dt * Math.min(3, 0.7 + 0.3 * M.perSec(m))) % 1
     const orePhase = this.lift
-    const t = this.t, s = this.atlas.s, B = S.SHAFT_BOTTOM
+    const t = this.t, s = this.atlas.s
     this.n = 0; this.lights = []
     const hw = this.w / 2 / this.cam.zoom + 60
     for (const p of this.props) if (Math.abs(p.x - this.cam.x) < hw) {
@@ -359,23 +361,20 @@ export class Renderer {
     }
 
     // shaft: rock being carried up beside the turning auger, then tipped into the hopper
-    const jig = Math.sin(t * 40) > 0 ? 1 : 0
+    this.spin = (this.spin + dt * (26 + this.kick * 90)) % 16
+    this.kick *= Math.exp(-dt * 7)
+    const turn = 16 - Math.floor(this.spin), top = this.cam.y - this.h / 2 / this.cam.zoom - 20, foot = Math.min(LIMIT.bottom + 8, this.cam.y + this.h / 2 / this.cam.zoom + 20)
     const hoist = Math.sin(t * 1.3) * 7
-    for (let y = -4, k = 0; y < B - 12; y += 16, k++) this.spr('auger', -7, y, { sy: 16 - Math.floor((t * 26) % 16), sh: Math.min(16, B - 12 - y) })
-    for (let k = 0; k < 9; k++) { const y = B - 14 - (k + orePhase) * 18; if (y > -6) this.spr('ore' + (k % 3), k % 2 ? 3 : -8, y, { em: 0.35 }) }
-    this.spr('bit' + (Math.floor(t * 16) % 4), -15, B - 14 + jig + Math.round(this.kick * 4), { em: 0.75 + this.kick * 0.25 })
-    this.kick *= Math.exp(-dt * 14)
-    const fl = 0.85 + Math.random() * 0.3
-    this.light(0, B + 6, 92, [1.9, 0.95, 0.32], fl + this.kick * 0.7)
-    this.light(0, B + 4, 30, [1.4, 1.1, 0.6], fl)
-    for (const y of [26, 64, 102]) { const x = y % 4 ? -16 : 12; this.spr('wall', x, y); this.light(x + 2, y + 3, 46, [1.15, 0.72, 0.25], 0.95) }
+    for (let y = Math.max(-4, Math.floor((top + 4) / 16) * 16 - 4); y < foot; y += 16) this.spr('auger', -7, y, { sy: turn, sh: 16 })
+    for (let k = Math.max(0, Math.floor(top / 18)); k * 18 < foot + 18; k++) { const y = (k - orePhase) * 18; if (y > -6) this.spr('ore' + (k % 3), k % 2 ? 3 : -8, y, { em: 0.35 }) }
+    for (let k = 0, y = 26; y < LIMIT.bottom; k++, y += 42) if (y > top - 60 && y < foot + 60) { const x = k % 2 ? 12 : -16; this.spr('wall', x, y); this.light(x + 2, y + 3, 58, [1.25, 0.74, 0.25], 1 + this.kick * 0.6) }
 
     // rig
     this.street(dt, m)
     this.spr('house', -92, -48); this.spr('hopper', 48, -40)
     this.spr('tower', -38, -136)
     this.spr('dot', -3, -112, { w: 1, h: 42 + hoist, tint: [0.12, 0.12, 0.14] }); this.spr('dot', 2, -112, { w: 1, h: 42 + hoist, tint: [0.12, 0.12, 0.14] })
-    this.spr('auger', -7, -56 + hoist, { sy: 16 - Math.floor((t * 26) % 16), sh: 32 }); this.spr('auger', -7, -24 + hoist, { sy: 16 - Math.floor((t * 26) % 16), sh: 24 })
+    this.spr('auger', -7, -56 + hoist, { sy: turn, sh: 32 }); this.spr('auger', -7, -24 + hoist, { sy: turn, sh: 24 })
     this.spr('block', -10, -70 + hoist)
     this.spr('chute', 22, -46)
     if (orePhase < 0.55) { const q = orePhase / 0.55; this.spr('ore1', 24 + q * 34, -48 + q * 15 - Math.sin(q * 3.14) * 4, { em: 0.5 }) }
@@ -411,13 +410,14 @@ export class Renderer {
       if (Math.random() < dt * 5) this.part({ x: g.x + rand(-7, 7), y: g.y + rand(-7, 7), vy: rand(-14, -5), g: 0, c, glow: 0.7, life: rand(0.5, 1.1) })
     }
 
-    // sparks and rock dust at the bit, exhaust from the house
-    this.sparkT += dt * 34
+    // sparks and rock dust along the shaft, exhaust from the house
+    this.sparkT += dt * 16
     while (this.sparkT > 1) {
       this.sparkT--
-      const side = Math.random() < 0.5 ? -1 : 1
-      if (Math.random() < 0.6) this.part({ x: rand(-6, 6), y: B + rand(0, 6), vx: side * rand(15, 85), vy: rand(-75, -5), c: Math.random() < 0.4 ? [1, 0.93, 0.7] : [1, 0.62, 0.2], glow: 0.9, life: rand(0.15, 0.45) })
-      else this.part({ x: rand(-10, 10), y: B + rand(-2, 6), vx: side * rand(5, 40), vy: rand(-45, 0), c: [0.5, 0.45, 0.42], life: rand(0.25, 0.6), size: Math.random() < 0.3 ? 2 : 1 })
+      const side = Math.random() < 0.5 ? -1 : 1, y = rand(Math.max(-4, top), foot)
+      if (y < -4) continue
+      if (Math.random() < 0.4) this.part({ x: side * 7, y, vx: -side * rand(5, 40), vy: rand(-55, -5), c: Math.random() < 0.4 ? [1, 0.93, 0.7] : [1, 0.62, 0.2], glow: 0.9, life: rand(0.15, 0.45) })
+      else this.part({ x: rand(-7, 7), y, vx: side * rand(0, 12), vy: rand(-30, 0), c: [0.5, 0.45, 0.42], life: rand(0.25, 0.6), size: Math.random() < 0.3 ? 2 : 1 })
     }
     this.smokeT -= dt
     if (this.smokeT < 0) { this.smokeT = 0.26; this.part({ x: -44, y: -50, vx: rand(3, 9), vy: rand(-17, -11), g: 0, life: rand(2.4, 3.8), puff: true, c: [0.8, 0.8, 0.84] }) }

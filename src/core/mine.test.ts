@@ -85,25 +85,32 @@ describe('mine', () => {
     expect(M.jewelerState(m)).toBe('ready')
     runRings(m, 80)
     expect(m.gems).toBe(0) // three gems became three rings
-    expect(m.rings.length).toBe(3)
-    const waiting = m.customers.filter((c) => c.state === 'wait')
-    expect(waiting.length).toBe(3)
-    for (const c of waiting) expect(M.sell(m, c.id)).toBe(M.RING_PRICE)
-    expect(M.sell(m, waiting[0].id)).toBe(0)
-    expect(m.money).toBe(3 * M.RING_PRICE)
-    expect(m.rings.length).toBe(0)
-    run(m, 30)
+    run(m, 90)
+    expect(m.money).toBe(3 * M.RING_PRICE) // customers buy without a click
+    expect([m.sold, m.rings.length]).toEqual([3, 0])
     expect(m.customers.length).toBe(0)
   })
   it('stops when shelves are full and never overspends', () => {
     const m = M.newMine()
     m.gems = 100
     M.build(m, 'forge'); M.build(m, 'jeweler')
-    runRings(m, 900)
-    expect(m.rings.length).toBe(M.MAX_RINGS)
+    run(m, 900)
+    m.rings = Array(M.MAX_RINGS).fill(0)
+    expect(M.makeRing(m)).toBe(false)
+    expect(m.gems).toBe(80)
     expect(m.stock).toBe(M.MAX_STOCK)
     expect(m.bars).toBe(M.MAX_BARS)
     expect(m.ore).toBeGreaterThan(500)
+  })
+  it('serves a line of customers one at a time', () => {
+    const m = M.newMine()
+    m.jeweler = true
+    m.rings = [0, 1, 2, 3]
+    const sales: number[] = []
+    for (let i = 0; i < 1500; i++) for (const e of M.tick(m, 0.1)) if (e.type === 'sale') sales.push(i)
+    expect(sales.length).toBe(4)
+    expect(Math.min(...sales.slice(1).map((s, i) => s - sales[i]))).toBeGreaterThanOrEqual(M.BROWSE_SEC * 10 - 1)
+    expect(m.money).toBe(4 * M.RING_PRICE)
   })
   it('keeps the shops, and a bar being carried, through a save', () => {
     const m = M.newMine()

@@ -1,9 +1,9 @@
 // Pixel art drawn in code: the sprite sheet (rig, props, gems) and the three skyline layers.
 
 export interface Spr { x: number; y: number; w: number; h: number }
-type RGB = [number, number, number]
+export type RGB = [number, number, number]
 
-function rng(seed: number) {
+export function rng(seed: number) {
   let a = seed >>> 0
   return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), a | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
 }
@@ -49,14 +49,14 @@ class Pen {
 }
 type Coat = { coat: RGB; legs: RGB; skin: RGB; hair: RGB; hat?: RGB; long?: boolean; apron?: RGB }
 const SKIN: RGB[] = [[224, 176, 142], [168, 112, 78], [112, 74, 54], [236, 196, 168]]
-const INK: RGB = [20, 20, 25]
-const CONC: RGB = [150, 147, 144]
-const STEEL: RGB = [104, 108, 118]
-const DARK: RGB = [62, 64, 73]
+export const INK: RGB = [20, 20, 25]
+export const CONC: RGB = [150, 147, 144]
+export const STEEL: RGB = [104, 108, 118]
+export const DARK: RGB = [62, 64, 73]
 const RUST: RGB = [130, 76, 50]
-const YEL: RGB = [232, 178, 44]
+export const YEL: RGB = [232, 178, 44]
 const GOLD: RGB = [255, 200, 74]
-const CYAN: RGB = [110, 236, 255]
+export const CYAN: RGB = [110, 236, 255]
 
 /** Gem colours: cyan, magenta, green, violet. Used for the sprite, its light and its sparks. */
 export const GEM_RGB: RGB[] = [[74, 226, 255], [255, 84, 206], [96, 255, 140], [168, 112, 255]]
@@ -227,20 +227,6 @@ export function buildAtlas() {
       // each blade sweeps down across the front: lit rim, body, shaded underside, outline
       const q = (((j - i * 0.62) % 16) + 16) % 16, e = i === 0 || i === 12
       if (q < 6) p.px(i, j, 1, 1, [142, 136, 132], q < 1 ? 1.45 : q < 3 ? (e ? 0.6 : 1.02 - i * 0.02) : q < 5 ? 0.6 : 0.16)
-    }
-  })
-  for (let f = 0; f < 4; f++) add('bit' + f, 30, 22, (p) => {
-    for (let j = 0; j < 22; j++) {
-      const w = j < 5 ? 11 : Math.round(26 * Math.pow(1 - (j - 5) / 17.5, 0.72)) + 2
-      const x = 15 - (w >> 1)
-      for (let i = 0; i < w; i++) {
-        const u = (i / w - 0.5) * 2
-        let k = 1.25 - Math.abs(u + 0.25) * 0.75
-        if ((i + j * 2 + f * 2 + 40) % 8 < 2) k *= 0.42; else if ((i + j * 2 + f * 2 + 40) % 8 === 2) k *= 1.5
-        if (i === 0 || i === w - 1) k = 0.2
-        p.px(x + i, j, 1, 1, j < 5 ? DARK : [168, 150, 120], k)
-      }
-      if (j > 13 && w > 3) for (let i = 1; i < w - 1; i++) if ((i + j * 2 + f * 2 + 40) % 8 > 4) p.glow(x + i, j, 1, 1, j > 18 ? [255, 236, 170] : [255, 158, 54])
     }
   })
   add('lamp', 15, 46, (p) => { p.block(3, 40, 7, 6, CONC, 0); p.px(5, 4, 3, 37, INK); p.px(5, 4, 1, 37, STEEL, 1.1); p.px(5, 2, 10, 3, INK); p.px(6, 2, 8, 1, STEEL, 1.2); p.glow(10, 5, 4, 2, CYAN) })

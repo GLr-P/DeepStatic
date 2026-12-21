@@ -3,7 +3,6 @@
 
 /** Terrain texture: covers x -1024..1024, y -128..896. */
 export const TERRAIN = { w: 2048, h: 1024, x: -1024, y: -128 }
-export const SHAFT_BOTTOM = 158
 export const MAX_LIGHTS = 56
 /** The one big cave: centre and half size. */
 export const CAVE = { x: 40, y: 615, rx: 400, ry: 128 }
@@ -172,14 +171,11 @@ float mat(vec2 p, out vec3 col, out float em){
   if(d<lip){ col = d<1.2 ? vec3(.60,.62,.58) : vec3(.40,.42,.385)*(.85+.3*h1(p)); hgt=1.; }
   else if(d<lip+2.) col*=.6;
 
-  // drill shaft and the chamber at its foot
+  // drill shaft: cased all the way down, through the great cave and out of sight
   float ax=abs(p.x+.5);
-  float R=length((p+.5-vec2(0.,${SHAFT_BOTTOM - 6}.))*vec2(.72,1.))+(vn(p*.18)-.5)*8.;
-  bool sh = ax<9. && p.y<${SHAFT_BOTTOM}.;
-  if(sh||R<18.){ gHollow=1.; float rib=mod(p.y,12.)<1.5?1.5:1.; col = vec3(.115,.115,.13)*rib*(sh?1.:.8+.6*grain); em=0.; hgt=.2+grain*.3; }
-  else if(ax<12. && p.y<${SHAFT_BOTTOM - 20}.){ float m=mod(p.y,24.); em=0.;
+  if(ax<9.){ gHollow=1.; float rib=mod(p.y,12.)<1.5?1.5:1.; col = vec3(.115,.115,.13)*rib; em=0.; hgt=.2+grain*.3; }
+  else if(ax<12.){ float m=mod(p.y,24.); em=0.;
     col = vec3(.44,.45,.47)*(ax<10.?.65:1.); if(m<1.) col*=.4; else if(m<4.) col*=1.25; hgt=1.; }
-  else if(R<20.5) { col*=1.5; hgt=1.4; }
   return hgt;
 }
 void main(){

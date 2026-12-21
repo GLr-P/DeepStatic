@@ -20,7 +20,7 @@ export const UPGRADES: Upgrade[] = [
 export type Building = 'forge' | 'jeweler'
 /** leg: 'load' waits at the forge, 'go' carries a bar over, 'back' walks home. */
 export interface Runner { x: number; leg: 'load' | 'go' | 'back' }
-export interface Customer { id: number; x: number; look: number; ring: number; state: 'in' | 'wait' | 'out' }
+export interface Customer { id: number; x: number; look: number; ring: number; state: 'in' | 'wait' | 'out'; t: number }
 export interface Mine {
   ore: number; gems: number; gemsFound: number; field: Gem[]; nextGem: number; nextId: number
   money: number; sold: number; forge: boolean; jeweler: boolean
@@ -34,7 +34,7 @@ export interface Mine {
   /** Upgrade levels bought. */
   up: Record<UpgradeId, number>
 }
-export type Event = { type: 'gem'; gem: Gem } | { type: 'bar' } | { type: 'drop' } | { type: 'ring'; kind: number }
+export type Event = { type: 'gem'; gem: Gem } | { type: 'bar' } | { type: 'drop' } | { type: 'ring'; kind: number } | { type: 'sale'; x: number; paid: number }
 
 export const ORE_PER_SEC = 1
 /** Ore for each click on the drill. */
@@ -64,6 +64,8 @@ export const CUSTOMER_EVERY: [number, number] = [4, 9]
 export const LOOKS = 5
 /** Spots along the street (world x). */
 export const SPOT = { forge: 196, jeweler: 246, queue: [322, 341, 360], edge: 640 }
+/** Seconds a customer looks at the ring before buying it. */
+export const BROWSE_SEC = 1
 const WALK = { runner: 24, customer: 30 }
 
 export const newMine = (): Mine => ({
@@ -189,13 +191,16 @@ function work(m: Mine, dt: number, rnd: () => number, ev: Event[]) {
     m.nextCustomer -= dt
     if (m.nextCustomer <= 0) {
       m.nextCustomer = CUSTOMER_EVERY[0] + rnd() * (CUSTOMER_EVERY[1] - CUSTOMER_EVERY[0])
-      const c: Customer = { id: m.nextId++, x: SPOT.edge, look: Math.floor(rnd() * LOOKS), ring: m.rings[line.length], state: 'in' }
+      const c: Customer = { id: m.nextId++, x: SPOT.edge, look: Math.floor(rnd() * LOOKS), ring: m.rings[line.length], state: 'in', t: 0 }
       m.customers.push(c)
       line.push(c)
     }
   }
   line.forEach((c, i) => { c.state = walk(c, SPOT.queue[i], WALK.customer * dt) ? 'wait' : 'in' })
-  for (const c of m.customers) if (c.state === 'out') walk(c, SPOT.edge, WALK.customer * dt)
+  // The first in line buys and leaves, then the rest step up.
+  const c = line[0]
+  if (c?.state === 'wait' && (c.t += dt) >= BROWSE_SEC) { const paid = sell(m, c); if (paid) ev.push({ type: 'sale', x: c.x, paid }) }
+  for (const o of m.customers) if (o.state === 'out') walk(o, SPOT.edge, WALK.customer * dt)
   m.customers = m.customers.filter((c) => c.state !== 'out' || c.x < SPOT.edge)
 }
 
@@ -218,10 +223,8 @@ export function tapDrill(m: Mine): number {
   return perTap(m)
 }
 
-/** Sell a ring to a customer who has reached the counter. Returns the price paid, or 0. */
-export function sell(m: Mine, id: number): number {
-  const c = m.customers.find((q) => q.id === id)
-  if (!c || c.state !== 'wait') return 0
+/** Sell a ring to the customer at the counter. Returns the price paid, or 0. */
+function sell(m: Mine, c: Customer): number {
   const i = m.rings.indexOf(c.ring)
   if (i < 0) return 0
   m.rings.splice(i, 1)
@@ -239,11 +242,12 @@ export function collect(m: Mine, id: number): Gem | null {
   return m.field.splice(i, 1)[0]
 }
 
-/** Time away: the drill keeps working for up to 8 hours, and the shops fill their shelves. */
+/** Time away: the drill keeps working for up to 8 hours, and the shops finish and sell what they had going. */
 export function offline(m: Mine, seconds: number) {
   const s = Math.min(Math.max(0, seconds), OFFLINE_CAP)
   const ore = perSec(m) * s
+  const before = m.money
   m.ore += ore
   if (m.forge) for (let t = 0; t < Math.min(s, 180); t += 0.25) work(m, 0.25, Math.random, [])
-  return { seconds: s, ore }
+  return { seconds: s, ore, money: m.money - before }
 }
