@@ -22,7 +22,7 @@ The old 3D base/raids game is at git tag `old-3d-base`.
 - `src/main.ts`: input, HUD, save (`deepstatic.land.v1`), time away.
 - World units are art pixels, y down, surface at y = 0; world is x ±1000, y -420..880. `groundY` in render.ts and `ground`
   in the bake shader must stay the same formula.
-- `POCKETS` in shaders.ts (crystal hollows) feeds both the ground bake and the lights.
+- `CAVE` / `cave()` in shaders.ts is the one big mycelium cave; `POCKETS` in shaders.ts (crystal hollows) feeds both the ground bake and the lights.
 - `window.deepStatic` = `{ m, M, view, collect, build, sell, update }` for checks.
 
 ## Rules

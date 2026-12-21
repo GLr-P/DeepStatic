@@ -4,10 +4,12 @@
 /** Terrain texture: covers x -1024..1024, y -128..896. */
 export const TERRAIN = { w: 2048, h: 1024, x: -1024, y: -128 }
 export const SHAFT_BOTTOM = 158
-export const MAX_LIGHTS = 40
-/** Crystal hollows in the deep: x, y, radius, colour (0 cyan, 1 magenta, 2 gold, 3 green). Drawn in the ground and lit by render.ts. */
+export const MAX_LIGHTS = 48
+/** The one big cave: centre and half size. */
+export const CAVE = { x: 40, y: 615, rx: 400, ry: 128 }
+/** Crystal hollows in the deep (keep them in solid rock, clear of CAVE): x, y, radius, colour (0 cyan, 1 magenta, 2 gold, 3 green). Drawn in the ground and lit by render.ts. */
 export const POCKETS: [number, number, number, number][] = [
-  [-330, 560, 12, 0], [380, 500, 13, 1], [120, 770, 11, 2], [-760, 720, 12, 3],
+  [-265, 395, 12, 0], [345, 390, 13, 1], [215, 846, 11, 2], [-600, 650, 12, 3],
 ]
 export const POCKET_RGB = [[0.3, 0.88, 1], [1, 0.34, 0.82], [1, 0.72, 0.28], [0.42, 1, 0.56]]
 
@@ -39,6 +41,16 @@ uniform vec4 uPk[${POCKETS.length}];
 float thread(vec2 q){ float n=vn(q)*.7+vn(q*2.1+9.)*.3; vec2 e=vec2(.05,0.);
   vec2 g=vec2(vn(q+e.xy)*.7+vn((q+e.xy)*2.1+9.)*.3-n, vn(q+e.yx)*.7+vn((q+e.yx)*2.1+9.)*.3-n)/.05;
   return abs(n-.5)/max(length(g),.25); }
+// Signed distance to the great cave in pixels, negative inside. Lumpy, with stone teeth above and below.
+float cave(vec2 p){
+  vec2 q=p-vec2(${CAVE.x}.,${CAVE.y}.), ab=vec2(${CAVE.rx}.,${CAVE.ry}.);
+  float k0=length(q/ab), k1=length(q/(ab*ab));
+  float d=k0*(k0-1.)/max(k1,1e-5);
+  d+=(fbm(p*.009+vec2(5.,2.))-.5)*95.+(vn(p*.06)-.5)*13.;
+  float up=smoothstep(10.,-40.,q.y), dn=smoothstep(10.,50.,q.y);
+  float x=p.x+(vn(p*.05+8.)-.5)*9., c=floor(x/23.), t=max(0.,1.-abs(fract(x/23.)-.5)*2.3);
+  d+=t*(up*46.*pow(h1(vec2(c,71.)),1.8)+dn*30.*pow(h1(vec2(c,72.)),1.8));
+  return d; }
 float mat(vec2 p, out vec3 col, out float em){
   em = 0.;
   float d = p.y - ground(p.x) + .5;
@@ -123,30 +135,40 @@ float mat(vec2 p, out vec3 col, out float em){
   // hollow pockets
   float cv = fbm(p*vec2(.013,.022)+90.);
   float keep = smoothstep(40.,130.,abs(p.x)) ;
-  float lim = .335*max(keep, step(260.,p.y))*smoothstep(50.,110.,dd);
+  float lim = .335*keep*smoothstep(50.,110.,dd)*(1.-smoothstep(280.,350.,p.y));
   if(cv<lim){ col*=.24; em=0.; hgt*=.25; }
   else if(cv<lim+.012*step(.05,lim)){ col*=1.35; hgt=1.4; }
 
-  // glowing mycelium: clings to the rim of some deep caves, creeps out into the rock and frays away
-  float grown=smoothstep(.46,.62,vn(p*.0065+77.))*smoothstep(270.,400.,d);
-  if(grown>.02){
-    vec2 cf=vec2(.013,.022);
-    float dc=(cv-.335)/max(length(vec2(fbm((p+vec2(1.,0.))*cf+90.)-cv, fbm((p+vec2(0.,1.))*cf+90.)-cv)),.003);
-    float reach=18.+26.*vn(p*.03+11.);
-    if(dc>-9. && dc<reach){
-      vec3 sc=mix(vec3(.25,.85,1.),vec3(1.,.25,.85),smoothstep(.42,.58,vn(p*.004+12.)));
-      float near=dc<0.?1.+dc/9.:(1.-dc/reach)*(1.-smoothstep(.11,.20,cv-.335)); // only where there really is a cave
-      vec2 tp=mat2(.80,.60,-.60,.80)*p+(vec2(vn(p*.07),vn(p*.07+50.))-.5)*14.; // turned and bent, so no thread follows the grid
-      float a=thread(tp*.045+3.), b=thread(tp*.10+vec2(41.,7.));
-      float w=0.;
-      if(dc>=0.){
-        if(dc<1.6+1.6*vn(p*.15)) w=.55+.45*vn(p*.09+5.);      // the thick cord on the rim
-        w=max(w, (1.-smoothstep(.5,1.1,a/.045))*smoothstep(.0,.45,near));          // main threads
-        w=max(w, (1.-smoothstep(.4,.9,b/.10))*near*near*.75);   // fine hairs close in
-      } else w=(1.-smoothstep(.4,.9,b/.10))*near*near*.5;       // a few strands dangling inside
-      w*=grown;
-      col=mix(col+sc*.05*near*grown, sc, w); em=max(em*(1.-w), .8*w);
+  // the great cave, wrapped in glowing mycelium
+  float dc=cave(p);
+  if(dc<60.){
+    vec3 sc=mix(vec3(.25,.85,1.),vec3(1.,.25,.85),smoothstep(-90.,190.,p.x+(vn(p*.012)-.5)*220.));
+    if(dc<0.){ // open air: coloured haze, thicker toward the floor, with far pillars standing in it
+      vec2 q=p-vec2(${CAVE.x}.,${CAVE.y}.);
+      float low=smoothstep(-90.,120.,q.y), hz=.35+.75*low+(fbm(p*vec2(.012,.03)+60.)-.5)*.9;
+      for(int k=0;k<2;k++){ float fk=float(k), cw=k==0?74.:118.; float x=p.x+fk*31.+(vn(vec2(p.y*.035,fk*9.+floor(p.x/cw)))-.5)*9.; float c=floor(x/cw);
+        float hh=abs(q.y)/${CAVE.ry}., wd=(k==0?.055:.075)*(.6+h1(vec2(c,80.+fk)))*(1.+2.6*hh*hh*hh);
+        if(h1(vec2(c,90.+fk))<.6 && abs(fract(x/cw)-.5)<wd) hz*=k==0?.62:.34; }
+      hz=floor(max(hz,.0)*7.+h1(p)*.5)/7.;
+      col=mix(vec3(.055,.05,.085),sc*.17,.55)*(.25+hz)*smoothstep(0.,7.,-dc+2.); em=.5; hgt=.5; }
+    else if(dc<2.5){ col*=1.3; hgt=1.4; em=0.; }
+    float reach=20.+36.*vn(p*.025+11.);
+    float near=dc<0.?max(0.,1.+dc/11.):max(0.,1.-dc/reach);
+    vec2 tp=mat2(.80,.60,-.60,.80)*p+(vec2(vn(p*.07),vn(p*.07+50.))-.5)*14.; // turned and bent, so no thread follows the grid
+    float a=thread(tp*.045+3.), b=thread(tp*.10+vec2(41.,7.)), w=0.;
+    if(dc>=0.){
+      if(dc<1.4+2.4*vn(p*.12)) w=.5+.5*vn(p*.07+5.);                 // the thick cord on the rim
+      w=max(w, (1.-smoothstep(.5,1.1,a/.045))*smoothstep(0.,.5,near)); // main threads
+      w=max(w, (1.-smoothstep(.4,.9,b/.10))*near*near*.75);            // fine hairs close in
+    } else {
+      w=(1.-smoothstep(.4,.9,b/.10))*near*near*.55;
+      // strands hanging from the roof, a bead of light at the tip
+      float cx=floor(p.x/11.), sx=(cx+.2+.6*h1(vec2(cx,61.)))*11.+sin(p.y*.09+cx)*1.6, len=12.+58.*pow(h1(vec2(cx,62.)),2.);
+      if(p.y<${CAVE.y}. && h1(vec2(cx,63.))<.62 && -dc<len){
+        if(abs(p.x-sx)<.6) w=max(w,.55*(1.-.5*(-dc/len)));
+        if(-dc>len-2.5 && abs(p.x-sx)<1.2) w=1.; }
     }
+    col=mix(col+sc*.05*near, sc, w); em=max(em*(1.-w), .8*w);
   }
 
   // crystal hollows: points of light growing in from the walls
