@@ -22,6 +22,8 @@
       <aside id="panel" hidden>
         <header><h2 id="p-name"></h2><button id="p-close" type="button" aria-label="Close">×</button></header>
         <dl id="p-stats"></dl>
+        <section id="p-soon"><i class="nico"></i><p></p></section>
+        <section id="p-res"></section>
         <section id="p-dig"><h3>Digging for</h3><div class="picks"></div></section>
         <section id="p-smelt"><h3>Smelting</h3><div class="picks"></div></section>
         <section id="p-make">
@@ -42,7 +44,7 @@
           <button id="auto-buy" type="button" class="up"><b>Auto-make rings</b><em></em><small>No more clicking for each ring</small><span><img id="ic-auto" alt="Gems"><i></i></span></button>
           <button id="auto-switch" type="button" class="up sell" role="switch"><b>Auto-make rings</b><em></em><small></small><span class="switch"></span></button>
         </section>
-        <h3>Upgrades <span id="p-cash"></span></h3>
+        <h3 id="p-up-head">Upgrades <span id="p-cash"></span></h3>
         <div id="p-ups"></div>
       </aside>
       <div id="dock">
@@ -50,6 +52,7 @@
         <p id="tip" class="pill" hidden></p>
         <div id="cards"></div>
       </div>
+      <nav id="nav" aria-label="Menu"></nav>
       <nav id="zoom">
         <button id="zin" type="button" aria-label="Zoom in">+</button>
         <button id="zout" type="button" aria-label="Zoom out">−</button>

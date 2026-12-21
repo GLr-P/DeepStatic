@@ -32,6 +32,7 @@ The old 3D base/raids game is at git tag `old-3d-base`.
 - UI art: `src/ui.ts` draws the plates, slabs and hazard stripes with the palette from art.ts and sets them as CSS variables (used as `border-image` in style.css). `src/font.ts` is the pixel font: glyphs as text, built into a TrueType font in memory. New characters in the HUD need a glyph there. Text is 16px (2px pixels) or 24px (3px).
 - Upgrades: `UPGRADES` in core/mine.ts, all capped at 5 or less (grow the game with new things to do, not levels; `loadMine` pays back levels above a cap); read values through the helpers (`perSec(m)`, `barOre(m)`, `ringPrice(m)`...), never the base constants. Panel text is `STATS` / `VALUE` in main.ts.
 - Counts are scraped into the walls: `MARK` + `marks()` (render.ts), glyphs `CUTS` (art.ts; a new character needs one). The menu button is a plate with three dots drawn there too, with an invisible HTML button on top (`placeSpots()` in main.ts).
+- Bottom bar (`#nav`): `PAGES` in main.ts (label, neon colour), icons `NAV` in ui.ts (13x13, used as CSS masks), `PARTS` says which sections a page shows, `SOON` lists pages not built yet (skill tree, research, raid). Lifetime counts for Stats are `m.st` (`COUNTS`).
 - No speech bubbles, floating bars or signs: state is shown in the buildings. `lamp()` red = ran out, amber = full; `gauge()` = progress slots in the roofs. The cash button (`#menu`) opens the overview (`openPanel('all')`): every resource, sale and upgrade.
 - `window.deepStatic` = `{ m, M, view, collect, build, openPanel, update }` for checks.
 

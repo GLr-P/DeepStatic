@@ -61,11 +61,28 @@ function placeSpots() {
 
 // ------------------------------------------------------------------ info and upgrades
 /** 'all' is the overview: every resource and upgrade in one place. */
-type Shown = M.Place | 'all'
+type Page = 'upgrades' | 'resources' | 'skills' | 'research' | 'raid' | 'stats' | 'all'
+type Shown = M.Place | Page
+/** The bottom bar, left to right: label and neon colour. */
+const PAGES: Record<Page, [string, string]> = {
+  upgrades: ['Upgrades', '#5cf09a'], resources: ['Resources', '#ffc84a'], skills: ['Skill tree', '#b07cff'], research: ['Research', '#5fe4ff'],
+  raid: ['Raid', '#ff5a5a'], stats: ['Stats', '#ff9a4a'], all: ['Home', '#ff62d0'],
+}
+const isPage = (b: Shown | null): b is Page => b !== null && b in PAGES
+/** Pages that aren't made yet. */
+const SOON: Partial<Record<Page, string>> = {
+  skills: "The skill tree isn't built yet.", research: "Research isn't built yet.", raid: "Raids aren't built yet. Gear you keep at the weaponsmith is for these.",
+}
+type Part = 'ups' | 'auto' | 'dig' | 'smelt' | 'make' | 'sell'
+const PARTS: Partial<Record<Page, Part[]>> = { all: ['ups', 'auto', 'dig', 'smelt', 'make', 'sell'], upgrades: ['ups', 'auto'], resources: ['sell'] }
 let shown: Shown | null = null
-const shows = (b: M.Place) => shown === b || (shown === 'all' && (b === 'drill' || m[b]))
+const shows = (b: M.Place, part: Part) => shown === b || (isPage(shown) && !!PARTS[shown]?.includes(part) && (b === 'drill' || m[b]))
 const sec = (n: number) => `${n.toFixed(1)}s`
 const STATS: Record<Shown, () => [string, string][]> = {
+  upgrades: () => [['Cash', `$${fmt(m.money)}`]], resources: () => [], skills: () => [], research: () => [], raid: () => [],
+  stats: () => [['Time played', fmtTime(m.st.time)], ['Money earned', `$${fmt(m.st.earned)}`], ['Ore dug', fmt(Math.floor(m.st.dug))], ['Drill clicks', fmt(m.st.taps)], ['Static ore found', fmt(m.rareFound)], ['Gems found', fmt(m.gemsFound)],
+    ['Veins open', `${m.veins} of ${M.METALS.length}`], ['Ingots smelted', fmt(m.st.smelted)], ['Rings made', fmt(m.st.rings)], ['Rings sold', fmt(m.sold)], ['Tools and weapons made', fmt(m.st.gear)], ['Tools and weapons sold', fmt(m.st.gearSold)],
+    ['Upgrades bought', `${M.UPGRADES.reduce((a, u) => a + m.up[u.id], 0)} of ${M.UPGRADES.reduce((a, u) => a + u.max, 0)}`]],
   all: () => [['Digging', `${M.METALS[m.vein].name}  +${fmt(M.perSec(m))}/s`], ['Static ore', fmt(m.rare)], ['Gems', fmt(m.gems)],
     ...(m.jeweler ? [['Rings ready', `${m.rings.length} of ${M.maxRings(m)}`] as [string, string]] : []),
     ...(m.armory ? [['Gear kept', fmt(m.own.reduce((a, n) => a + n, 0))] as [string, string]] : [])],
@@ -112,18 +129,18 @@ for (const [id, keep] of [['make-sell', false], ['make-keep', true]] as const) $
 })
 let costKey = ''
 function updatePicks() {
-  if (shows('drill')) digs.forEach((q, k) => {
+  if (shows('drill', 'dig')) digs.forEach((q, k) => {
     const c = M.METALS[k], open = k < m.veins
     q.note.textContent = open ? fmt(Math.floor(m.ore[k])) : `$${fmt(c.cash)}${c.gems ? `, ${c.gems} gems` : ''}`
     q.el.setAttribute('aria-pressed', String(k === m.vein))
     q.el.disabled = !open && !M.canOpen(m, k)
   })
-  if (shows('forge')) melts.forEach((q, k) => {
+  if (shows('forge', 'smelt')) melts.forEach((q, k) => {
     q.note.textContent = k < m.veins ? `${m.bars[k]} of ${M.maxBars(m)}` : 'Not found yet'
     q.el.setAttribute('aria-pressed', String(k === m.melt))
     q.el.disabled = k >= m.veins
   })
-  if (!shows('armory')) return
+  if (!shows('armory', 'make')) return
   gears.forEach((q, k) => { q.note.textContent = m.own[k] ? `have ${m.own[k]}` : 'have 0'; q.el.setAttribute('aria-pressed', String(k === design)) })
   const g = M.GEAR[design], info = $('make-info')
   info.querySelector('b')!.textContent = g.name
@@ -144,14 +161,14 @@ let rows: { u: M.Upgrade; el: HTMLButtonElement; lvl: HTMLElement; now: HTMLElem
 let stats: HTMLElement[] = []
 function openPanel(b: Shown) {
   shown = b
-  $('p-name').textContent = b === 'all' ? 'Overview' : NAME[b]
+  $('p-name').textContent = isPage(b) ? PAGES[b][0] : NAME[b]
   $('p-stats').replaceChildren(...STATS[b]().flatMap(([k]) => {
     const dt = document.createElement('dt'), dd = document.createElement('dd')
     dt.textContent = k
     return [dt, dd]
   }))
   stats = [...$('p-stats').querySelectorAll('dd')]
-  rows = M.UPGRADES.filter((u) => shows(u.at)).map((u) => {
+  rows = M.UPGRADES.filter((u) => shows(u.at, 'ups')).map((u) => {
     const el = document.createElement('button')
     el.type = 'button'
     el.className = 'up'
@@ -167,12 +184,23 @@ function openPanel(b: Shown) {
     })
     return { u, el, lvl: el.querySelector('em')!, now: el.querySelector('small')!, cost: el.querySelector('span')! }
   })
-  $('p-sell').hidden = $('p-dig').hidden = !shows('drill')
-  $('p-smelt').hidden = !shows('forge')
-  $('p-make').hidden = !shows('armory')
-  $('p-auto').hidden = !shows('jeweler')
+  $('p-sell').hidden = !shows('drill', 'sell')
+  $('p-dig').hidden = !shows('drill', 'dig')
+  $('p-smelt').hidden = !shows('forge', 'smelt')
+  $('p-make').hidden = !shows('armory', 'make')
+  $('p-auto').hidden = !shows('jeweler', 'auto')
+  $('p-up-head').hidden = !rows.length || b === 'upgrades'
+  const soon = isPage(b) ? SOON[b] : undefined
+  $('p-soon').hidden = !soon
+  if (soon && isPage(b)) {
+    $('p-soon').querySelector('p')!.textContent = soon
+    $('p-soon').style.setProperty('--c', PAGES[b][1])
+    $('p-soon').style.setProperty('--i', `var(--nav-${b})`)
+  }
+  $('p-res').hidden = b !== 'resources' && b !== 'raid'
+  fillCells(b)
   $('p-ups').replaceChildren(...rows.flatMap((r, i) => {
-    if (b !== 'all' || rows[i - 1]?.u.at === r.u.at) return [r.el]
+    if (!isPage(b) || rows[i - 1]?.u.at === r.u.at) return [r.el]
     const head = document.createElement('h4')
     head.textContent = NAME[r.u.at]
     return [head, r.el]
@@ -182,8 +210,39 @@ function openPanel(b: Shown) {
   document.body.classList.add('paneled')
   updatePanel()
 }
+/** Everything held, or for raids the gear kept. */
+let cells: { el: HTMLElement; n: HTMLElement; get: () => string; some: () => boolean }[] = []
+function fillCells(b: Shown) {
+  cells = []
+  $('p-res').replaceChildren()
+  if (b !== 'resources' && b !== 'raid') return
+  type Cell = [string, string, () => number, (() => string)?]
+  const gear = M.GEAR.map((g, k): Cell => [url('gear' + k, 20), g.name, () => m.own[k]])
+  const groups: [string, Cell[]][] = b === 'raid' ? [['Your gear', gear]] : [
+    ['Ore', [...M.METALS.map((q, k): Cell => [nugUrl[k], q.name, () => Math.floor(m.ore[k])]), [rareUrl, 'Static ore', () => m.rare], [gemUrl[0], 'Gems', () => m.gems]]],
+    ['Ingots', M.METALS.map((q, k): Cell => [barUrl[k], q.name, () => m.bars[k], () => `${m.bars[k]} of ${M.maxBars(m)}`])],
+    ['Goods', [[url('ring1', 8), 'Rings for sale', () => m.rings.length], [url('gear1', 20), 'Gear for sale', () => m.goods.length]]],
+    ...(m.own.some((n) => n) ? [['Gear kept', gear] as [string, Cell[]]] : []),
+  ]
+  for (const [name, list] of groups) {
+    const head = document.createElement('h4'), grid = document.createElement('div')
+    head.textContent = name
+    grid.className = 'cells'
+    for (const [src, label, count, text] of list) {
+      const el = document.createElement('div')
+      el.className = 'cell'
+      el.innerHTML = '<img alt=""><b></b><small></small>'
+      el.querySelector('img')!.src = src
+      el.querySelector('small')!.textContent = label
+      grid.append(el)
+      cells.push({ el, n: el.querySelector('b')!, get: text ?? (() => fmt(count())), some: () => count() > 0 })
+    }
+    $('p-res').append(head, grid)
+  }
+}
 function closePanel() {
   shown = null
+  for (const q of navs) q.el.setAttribute('aria-pressed', 'false')
   $('panel').hidden = true
   document.body.classList.remove('paneled')
 }
@@ -194,16 +253,19 @@ function updatePanel() {
   }
   $('menu').classList.toggle('can', PLACES.some((b) => view.can[b]))
   $('menu').setAttribute('aria-expanded', String(shown === 'all'))
+  for (const q of navs) q.el.setAttribute('aria-pressed', String(shown === q.b))
+  navs[0].el.classList.toggle('can', M.UPGRADES.some((u) => M.canUpgrade(m, u.id)))
   if (!shown) return
   STATS[shown]().forEach(([, v], i) => { stats[i].textContent = v })
   updatePicks()
+  for (const c of cells) { c.n.textContent = c.get(); c.el.classList.toggle('none', !c.some()) }
   $('p-cash').textContent = `$${fmt(m.money)}`
-  if (shows('drill')) {
+  if (shows('drill', 'sell')) {
     const n = M.extraOre(m).reduce((a, v) => a + v, 0), kept = M.keptOre(m)
     sellRow('sell-ore', fmt(n), kept ? `keeps ${kept} of each metal` : `$1 for ${M.ORE_LOT}`, M.extraPay(m))
     sellRow('sell-static', fmt(m.rare), `$${M.STATIC_PRICE} each`, m.rare * M.STATIC_PRICE)
   }
-  if (shows('jeweler')) {
+  if (shows('jeweler', 'auto')) {
     $('auto-buy').hidden = m.auto
     $('auto-switch').hidden = !m.auto
     ;($('auto-buy') as HTMLButtonElement).disabled = m.gems < M.AUTO_COST
@@ -244,6 +306,18 @@ for (const [id, sell] of [['sell-ore', M.sellOre], ['sell-static', M.sellStatic]
   update()
   save()
 })
+const navs = (Object.keys(PAGES) as Page[]).map((b) => {
+  const el = document.createElement('button')
+  el.type = 'button'
+  el.setAttribute('aria-label', PAGES[b][0])
+  el.style.setProperty('--c', PAGES[b][1])
+  el.style.setProperty('--i', `var(--nav-${b})`)
+  el.innerHTML = '<i class="nico"></i><i class="dot"></i><small></small>'
+  el.querySelector('small')!.textContent = PAGES[b][0]
+  el.addEventListener('click', () => (shown === b ? closePanel() : openPanel(b)))
+  $('nav').append(el)
+  return { b, el }
+})
 $('menu').addEventListener('click', () => (shown === 'all' ? closePanel() : openPanel('all')))
 $('p-close').addEventListener('click', closePanel)
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePanel() })
@@ -267,7 +341,7 @@ function build(b: M.Building) {
   if (!M.build(m, b)) return
   view.raise(b)
   view.setBuilt(m)
-  if (shown === 'all') openPanel('all')
+  if (isPage(shown)) openPanel(shown)
   if (view.narrow) view.town(b); else view.home()
   update()
   save()

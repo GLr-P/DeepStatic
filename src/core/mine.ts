@@ -50,7 +50,11 @@ export interface Job { gear: number; keep: boolean; t: number }
 /** leg: 'load' waits at the forge, 'go' carries a bar over, 'back' walks home. */
 export interface Runner { x: number; leg: 'load' | 'go' | 'back' }
 export interface Customer { id: number; x: number; look: number; shop: Shop; item: number; state: 'in' | 'wait' | 'out'; t: number }
+/** Lifetime counts for the stats page. */
+export const COUNTS = ['time', 'taps', 'dug', 'smelted', 'rings', 'gear', 'gearSold', 'earned'] as const
+export type Count = (typeof COUNTS)[number]
 export interface Mine {
+  st: Record<Count, number>
   /** Ore held, by metal; the vein being dug, and how many veins are open. */
   ore: number[]; vein: number; veins: number
   gems: number; gemsFound: number; field: Gem[]; nextGem: number; nextId: number
@@ -121,6 +125,7 @@ export const BROWSE_SEC = 1
 const WALK = { runner: 24, customer: 34 }
 
 export const newMine = (): Mine => ({
+  st: { time: 0, taps: 0, dug: 0, smelted: 0, rings: 0, gear: 0, gearSold: 0, earned: 0 },
   ore: [0, 0, 0, 0], vein: 0, veins: 1, gems: 0, gemsFound: 0, field: [], nextGem: FIRST_GEM, nextId: 1,
   rare: 0, rareFound: 0, money: 0, sold: 0, forge: false, jeweler: false, armory: false, bars: [0, 0, 0, 0], melt: 0, hot: 0, stock: 0, rings: [], smelt: -1, craft: -1,
   auto: false, autoOn: false,
@@ -171,6 +176,7 @@ export function loadMine(raw: unknown): Mine {
   m.melt = Math.min(m.veins - 1, Math.floor(num(r.melt)))
   m.hot = Math.min(m.veins - 1, Math.floor(num(r.hot)))
   m.gems = Math.floor(num(r.gems))
+  for (const k of COUNTS) m.st[k] = num((r.st as Record<string, unknown> | undefined)?.[k])
   m.gemsFound = Math.floor(num(r.gemsFound))
   m.nextGem = Math.min(GEM_EVERY[1], num(r.nextGem, FIRST_GEM))
   m.rare = Math.floor(num(r.rare))
@@ -221,11 +227,13 @@ function placeGem(m: Mine, rnd: () => number, solid: Solid): Gem | null {
 /** Add ore, and now and then static ore with it. Returns how many pieces of static ore came up. */
 function dig(m: Mine, ore: number, rnd: () => number): number {
   const due = ore * staticChance(m), n = Math.floor(due) + (rnd() < due % 1 ? 1 : 0)
+  m.st.dug += ore
   m.ore[m.vein] += ore; m.rare += n; m.rareFound += n
   return n
 }
 export function tick(m: Mine, dt: number, rnd: () => number = Math.random, solid: Solid = () => true): Event[] {
   const ev: Event[] = []
+  m.st.time += dt
   if (dig(m, perSec(m) * dt, rnd)) ev.push({ type: 'static' })
   work(m, dt, rnd, ev)
   for (const g of m.field) g.age += dt
@@ -258,7 +266,7 @@ function work(m: Mine, dt: number, rnd: () => number, ev: Event[]) {
   if (m.forge) {
     const k = m.melt
     if (m.smelt < 0 && m.bars[k] < maxBars(m) && m.ore[k] >= barOre(m)) { m.ore[k] -= barOre(m); m.hot = k; m.smelt = 0 }
-    if (m.smelt >= 0 && (m.smelt += dt) >= smeltSec(m)) { m.smelt = -1; m.bars[m.hot]++; ev.push({ type: 'bar' }) }
+    if (m.smelt >= 0 && (m.smelt += dt) >= smeltSec(m)) { m.smelt = -1; m.bars[m.hot]++; m.st.smelted++; ev.push({ type: 'bar' }) }
   }
   if (m.forge && m.jeweler) {
     const r = m.runner
@@ -269,6 +277,7 @@ function work(m: Mine, dt: number, rnd: () => number, ev: Event[]) {
   if (m.job && (m.job.t += dt) >= FETCH_SEC + gearSec(m)) {
     const { gear, keep } = m.job
     m.job = null
+    m.st.gear++
     if (keep) m.own[gear]++; else m.goods.push(gear)
     ev.push({ type: 'gear', gear, keep })
   }
@@ -286,6 +295,7 @@ function jewel(m: Mine, dt: number, rnd: () => number, ev: Event[]) {
     m.craft = -1
     const kind = Math.floor(rnd() * GEM_KINDS)
     m.rings.push(kind)
+    m.st.rings++
     ev.push({ type: 'ring', kind })
   }
   if (m.autoOn) makeRing(m)
@@ -334,6 +344,7 @@ export function buyAuto(m: Mine): boolean {
 
 export function tapDrill(m: Mine, rnd: () => number = Math.random) {
   const ore = perTap(m)
+  m.st.taps++
   return { ore, rare: dig(m, ore, rnd) }
 }
 
@@ -367,6 +378,8 @@ export function makeGear(m: Mine, g: number, keep: boolean): boolean {
   return true
 }
 
+function earn(m: Mine, paid: number) { m.money += paid; m.st.earned += paid }
+
 /** Ore that can be sold: whole lots, after leaving some for the forge. */
 export const keptOre = (m: Mine) => (m.forge ? KEEP_BARS * barOre(m) : 0)
 export const extraOre = (m: Mine) => m.ore.map((n) => Math.max(0, Math.floor((n - keptOre(m)) / ORE_LOT) * ORE_LOT))
@@ -374,12 +387,12 @@ export const extraPay = (m: Mine) => extraOre(m).reduce((sum, n, i) => sum + (n 
 export function sellOre(m: Mine): number {
   const paid = extraPay(m)
   extraOre(m).forEach((n, i) => { m.ore[i] -= n })
-  m.money += paid
+  earn(m, paid)
   return paid
 }
 export function sellStatic(m: Mine): number {
   const paid = m.rare * STATIC_PRICE
-  m.rare = 0; m.money += paid
+  m.rare = 0; earn(m, paid)
   return paid
 }
 
@@ -390,8 +403,8 @@ function sell(m: Mine, c: Customer): number {
   items.splice(i, 1)
   c.state = 'out'
   const paid = ring ? ringPrice(m) : gearPrice(m, c.item)
-  m.money += paid
-  if (ring) m.sold++
+  earn(m, paid)
+  if (ring) m.sold++; else m.st.gearSold++
   return paid
 }
 

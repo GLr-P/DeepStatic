@@ -226,6 +226,19 @@ describe('mine', () => {
     expect([m.ore[0], m.bars[0], m.up.motor]).toEqual([40, 3, 5])
     expect(m.money).toBe(10 + Math.round(50 * 1.6 ** 5) + Math.round(50 * 1.6 ** 6))
   })
+  it('counts what was done over a lifetime, and keeps it in the save', () => {
+    const m = M.newMine()
+    m.forge = true
+    run(m, 30)
+    M.tapDrill(m)
+    m.ore[0] = 100
+    const paid = M.sellOre(m)
+    expect(paid).toBeGreaterThan(0)
+    expect(m.st.time).toBeCloseTo(30)
+    expect(m.st.dug).toBeCloseTo(31)
+    expect([m.st.taps, m.st.smelted, m.st.earned]).toEqual([1, 2, paid])
+    expect(M.loadMine(JSON.parse(JSON.stringify(m))).st).toEqual(m.st)
+  })
   it('caps time away and survives bad saves', () => {
     const m = M.newMine()
     expect(M.offline(m, 1e9).ore).toBe(M.OFFLINE_CAP * M.ORE_PER_SEC)
