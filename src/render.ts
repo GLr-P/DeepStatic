@@ -1,6 +1,6 @@
 // WebGL2 renderer. Draws the world small (one texel per art pixel), adds glow, then scales it up to the screen.
 import { fmt } from './format'
-import { buildAtlas, buildCity, GEM_RGB, type Spr } from './art'
+import { buildAtlas, buildCity, GEM_RGB, METAL_RGB, type Spr } from './art'
 import * as M from './core/mine'
 import * as S from './shaders'
 
@@ -14,14 +14,17 @@ interface Target { tex: WebGLTexture; fb: WebGLFramebuffer; w: number; h: number
 
 /** Height of the ground at x (same formula as in the terrain shader). */
 export function groundY(x: number) {
-  const t = Math.min(1, Math.max(0, x < 0 ? (-x - 80) / 220 : (x - 390) / 170)), a = t * t * (3 - 2 * t)
+  const t = Math.min(1, Math.max(0, x < 0 ? (-x - 80) / 220 : (x - 570) / 170)), a = t * t * (3 - 2 * t)
   return Math.floor(a * (-14 * Math.sin(x * 0.011 + 1) - 9 * Math.sin(x * 0.027 + 2.3) - 3 * Math.sin(x * 0.071)))
 }
 /** Where each building stands: left edge and size (world pixels). */
-export const TAG = { drill: { x: 0, y: -141 }, forge: { x: 165, y: -82 }, jeweler: { x: 276, y: -76 } }
+export const TAG = { drill: { x: 0, y: -141 }, forge: { x: 165, y: -82 }, jeweler: { x: 276, y: -76 }, armory: { x: 456, y: -86 } }
 /** Where each count is scraped into its building, and the little menu plate beside it. */
-export const MARK = { drill: { x: -84, y: -20, bx: -50, by: -27 }, forge: { x: 130, y: -37, bx: 189, by: -46 }, jeweler: { x: 261, y: -47, bx: 304, by: -47 } }
-export const PLACE = { forge: { x: 126, w: 78, h: 78 }, jeweler: { x: 232, w: 88, h: 70 } }
+export const MARK = { drill: { x: -84, y: -20, bx: -50, by: -27 }, forge: { x: 130, y: -37, bx: 189, by: -46 }, jeweler: { x: 261, y: -47, bx: 304, by: -47 }, armory: { x: 437, y: -59, bx: 490, by: -59 } }
+export const PLACE = { forge: { x: 126, w: 78, h: 78 }, jeweler: { x: 232, w: 88, h: 70 }, armory: { x: 404, w: 104, h: 80 } }
+/** Each building's neon. */
+const NEON = { drill: [0.26, 0.86, 1], forge: [1, 0.42, 0.12], jeweler: [1, 0.26, 0.78], armory: [0.24, 1, 0.6], violet: [0.55, 0.36, 1] }
+const METAL = METAL_RGB.map((c) => c.map((v) => v / 255))
 const rand = (a: number, b: number) => a + Math.random() * (b - a)
 
 export class Renderer {
@@ -54,8 +57,8 @@ export class Renderer {
   private haul = 9
   private touched = false
   /** How far each building has risen, 0 to 1. */
-  private risen = { forge: 1, jeweler: 1 }
-  private built = { forge: false, jeweler: false }
+  private risen = { forge: 1, jeweler: 1, armory: 1 }
+  private built = { forge: false, jeweler: false, armory: false }
   private w = 1
   private h = 1
 
@@ -195,12 +198,12 @@ export class Renderer {
       const low = Math.max(groundY(x - q.w * 0.35), groundY(x), groundY(x + q.w * 0.35))
       this.props.push({ s, x: Math.round(x - q.w / 2), y: low - q.h + 2, flip: r() > 0.5 })
     }
-    for (const dir of [-1, 1]) for (let x = dir < 0 ? 150 : 408; x < 1010; x += 30 + r() * 54) {
+    for (const dir of [-1, 1]) for (let x = dir < 0 ? 150 : 600; x < 1010; x += 30 + r() * 54) {
       const k = r()
       put(k < 0.36 ? 'tree' + Math.floor(r() * 4) : k < 0.46 ? 'ruin0' : k < 0.56 ? 'ruin1' : k < 0.68 ? 'slab' : k < 0.94 ? 'rock' + Math.floor(r() * 3) : 'sign', x * dir)
     }
-    put('sign', -112); put('tree1', -134); put('rock1', 402); put('rock0', -122)
-    for (const x of [-98, 104, 218, -330, 378, -610, 640, -880, 900]) put('lamp', x)
+    put('sign', -112); put('tree1', -134); put('rock1', 584); put('rock0', -122)
+    for (const x of [-98, 104, 218, -330, 386, -610, 572, -880, 900]) put('lamp', x)
     for (let x = -1010; x < 1010; x += 5 + r() * 16) if (Math.abs(x) > 60) this.props.push({ s: 'grass' + Math.floor(r() * 3), x: Math.round(x), y: groundY(x + 4) - 6, flip: r() > 0.5 })
   }
 
@@ -224,8 +227,8 @@ export class Renderer {
     c.y = Math.min(LIMIT.bottom - hh, Math.max(LIMIT.top + hh, c.y))
   }
   /** Tell the camera what exists, so the home view can include it. */
-  setBuilt(m: M.Mine) { this.built = { forge: m.forge, jeweler: m.jeweler } }
-  private get right() { return this.built.jeweler ? 386 : this.built.forge ? 325 : 107 }
+  setBuilt(m: M.Mine) { this.built = { forge: m.forge, jeweler: m.jeweler, armory: m.armory } }
+  private get right() { return this.built.armory ? 578 : this.built.jeweler && this.built.forge ? 516 : this.built.jeweler ? 386 : this.built.forge ? 325 : 107 }
   /** True when the drill and the shops don't fit on screen together (phones). */
   get narrow() { return this.right > 107 && this.w / (this.right + 107) < 1.5 }
   get atDrill() { return Math.abs(this.want.x) < 60 }
@@ -236,11 +239,17 @@ export class Renderer {
     this.clamp(this.want)
     if (now) this.cam = { ...this.want }
   }
-  /** The shops, close up. */
-  town() {
-    const r = Math.max(220, this.right)
-    this.want = { x: (118 + r) / 2, y: 10, zoom: Math.min(this.h / 260, this.w / (r - 112)) }
+  /** The shops, close up: the forge and jeweler, or the weaponsmith. */
+  town(b?: M.Building) {
+    const [l, r] = b === 'armory' ? [396, 578] : [118, this.built.jeweler ? 386 : 325]
+    this.want = { x: (l + r) / 2, y: 10, zoom: Math.min(this.h / 260, this.w / (r - l + 6)) }
     this.clamp(this.want)
+  }
+  /** The next place to look at on a phone: drill, shops, weaponsmith, and round again. */
+  nextStop() {
+    if (this.narrow && this.atDrill) this.town()
+    else if (this.narrow && this.built.armory && Math.abs(this.want.x - 252) < 60) this.town('armory')
+    else this.home()
   }
   /** A new building climbs out of the ground. */
   raise(b: M.Building) {
@@ -336,10 +345,16 @@ export class Renderer {
     this.spr(name + (moving ? 1 + (Math.floor(this.t * 7 + x * 0.01) % 4) : 0), x - 8, groundY(x) - 22, { flip: left })
   }
   /** Lights up a building's scraped count for a moment. */
-  private flash = { drill: 0, forge: 0, jeweler: 0 }
+  private flash = { drill: 0, forge: 0, jeweler: 0, armory: 0 }
   ping(b: M.Place) { this.flash[b] = 1 }
   /** Something can be bought here, so the menu plate's dots glow. */
-  can = { drill: false, forge: false, jeweler: false }
+  can = { drill: false, forge: false, jeweler: false, armory: false }
+  /** A neon tube and the light it throws. */
+  private tube(x: number, y: number, w: number, h: number, c: number[], k = 1) {
+    this.spr('dot', x, y, { w, h, tint: c.map((v) => v * (0.35 + 0.55 * k) + 0.08), glow: 0.3 * k })
+    const n = Math.max(1, Math.round(Math.max(w, h) / 32))
+    for (let i = 0; i < n; i++) this.light(x + (w * (i + 0.5)) / n, y + (h * (i + 0.5)) / n, 44, c, (y === 0 ? 0.5 : 0.3) * k) // softer on the pale walls than on the ground
+  }
   private scrape(x: number, y: number, icon: string, text: string, glow: number) {
     let i = 0
     for (const ch of [icon, ...text]) {
@@ -348,15 +363,18 @@ export class Renderer {
       this.spr('cut' + ch, x, y + (i ? i % 2 : 0), glow > 0.02 ? { glow, tint: [1 + glow * 3, 1 + glow * 3, 1 + glow * 3] } : {})
       x += q.w + (i++ ? 0 : 2)
     }
+    return x
   }
   private marks(dt: number, m: M.Mine) {
-    for (const b of ['drill', 'forge', 'jeweler'] as const) {
+    for (const b of ['drill', 'forge', 'jeweler', 'armory'] as const) {
       const q = MARK[b], f = (this.flash[b] *= Math.exp(-dt * 4)) * 0.5
       if (b !== 'drill' && (!m[b] || this.risen[b] < 1)) continue
       if (b === 'drill') {
-        this.scrape(q.x, q.y - (m.rareFound ? 0 : -4), 'ore', fmt(Math.floor(m.ore)), 0)
+        this.scrape(q.x, q.y - (m.rareFound ? 0 : -4), 'ore', fmt(Math.floor(m.ore[m.vein])), 0)
+        this.spr('dot', q.x - 3, q.y - (m.rareFound ? 0 : -4) + 1, { w: 2, h: 5, tint: METAL[m.vein].map((v) => v * 0.8), glow: 0.12 })
         if (m.rareFound) this.scrape(q.x, q.y + 9, 'static', fmt(m.rare), f)
-      } else if (b === 'forge') this.scrape(q.x, q.y, 'bar', String(m.bars), f)
+      } else if (b === 'forge') this.spr('dot', this.scrape(q.x, q.y, 'bar', String(m.bars[m.melt]), f) + 1, q.y + 1, { w: 2, h: 5, tint: METAL[m.melt].map((v) => v * 0.8), glow: 0.12 })
+      else if (b === 'armory') this.scrape(q.x, q.y, 'gear', String(m.goods.length), f)
       else this.scrape(q.x, q.y, 'gem', fmt(m.gems), f)
       this.spr(this.can[b] ? 'morelit' : 'more', q.bx, q.by, { em: 0.15 })
     }
@@ -364,8 +382,9 @@ export class Renderer {
   /** The street: forge, runner, jeweler, customers (all abstract creatures, no people). */
   private street(dt: number, m: M.Mine) {
     const t = this.t
-    for (const b of ['forge', 'jeweler'] as const) {
+    for (const b of M.BUILDINGS) {
       const p = PLACE[b]
+      if (!m[b] && !M.offered(m, b)) continue
       this.risen[b] = Math.min(1, this.risen[b] + dt / 1.1)
       if (!m[b]) { // the plan, standing where it would go
         const ok = m.gems >= M.BUILD_COST[b]
@@ -377,6 +396,9 @@ export class Renderer {
     }
     if (m.forge && this.risen.forge >= 1) {
       const x = PLACE.forge.x, on = m.smelt >= 0, fl = 0.85 + Math.random() * 0.3
+      const hum = on ? 0.9 + 0.1 * Math.sin(t * 7) : 0.45
+      this.tube(x + 27, -48, 49, 1, NEON.forge, hum); this.tube(x, 0, 78, 1, NEON.forge, hum * 0.8)
+      this.spr('neonflame', x + 11, -62 + (on && t % 0.5 < 0.25 ? 1 : 0), { tint: [hum, hum, hum], em: 0.6 * hum }); this.light(x + 15, -56, 34, NEON.forge, 0.5 * hum)
       this.spr('fire' + (Math.floor(t * 9) % 3), x + 38, -15 + (on ? 0 : 5), { h: on ? 11 : 6, em: on ? 0.8 : 0.4 })
       this.light(x + 43, -12, on ? 66 : 40, [1.5, 0.66, 0.2], (on ? 0.42 : 0.28) * fl)
       this.light(x + 15, -22, 30, [1.2, 0.65, 0.25], 0.14)
@@ -391,18 +413,22 @@ export class Renderer {
       for (const k of [0.12, 0.45, 0.78]) this.spr('link', x + 58 + (mx - x - 54) * k - 2, -17 + (my + 17) * k - Math.sin(k * 3.14) * (on ? 7 : 4) + Math.sin(t * 3 + k * 5) * 0.7)
       this.spr('mould', mx, my, { em: 0.6 })
       if (press) { this.light(x + 69, -11, 20, [1.4, 0.6, 0.2], 0.3); if (Math.random() < dt * 5) this.sparks(x + 69 + rand(-6, 6), -12, [1, 0.72, 0.3], 1) }
-      for (let i = 0; i < Math.min(12, m.bars); i++) this.spr('bar', x + 3 + (i % 3) * 9, -5 - Math.floor(i / 3) * 4)
+      m.bars.forEach((n, k) => { for (let i = 0; i < Math.min(3, n); i++) this.spr('bar' + k, x + 4 + k * 5, -12 - i * 3) })
+      this.spr('crate', x + 1, -9)
       this.gauge(x + 34, -44, 22, on ? m.smelt / M.smeltSec(m) : 0, [1, 0.6, 0.2])
       this.spr('cutore', x + 3, -46)
-      this.lamp(x + 15, -45, on ? 'off' : m.bars < M.maxBars(m) ? 'red' : 'off')
-      this.lamp(x + 25, -36, m.bars >= M.maxBars(m) ? 'amber' : 'off')
+      this.lamp(x + 15, -45, on ? 'off' : m.bars[m.melt] < M.maxBars(m) ? 'red' : 'off')
+      this.lamp(x + 25, -36, m.bars[m.melt] >= M.maxBars(m) ? 'amber' : 'off')
       if (on && Math.random() < dt * 4) this.part({ x: x + 15 + rand(-3, 3), y: -80, vx: rand(4, 10), vy: rand(-18, -11), g: 0, life: rand(2, 3.4), puff: true, c: [0.62, 0.58, 0.6] })
     }
     if (m.jeweler && this.risen.jeweler >= 1) {
       const x = PLACE.jeweler.x, on = m.craft >= 0
+      this.tube(x + 1, -50, 34, 1, NEON.jeweler); this.tube(x + 57, -50, 30, 1, NEON.jeweler); this.tube(x, 0, 88, 1, NEON.jeweler, 0.8)
+      this.tube(x + 7, -34, 1, 32, NEON.violet, 0.7); this.tube(x + 82, -34, 1, 32, NEON.violet, 0.7)
       this.spr('gemmer' + (t % 1.2 < 0.6 ? 2 : 0), x + 47, -31 + (on ? Math.round(Math.sin(t * 9)) : 0))
       this.spr('counter', x + 30, -13)
-      for (let i = 0; i < m.stock; i++) this.spr('bar', x + 34, -18 - i * 4)
+      for (let i = 0; i < m.stock; i++) this.spr('bar0', x + 34, -19 - i * 3)
+      this.spr('tray', x + 32, -17)
       if (on) { this.spr('crucible', x + 63, -19, { em: 0.7 }); this.light(x + 67, -18, 34, [1.5, 0.8, 0.3], 0.8 + Math.random() * 0.3); if (Math.random() < dt * 9) this.sparks(x + 67, -19, [1, 0.8, 0.45], 1) }
       m.rings.slice(0, 7).forEach((k, i) => this.spr('ring' + k, x + 32 + i * 6, -8, { em: 0.45 }))
       this.light(x + 55, -28, 46, [1.1, 0.8, 0.55], 0.32)
@@ -415,6 +441,34 @@ export class Renderer {
       // the big gem flashes when it's waiting for a click
       if (!m.autoOn && M.jewelerState(m) === 'ready') this.light(x + 46, -62, 40, [1.2, 0.35, 0.95], 0.3 + 0.3 * Math.sin(t * 2.5))
     }
+    if (m.armory && this.risen.armory >= 1) {
+      const x = PLACE.armory.x, j = m.job, done = j ? (j.t - M.FETCH_SEC) / M.gearSec(m) : -1, on = done >= 0
+      const buzz = Math.sin(t * 31) * Math.sin(t * 2.3) > 0.9 ? 0.5 : 1
+      this.tube(x + 2, -49, 100, 1, NEON.armory, 0.9); this.tube(x, 0, 104, 1, NEON.armory, 0.8)
+      this.tube(x + 60, -45, 1, 43, NEON.violet, 0.8); this.tube(x + 98, -45, 1, 43, NEON.violet, 0.8)
+      this.light(x + 56, -70, 62, NEON.armory, 0.34 * buzz); this.light(x + 26, -70, 40, NEON.violet, 0.3)
+      this.light(x + 33, -34, 34, [0.6, 0.8, 1], 0.4)
+      const step = Math.min(15, 28 / Math.max(1, m.goods.length - 1))
+      m.goods.forEach((k, i) => this.spr('gear' + k, x + 9 + i * step, -43 + (i % 2), { em: 0.5 }))
+      this.spr('armorer' + (t % 1.4 < 0.7 ? 0 : 1), x + 62, -26 + Math.round(Math.sin(t * 2) * 1.2))
+      this.spr('plinth', x + 79, -6)
+      if (j && on) { // the piece grows out of light above the plinth
+        const y = -30 + Math.round(Math.sin(t * 2.6) * 1.2)
+        this.spr('gear' + j.gear, x + 77, y, { tint: [0.3, 1, 0.65], glow: 0.18, a: -1 })
+        this.spr('gear' + j.gear, x + 77, y, { em: 0.6, a: Math.min(0.99, done) })
+        this.light(x + 87, -16, 32, NEON.armory, 0.55 + 0.15 * Math.sin(t * 11))
+        const scan = y + 19 - Math.floor(((t * 0.8) % 1) * 19)
+        this.spr('dot', x + 78, scan, { w: 18, h: 1, tint: NEON.armory, glow: 0.3, a: 0.6 })
+        if (Math.random() < dt * 7) this.sparks(x + 87 + rand(-6, 6), scan, NEON.armory, 1)
+      }
+      this.gauge(x + 4, -58, 19, on ? done : 0, NEON.armory)
+      this.lamp(x + 26, -58, m.goods.length >= M.maxGoods(m) ? 'amber' : 'off')
+      // his own robot: over to the forge, back with the metal, then home beside the door
+      const home = x - 7, bench = x + 68, far = M.SPOT.forge + 6, q = j ? j.t / M.FETCH_SEC : 9, leg = (home - far) / (home - far + bench - far)
+      const rx = q < leg ? home + (far - home) * (q / leg) : q < 1 ? far + (bench - far) * ((q - leg) / (1 - leg)) : j ? Math.max(home, bench - (j.t - M.FETCH_SEC) * 34) : home
+      this.walker('runner', rx, rx !== home || q < 1, q < leg || q >= 1)
+      if (j && q >= leg && q < 1) this.spr('bar' + M.GEAR[j.gear].bars.findIndex((n) => n > 0), rx - 4, -17 - (Math.floor(t * 7) % 2))
+    }
     if (m.forge && m.jeweler) {
       const r = m.runner
       this.walker('runner', r.x, r.leg !== 'load', r.leg === 'back')
@@ -422,7 +476,7 @@ export class Renderer {
     }
     for (const c of m.customers) {
       this.walker('cust' + c.look, c.x, c.state !== 'wait', c.state !== 'out')
-      if (c.state === 'out') { this.spr('ring' + c.ring, c.x + 7, groundY(c.x) - 11, { em: 0.5 }) }
+      if (c.state === 'out') this.spr(c.shop === 'armory' ? 'gear' + c.item : 'ring' + c.item, c.x + (c.shop === 'armory' ? 0 : 7), groundY(c.x) - (c.shop === 'armory' ? 25 : 11), { em: 0.5 })
     }
   }
 
@@ -446,7 +500,7 @@ export class Renderer {
     const turn = 16 - Math.floor(this.spin), top = this.cam.y - this.h / 2 / this.cam.zoom - 20, foot = Math.min(LIMIT.bottom + 8, this.cam.y + this.h / 2 / this.cam.zoom + 20)
     const hoist = Math.sin(t * 1.3) * 7
     for (let y = Math.max(-4, Math.floor((top + 4) / 16) * 16 - 4); y < foot; y += 16) this.spr('auger', -7, y, { sy: turn, sh: 16 })
-    for (let k = Math.max(0, Math.floor(top / 18)); k * 18 < foot + 18; k++) { const y = (k - orePhase) * 18; if (y > -6) this.spr('ore' + (k % 3), k % 2 ? 3 : -8, y, { em: 0.35 }) }
+    for (let k = Math.max(0, Math.floor(top / 18)); k * 18 < foot + 18; k++) { const y = (k - orePhase) * 18; if (y > -6) this.spr('ore' + m.vein + (k % 3), k % 2 ? 3 : -8, y, { em: 0.35 }) }
     for (let k = 0, y = 26; y < LIMIT.bottom; k++, y += 42) if (y > top - 60 && y < foot + 60) { const x = k % 2 ? 12 : -16; this.spr('wall', x, y); this.light(x + 2, y + 3, 58, [1.25, 0.74, 0.25], 1 + this.kick * 0.6) }
 
     // rig
@@ -457,7 +511,14 @@ export class Renderer {
     this.spr('auger', -7, -56 + hoist, { sy: turn, sh: 32 }); this.spr('auger', -7, -24 + hoist, { sy: turn, sh: 24 })
     this.spr('block', -10, -70 + hoist)
     this.spr('chute', 22, -46)
-    if (orePhase < 0.55) { const q = orePhase / 0.55; this.spr('ore1', 24 + q * 34, -48 + q * 15 - Math.sin(q * 3.14) * 4, { em: 0.5 }) }
+    // neon: the roofline, the foot of the base, and pulses running down the legs into the ground
+    this.tube(-90, -41, 40, 1, NEON.drill, 0.8); this.tube(-58, 0, 50, 1, NEON.drill, 0.8); this.tube(8, 0, 50, 1, NEON.drill, 0.8)
+    for (let i = 0; i < 9; i++) {
+      const f = i / 8, k = 0.25 + 0.75 * Math.max(0, 1 - (((t * 0.9 - f) % 1) + 1) % 1 * 2.2), x = 21.5 + 9.5 * f, y = -110 + 90 * f
+      for (const q of [-x, x - 1]) { this.spr('dot', q, y, { w: 1, h: 6, tint: NEON.drill.map((v) => v * (0.3 + 0.7 * k)), glow: 0.3 * k }); if (i % 2) this.light(q, y + 3, 30, NEON.drill, 0.4 * k) }
+    }
+    this.light(73, -46, 40, METAL[m.vein], 0.35)
+    if (orePhase < 0.55) { const q = orePhase / 0.55; this.spr('ore' + m.vein + '1', 24 + q * 34, -48 + q * 15 - Math.sin(q * 3.14) * 4, { em: 0.5 }) }
     this.spr('base', -58, -12)
     this.rising = this.rising.map((y) => y - dt * 95).filter((y) => {
       if (y > -44) { this.spr('static', -5, y, { em: 0.7 + Math.random() * 0.3 }); this.light(0, y + 4, 54, [1.2, 1.35, 1.6], 0.9 + Math.random() * 0.5); if (Math.random() < dt * 30) this.sparks(rand(-4, 4), y + 5, [0.85, 0.94, 1], 1); return true }

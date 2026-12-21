@@ -3,7 +3,7 @@
 
 /** Terrain texture: covers x -1024..1024, y -128..896. */
 export const TERRAIN = { w: 2048, h: 1024, x: -1024, y: -128 }
-export const MAX_LIGHTS = 80
+export const MAX_LIGHTS = 96
 /** How deep the dirt goes before solid rock. */
 export const DIRT = 120
 /** The one big cave, running the whole width of the world: middle depth and half height. */
@@ -23,7 +23,7 @@ float fbm(vec2 p){ float a=.5, s=0.; for(int i=0;i<4;i++){ s+=a*vn(p); p=p*2.03+
 `
 
 const CAVES = `
-float ground(float x){ float a=x<0.?smoothstep(80.,300.,-x):smoothstep(390.,560.,x);
+float ground(float x){ float a=x<0.?smoothstep(80.,300.,-x):smoothstep(570.,740.,x);
   return floor(a*(-14.*sin(x*.011+1.)-9.*sin(x*.027+2.3)-3.*sin(x*.071))); }
 // Signed distance to the great cave in pixels, negative inside. Lumpy, with stone teeth above and below.
 float cave(vec2 p){
@@ -162,7 +162,8 @@ export const GROUND_STEPS = [
     if(o.z>.62-.3*rich && o.x<size){
       float hot = 1.-o.x/size; vec2 fc=floor(p/2.);
       float facet = floor((hot*.7+h1(fc)*.45)*3.)/3.;
-      col = mix(vec3(.50,.27,.08), vec3(1.,.80,.32), facet); em = facet>.6 ? .5 : .12; hgt=1.6-o.x*1.4; }
+      float kd=vn(p*.0075+77.); vec3 hi=kd<.42?vec3(1.,.80,.32):kd<.54?vec3(.62,.82,1.):kd<.66?vec3(.36,.95,.60):vec3(.72,.48,1.);
+      col = mix(hi*vec3(.45,.32,.28), hi, facet); em = facet>.6 ? .5 : .12; hgt=1.6-o.x*1.4; }
     else col = mix(col, col*vec3(1.25,.95,.62), rich); }
 
   // static ore: rare white crystals, only deep down
@@ -322,6 +323,8 @@ void main(){
   layer(c,em,city(uCity0,p,.12,6.),vec3(.285,.285,.325),.50,p,1.);
   layer(c,em,city(uCity1,p,.28,10.),vec3(.205,.205,.24),.26,p,2.);
   layer(c,em,city(uCity2,p,.52,16.),vec3(.125,.125,.15),.06,p,3.);
+  // lamps and neon hang in the smog
+  c+=light(p+.5,vec3(0.,0.,1.),vec3(0.))*.085;
   // low mist drifting in front of the ruins
   float mi=fbm(vec2((p.x-uCam.x*.3)*.011-uT*.012,p.y*.03+uT*.004));
   float mm=smoothstep(-85.,5.,p.y)*smoothstep(.3,.75,mi);

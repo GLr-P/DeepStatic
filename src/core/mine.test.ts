@@ -10,7 +10,7 @@ describe('mine', () => {
   it('drills ore over time', () => {
     const m = M.newMine()
     run(m, 60)
-    expect(m.ore).toBeCloseTo(60 * M.ORE_PER_SEC, 3)
+    expect(m.ore[0]).toBeCloseTo(60 * M.ORE_PER_SEC, 3)
   })
   it('puts the first gem by the drill, the rest anywhere in solid rock, up to the cap', () => {
     const m = M.newMine()
@@ -36,7 +36,7 @@ describe('mine', () => {
   it('gives ore for clicking the drill', () => {
     const m = M.newMine()
     for (let i = 0; i < 5; i++) M.tapDrill(m)
-    expect(m.ore).toBe(5 * M.ORE_PER_TAP)
+    expect(m.ore[0]).toBe(5 * M.ORE_PER_TAP)
   })
   it('digs up static ore now and then, more often with the sensor', () => {
     const m = M.newMine()
@@ -56,14 +56,14 @@ describe('mine', () => {
   })
   it('sells extra ore in lots and leaves the forge its share', () => {
     const m = M.newMine()
-    m.ore = 127.5
+    m.ore[0] = 127.5
     expect(M.sellOre(m)).toBe(12)
-    expect(m.ore).toBeCloseTo(7.5)
+    expect(m.ore[0]).toBeCloseTo(7.5)
     expect(M.sellOre(m)).toBe(0)
     m.forge = true
-    m.ore = 127.5
+    m.ore[0] = 127.5
     expect(M.sellOre(m)).toBe(7)
-    expect(m.ore).toBeCloseTo(57.5)
+    expect(m.ore[0]).toBeCloseTo(57.5)
     expect(m.money).toBe(19)
   })
   it('sells upgrades for cash, only where there is a building, up to their limit', () => {
@@ -79,15 +79,15 @@ describe('mine', () => {
     m.forge = true
     for (let i = 0; i < 100; i++) M.buyUpgrade(m, 'moulds')
     expect(M.maxed(m, 'moulds')).toBe(true)
-    expect(M.barOre(m)).toBe(5)
+    expect(M.barOre(m)).toBe(6)
     const again = M.loadMine(JSON.parse(JSON.stringify(m)))
     expect(again.up).toEqual(m.up)
   })
   it('every upgrade makes its number better', () => {
-    const read = (m: M.Mine) => [M.perSec(m), M.perTap(m), M.gemSpeed(m), M.staticChance(m), -M.smeltSec(m), -M.barOre(m), M.maxBars(m), M.ringPrice(m), -M.craftSec(m), M.maxRings(m)]
+    const read = (m: M.Mine) => [M.perSec(m), M.perTap(m), M.gemSpeed(m), M.staticChance(m), -M.smeltSec(m), -M.barOre(m), M.maxBars(m), M.ringPrice(m), -M.craftSec(m), M.maxRings(m), -M.gearSec(m), M.gearPrice(m, 0), M.maxGoods(m)]
     M.UPGRADES.forEach((u, i) => {
       const m = M.newMine(), before = read(m)
-      m.forge = m.jeweler = true
+      m.forge = m.jeweler = m.armory = true
       m.money = 1e6
       expect(M.buyUpgrade(m, u.id)).toBe(true)
       expect(read(m)[i]).toBeGreaterThan(before[i])
@@ -127,8 +127,8 @@ describe('mine', () => {
     expect(M.makeRing(m)).toBe(false)
     expect(m.gems).toBe(80)
     expect(m.stock).toBe(M.MAX_STOCK)
-    expect(m.bars).toBe(M.MAX_BARS)
-    expect(m.ore).toBeGreaterThan(500)
+    expect(m.bars[0]).toBe(M.MAX_BARS)
+    expect(m.ore[0]).toBeGreaterThan(500)
   })
   it('makes rings by itself once bought, only while switched on', () => {
     const m = M.newMine()
@@ -163,11 +163,68 @@ describe('mine', () => {
     const m = M.newMine()
     m.gems = 20
     M.build(m, 'forge'); M.build(m, 'jeweler')
-    m.bars = 1
+    m.bars[0] = 1
     M.tick(m, 0.1)
     expect(m.runner.leg).toBe('go')
     const a = M.loadMine(JSON.parse(JSON.stringify(m)))
     expect([a.forge, a.jeweler, a.stock]).toEqual([true, true, 1])
+  })
+  it('opens veins in order, then digs and smelts the chosen metal', () => {
+    const m = M.newMine()
+    m.forge = true
+    m.money = 1000
+    expect(M.digVein(m, 2)).toBe(false) // iron comes first
+    expect(M.smeltNext(m, 1)).toBe(false)
+    expect(M.digVein(m, 1)).toBe(true)
+    expect([m.money, m.veins, m.vein]).toEqual([850, 2, 1])
+    expect(M.digVein(m, 2)).toBe(false) // needs gems too
+    M.smeltNext(m, 1)
+    run(m, 60)
+    expect(m.ore[0]).toBe(0)
+    expect(m.bars[0]).toBe(0)
+    expect(m.bars[1]).toBeGreaterThan(1)
+    expect(M.digVein(m, 0)).toBe(true)
+    expect(m.money).toBe(850) // going back is free
+  })
+  it('finishes the bar in the furnace when the metal is switched', () => {
+    const m = M.newMine()
+    m.forge = true; m.veins = 2; m.ore = [10, 0, 0, 0]; m.vein = 1
+    M.tick(m, 0.1)
+    M.smeltNext(m, 1)
+    run(m, 9)
+    expect(m.bars).toEqual([1, 0, 0, 0])
+  })
+  it('makes gear to keep or to sell, and customers buy it', () => {
+    const m = M.newMine()
+    m.gems = 25
+    expect(M.build(m, 'armory')).toBe(false) // after the other two
+    m.forge = m.jeweler = true
+    expect(M.build(m, 'armory')).toBe(true)
+    expect(M.makeGear(m, 0, true)).toBe(false)
+    m.bars[1] = 5; m.vein = 0; m.ore = [0, 0, 0, 0]
+    expect(M.makeGear(m, 0, true)).toBe(true)
+    expect(M.gearState(m, 0, false)).toBe('busy')
+    expect(m.bars[1]).toBe(3)
+    run(m, 22)
+    expect([m.own[0], m.goods.length, m.money]).toEqual([1, 0, 0])
+    expect(M.makeGear(m, 0, false)).toBe(true)
+    const again = M.loadMine(JSON.parse(JSON.stringify(m)))
+    expect([again.armory, again.own[0], again.job]).toEqual([true, 1, m.job])
+    run(m, 60)
+    expect([m.own[0], m.goods.length, m.money]).toEqual([1, 0, M.GEAR[0].price])
+  })
+  it('stops selling orders when the rack is full, but not keeping', () => {
+    const m = M.newMine()
+    m.armory = true
+    m.bars = [5, 5, 5, 5]
+    m.goods = Array(M.MAX_GOODS).fill(0)
+    expect([M.gearState(m, 0, false), M.gearState(m, 0, true)]).toEqual(['full', 'ok'])
+  })
+  it('caps every upgrade low and pays back levels bought before the caps', () => {
+    for (const u of M.UPGRADES) expect(u.max).toBeLessThanOrEqual(5)
+    const m = M.loadMine({ ore: 40, bars: 3, forge: true, money: 10, up: { motor: 7 } })
+    expect([m.ore[0], m.bars[0], m.up.motor]).toEqual([40, 3, 5])
+    expect(m.money).toBe(10 + Math.round(50 * 1.6 ** 5) + Math.round(50 * 1.6 ** 6))
   })
   it('caps time away and survives bad saves', () => {
     const m = M.newMine()
@@ -175,6 +232,6 @@ describe('mine', () => {
     expect(M.offline(m, -5).ore).toBe(0)
     expect(M.loadMine({ ore: 'x', gems: NaN, field: [null, { x: 40 }] })).toEqual(M.newMine())
     const again = M.loadMine(JSON.parse(JSON.stringify(m)))
-    expect(again.ore).toBe(m.ore)
+    expect(again.ore).toEqual(m.ore)
   })
 })

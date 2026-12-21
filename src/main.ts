@@ -1,5 +1,5 @@
 import './style.css'
-import { GEM_RGB, spriteUrl } from './art'
+import { GEM_RGB, METAL_RGB, spriteUrl } from './art'
 import * as M from './core/mine'
 import { frameStep } from './core/time'
 import { fmt, fmtTime } from './format'
@@ -38,12 +38,13 @@ const gemUrl = GEM_RGB.map((_, i) => spriteUrl(view.atlas.canvas, s['gem' + i]))
 
 // ------------------------------------------------------------------ counts on the buildings
 // The counts are scraped into the walls (drawn by the renderer); the overview menu lists them all.
-const PLACES = ['drill', 'forge', 'jeweler'] as const
+const PLACES = ['drill', 'forge', 'jeweler', 'armory'] as const
+const NAME: Record<M.Place, string> = { drill: 'Drill', forge: 'Forge', jeweler: 'Jeweler', armory: 'Weaponsmith' }
 const spots = PLACES.map((b) => {
   const open = document.createElement('button')
   open.type = 'button'
   open.className = 'open'
-  open.setAttribute('aria-label', `${b[0].toUpperCase()}${b.slice(1)} info and upgrades`)
+  open.setAttribute('aria-label', `${NAME[b]} info and upgrades`)
   open.addEventListener('click', () => (shown === b ? closePanel() : openPanel(b)))
   $('hud').prepend(open)
   return { b, open }
@@ -65,11 +66,13 @@ let shown: Shown | null = null
 const shows = (b: M.Place) => shown === b || (shown === 'all' && (b === 'drill' || m[b]))
 const sec = (n: number) => `${n.toFixed(1)}s`
 const STATS: Record<Shown, () => [string, string][]> = {
-  all: () => [['Ore', `${fmt(Math.floor(m.ore))}  +${fmt(M.perSec(m))}/s`], ['Static ore', fmt(m.rare)], ['Gems', fmt(m.gems)],
-    ...(m.forge ? [['Ingots', `${m.bars} of ${M.maxBars(m)}`] as [string, string]] : []), ...(m.jeweler ? [['Rings ready', `${m.rings.length} of ${M.maxRings(m)}`] as [string, string]] : [])],
+  all: () => [['Digging', `${M.METALS[m.vein].name}  +${fmt(M.perSec(m))}/s`], ['Static ore', fmt(m.rare)], ['Gems', fmt(m.gems)],
+    ...(m.jeweler ? [['Rings ready', `${m.rings.length} of ${M.maxRings(m)}`] as [string, string]] : []),
+    ...(m.armory ? [['Gear kept', fmt(m.own.reduce((a, n) => a + n, 0))] as [string, string]] : [])],
   drill: () => [['Ore per second', fmt(M.perSec(m))], ['Ore per click', fmt(M.perTap(m))], ['A gem about every', sec((M.GEM_EVERY[0] + M.GEM_EVERY[1]) / 2 / M.gemSpeed(m))]],
-  forge: () => [['1 ingot takes', `${M.barOre(m)} ore`], ['Time per ingot', sec(M.smeltSec(m))], ['Ingots stored', `${m.bars} of ${M.maxBars(m)}`]],
-  jeweler: () => [['1 ring takes', '1 ingot + 1 gem'], ['Time per ring', sec(M.craftSec(m))], ['Ring price', `$${fmt(M.ringPrice(m))}`], ['Ingots here', `${m.stock} of ${M.MAX_STOCK}`], ['Rings ready', `${m.rings.length} of ${M.maxRings(m)}`]],
+  forge: () => [['1 ingot takes', `${M.barOre(m)} ore`], ['Time per ingot', sec(M.smeltSec(m))], ['Room for each metal', `${M.maxBars(m)} ingots`]],
+  jeweler: () => [['1 ring takes', '1 gold ingot + 1 gem'], ['Time per ring', sec(M.craftSec(m))], ['Ring price', `$${fmt(M.ringPrice(m))}`], ['Gold here', `${m.stock} of ${M.MAX_STOCK}`], ['Rings ready', `${m.rings.length} of ${M.maxRings(m)}`]],
+  armory: () => [['Now', m.job ? `${M.GEAR[m.job.gear].name} ${Math.floor((m.job.t / (M.FETCH_SEC + M.gearSec(m))) * 100)}%` : 'Waiting for an order'], ['For sale', `${m.goods.length} of ${M.maxGoods(m)}`], ['Time per piece', sec(M.FETCH_SEC + M.gearSec(m))]],
 }
 /** What an upgrade changes, read from the game itself one level on. */
 const VALUE: Record<M.UpgradeId, [string, (q: M.Mine) => string]> = {
@@ -78,12 +81,70 @@ const VALUE: Record<M.UpgradeId, [string, (q: M.Mine) => string]> = {
   sensor: ['static ore', (q) => `${+(M.staticChance(q) * 100).toFixed(1)}%`],
   heat: ['per ingot', (q) => sec(M.smeltSec(q))], moulds: ['ore per ingot', (q) => `${M.barOre(q)}`], rack: ['ingots stored', (q) => `${M.maxBars(q)}`],
   cut: ['per ring', (q) => `$${fmt(M.ringPrice(q))}`], hands: ['per ring', (q) => sec(M.craftSec(q))], counter: ['rings on show', (q) => `${M.maxRings(q)}`],
+  anvil: ['per piece', (q) => sec(M.FETCH_SEC + M.gearSec(q))], temper: ['prices', (q) => `+${q.up.temper * 10}%`], stand: ['pieces for sale', (q) => `${M.maxGoods(q)}`],
+}
+// Choices: the vein to dig, the metal to smelt, the piece to make.
+const url = (name: string, size: number) => spriteUrl(view.atlas.canvas, s[name], size)
+const nugUrl = M.METALS.map((_, k) => url('nug' + k, 16)), barUrl = M.METALS.map((_, k) => url('bar' + k, 11)), rareUrl = url('staticicon', 16)
+let design = 0
+function picks(id: string, n: number, img: (k: number) => string, name: (k: number) => string, act: (k: number) => void) {
+  return Array.from({ length: n }, (_, k) => {
+    const el = document.createElement('button')
+    el.type = 'button'
+    el.className = 'pick'
+    el.innerHTML = '<img alt=""><b></b><small></small>'
+    el.querySelector('img')!.src = img(k)
+    if (name(k)) el.querySelector('b')!.textContent = name(k); else el.querySelector('b')!.remove()
+    el.addEventListener('click', () => { act(k); update(); save() })
+    document.querySelector(`#${id} .picks`)!.append(el)
+    return { el, note: el.querySelector('small')! }
+  })
+}
+const digs = picks('p-dig', 4, (k) => nugUrl[k], (k) => M.METALS[k].name, (k) => { if (M.digVein(m, k)) view.sparks(0, -6, METAL_RGB[k].map((v) => v / 255), 30) })
+const melts = picks('p-smelt', 4, (k) => barUrl[k], (k) => M.METALS[k].name, (k) => M.smeltNext(m, k))
+const gears = picks('p-make', M.GEAR.length, (k) => url('gear' + k, 20), () => '', (k) => { design = k })
+gears.forEach((q, k) => q.el.setAttribute('aria-label', M.GEAR[k].name))
+for (const [id, keep] of [['make-sell', false], ['make-keep', true]] as const) $(id).addEventListener('click', () => {
+  if (!M.makeGear(m, design, keep)) return
+  view.sparks(PLACE.armory.x + 84, -50, [0.3, 1, 0.65], 16)
+  update()
+  save()
+})
+let costKey = ''
+function updatePicks() {
+  if (shows('drill')) digs.forEach((q, k) => {
+    const c = M.METALS[k], open = k < m.veins
+    q.note.textContent = open ? fmt(Math.floor(m.ore[k])) : `$${fmt(c.cash)}${c.gems ? `, ${c.gems} gems` : ''}`
+    q.el.setAttribute('aria-pressed', String(k === m.vein))
+    q.el.disabled = !open && !M.canOpen(m, k)
+  })
+  if (shows('forge')) melts.forEach((q, k) => {
+    q.note.textContent = k < m.veins ? `${m.bars[k]} of ${M.maxBars(m)}` : 'Not found yet'
+    q.el.setAttribute('aria-pressed', String(k === m.melt))
+    q.el.disabled = k >= m.veins
+  })
+  if (!shows('armory')) return
+  gears.forEach((q, k) => { q.note.textContent = m.own[k] ? `have ${m.own[k]}` : 'have 0'; q.el.setAttribute('aria-pressed', String(k === design)) })
+  const g = M.GEAR[design], info = $('make-info')
+  info.querySelector('b')!.textContent = g.name
+  info.querySelector('small')!.textContent = g.kind
+  const need: [string, string, number, number][] = [...g.bars.map((n, k) => [barUrl[k], `${M.METALS[k].name} ingots`, m.bars[k], n] as [string, string, number, number]), [gemUrl[0], 'Gems', m.gems, g.gems], [rareUrl, 'Static ore', m.rare, g.rare]]
+  const key = JSON.stringify(need.map((q) => q.slice(2)))
+  if (key !== costKey) {
+    costKey = key
+    $('make-cost').innerHTML = need.filter((q) => q[3]).map(([src, alt, have, n]) => `<span class="${have < n ? 'short' : ''}"><img src="${src}" alt="${alt}">${fmt(have)}/${n}</span>`).join('')
+  }
+  for (const [id, keep] of [['make-sell', false], ['make-keep', true]] as const) {
+    const st = M.gearState(m, design, keep), el = $(id) as HTMLButtonElement
+    el.disabled = st !== 'ok'
+    el.querySelector('span')!.textContent = st === 'busy' ? 'Working' : st === 'full' ? 'Rack full' : keep ? 'For later' : `$${fmt(M.gearPrice(m, design))}`
+  }
 }
 let rows: { u: M.Upgrade; el: HTMLButtonElement; lvl: HTMLElement; now: HTMLElement; cost: HTMLElement }[] = []
 let stats: HTMLElement[] = []
 function openPanel(b: Shown) {
   shown = b
-  $('p-name').textContent = b === 'all' ? 'Overview' : b[0].toUpperCase() + b.slice(1)
+  $('p-name').textContent = b === 'all' ? 'Overview' : NAME[b]
   $('p-stats').replaceChildren(...STATS[b]().flatMap(([k]) => {
     const dt = document.createElement('dt'), dd = document.createElement('dd')
     dt.textContent = k
@@ -106,12 +167,14 @@ function openPanel(b: Shown) {
     })
     return { u, el, lvl: el.querySelector('em')!, now: el.querySelector('small')!, cost: el.querySelector('span')! }
   })
-  $('p-sell').hidden = !shows('drill')
+  $('p-sell').hidden = $('p-dig').hidden = !shows('drill')
+  $('p-smelt').hidden = !shows('forge')
+  $('p-make').hidden = !shows('armory')
   $('p-auto').hidden = !shows('jeweler')
   $('p-ups').replaceChildren(...rows.flatMap((r, i) => {
     if (b !== 'all' || rows[i - 1]?.u.at === r.u.at) return [r.el]
     const head = document.createElement('h4')
-    head.textContent = r.u.at[0].toUpperCase() + r.u.at.slice(1)
+    head.textContent = NAME[r.u.at]
     return [head, r.el]
   }))
   $('panel').scrollTop = 0
@@ -126,17 +189,18 @@ function closePanel() {
 }
 function updatePanel() {
   for (const q of spots) {
-    view.can[q.b] = M.UPGRADES.some((u) => u.at === q.b && M.canUpgrade(m, u.id)) || (q.b === 'jeweler' && m.jeweler && !m.auto && m.gems >= M.AUTO_COST)
+    view.can[q.b] = M.UPGRADES.some((u) => u.at === q.b && M.canUpgrade(m, u.id)) || (q.b === 'jeweler' && m.jeweler && !m.auto && m.gems >= M.AUTO_COST) || (q.b === 'drill' && m.veins < 4 && M.canOpen(m, m.veins))
     q.open.setAttribute('aria-expanded', String(shown === q.b))
   }
   $('menu').classList.toggle('can', PLACES.some((b) => view.can[b]))
   $('menu').setAttribute('aria-expanded', String(shown === 'all'))
   if (!shown) return
   STATS[shown]().forEach(([, v], i) => { stats[i].textContent = v })
+  updatePicks()
   $('p-cash').textContent = `$${fmt(m.money)}`
   if (shows('drill')) {
-    const n = M.extraOre(m), kept = M.keptOre(m)
-    sellRow('sell-ore', fmt(n), kept ? `keeps ${kept} for the forge` : `$1 for ${M.ORE_LOT}`, n / M.ORE_LOT)
+    const n = M.extraOre(m).reduce((a, v) => a + v, 0), kept = M.keptOre(m)
+    sellRow('sell-ore', fmt(n), kept ? `keeps ${kept} of each metal` : `$1 for ${M.ORE_LOT}`, M.extraPay(m))
     sellRow('sell-static', fmt(m.rare), `$${M.STATIC_PRICE} each`, m.rare * M.STATIC_PRICE)
   }
   if (shows('jeweler')) {
@@ -149,7 +213,7 @@ function updatePanel() {
   }
   for (const r of rows) {
     const id = r.u.id, max = M.maxed(m, id), [unit, value] = VALUE[id]
-    r.lvl.textContent = `Lv ${m.up[id]}`
+    r.lvl.textContent = `${m.up[id]}/${r.u.max}`
     r.now.textContent = `${value(m)}${max ? '' : ` → ${value({ ...m, up: { ...m.up, [id]: m.up[id] + 1 } })}`} ${unit}`
     r.cost.textContent = max ? 'Max' : `$${fmt(M.upgradeCost(m, id))}`
     r.el.disabled = !M.canUpgrade(m, id)
@@ -188,8 +252,9 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePanel()
 const INFO: Record<M.Building, { name: string; text: string }> = {
   forge: { name: 'Forge', text: 'Smelts ore into ingots' },
   jeweler: { name: 'Jeweler', text: 'Ingots + gems into rings' },
+  armory: { name: 'Weaponsmith', text: 'Ingots into tools and weapons' },
 }
-const cards = (['forge', 'jeweler'] as const).map((b) => {
+const cards = M.BUILDINGS.map((b) => {
   const el = document.createElement('button')
   el.type = 'button'
   el.className = 'card'
@@ -203,7 +268,7 @@ function build(b: M.Building) {
   view.raise(b)
   view.setBuilt(m)
   if (shown === 'all') openPanel('all')
-  if (view.narrow) view.town(); else view.home()
+  if (view.narrow) view.town(b); else view.home()
   update()
   save()
 }
@@ -215,7 +280,7 @@ function tip(text: string) {
 }
 function about(b: M.Building) {
   if (!m[b]) { if (!M.canBuild(m, b)) tip(`${INFO[b].name}: ${m.gems} of ${M.BUILD_COST[b]} gems`); else build(b); return }
-  if (b === 'forge') { openPanel('forge'); return }
+  if (b !== 'jeweler') { openPanel(b); return }
   const q = M.jewelerState(m)
   if (M.makeRing(m)) { view.sparks(PLACE.jeweler.x + 67, -18, [1, 0.8, 0.45], 16); $('tip').hidden = true; update(); save() }
   else tip(q === 'busy' ? 'Already making a ring' : q === 'full' ? 'The counter is full. Sell some rings first' : q === 'gem' ? 'Needs a gem to make a ring' : 'Needs an ingot from the forge')
@@ -249,7 +314,7 @@ function update() {
   updatePanel()
   $('money').textContent = `$${fmt(m.money)}`
   for (const c of cards) {
-    c.el.hidden = m[c.b]
+    c.el.hidden = !M.offered(m, c.b)
     c.el.disabled = !M.canBuild(m, c.b)
     c.cost.textContent = `${Math.min(m.gems, M.BUILD_COST[c.b])}/${M.BUILD_COST[c.b]}`
   }
@@ -294,7 +359,7 @@ function target(x: number, y: number, touch: boolean): (() => void) | null {
   const p = view.toWorld(x, y), slack = (touch ? 14 : 4) / view.cam.zoom
   const g = gemAt(x, y, touch)
   if (g) return () => collect(g.id)
-  for (const b of ['forge', 'jeweler'] as const) { const q = PLACE[b]; if (p.x > q.x && p.x < q.x + q.w && p.y > -q.h && p.y < 0) return () => about(b) }
+  for (const b of M.BUILDINGS) { const q = PLACE[b]; if ((m[b] || M.offered(m, b)) && p.x > q.x && p.x < q.x + q.w && p.y > -q.h && p.y < 0) return () => about(b) }
   if (view.onDrill(p.x, p.y, slack)) return () => drill(x, y)
   return null
 }
@@ -341,7 +406,7 @@ canvas.addEventListener('wheel', (e) => {
 document.addEventListener('gesturestart', (e) => e.preventDefault())
 $('zin').addEventListener('click', () => view.zoomAt(1.5))
 $('zout').addEventListener('click', () => view.zoomAt(1 / 1.5))
-$('zhome').addEventListener('click', () => { if (view.narrow && view.atDrill) view.town(); else view.home() })
+$('zhome').addEventListener('click', () => { view.nextStop() })
 window.addEventListener('resize', () => view.resize())
 
 // ------------------------------------------------------------------ loop
@@ -357,7 +422,7 @@ function frame(t: number) {
   if (real > 2) {
     const r = M.offline(m, real)
     if (real > 120) {
-      $('away-text').innerHTML = `The drill ran for <b>${fmtTime(r.seconds)}</b> and dug <b>${fmt(r.ore)} ore</b>${r.rare ? ` and <b>${fmt(r.rare)} static ore</b>` : ''}.${r.money ? ` Rings sold for <b>$${fmt(r.money)}</b>.` : ''}`
+      $('away-text').innerHTML = `The drill ran for <b>${fmtTime(r.seconds)}</b> and dug <b>${fmt(r.ore)} ore</b>${r.rare ? ` and <b>${fmt(r.rare)} static ore</b>` : ''}.${r.money ? ` The shops sold <b>$${fmt(r.money)}</b> worth.` : ''}`
       $('away').hidden = false
     }
   } else {
@@ -365,6 +430,7 @@ function frame(t: number) {
       if (e.type === 'gem') view.reveal(e.gem.x, e.gem.y, e.gem.kind)
       else if (e.type === 'static') { view.strike(); view.ping('drill') }
       else if (e.type === 'ring') view.sparks(PLACE.jeweler.x + 54, -20, GEM_RGB[e.kind].map((v) => v / 255), 20)
+      else if (e.type === 'gear') { view.sparks(PLACE.armory.x + 87, -20, [0.3, 1, 0.65], 26); view.ping('armory'); if (e.keep) tip(`${M.GEAR[e.gear].name} finished. It's yours to keep`) }
       else if (e.type === 'sale') sold(e.x, e.paid)
       else if (e.type === 'drop') view.sparks(M.SPOT.jeweler, -8, [1, 0.7, 0.3], 8)
     }

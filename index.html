@@ -22,6 +22,17 @@
       <aside id="panel" hidden>
         <header><h2 id="p-name"></h2><button id="p-close" type="button" aria-label="Close">×</button></header>
         <dl id="p-stats"></dl>
+        <section id="p-dig"><h3>Digging for</h3><div class="picks"></div></section>
+        <section id="p-smelt"><h3>Smelting</h3><div class="picks"></div></section>
+        <section id="p-make">
+          <h3>Make</h3>
+          <div class="picks gear"></div>
+          <div id="make-info"><img alt=""><div><b></b><small></small></div><p id="make-cost"></p></div>
+          <div class="pair">
+            <button id="make-sell" type="button" class="up"><b>Make to sell</b><span></span></button>
+            <button id="make-keep" type="button" class="up"><b>Make to keep</b><span></span></button>
+          </div>
+        </section>
         <section id="p-sell">
           <h3>Sell</h3>
           <button id="sell-ore" type="button" class="up sell"><b>Extra ore</b><em></em><small></small><span></span></button>

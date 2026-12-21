@@ -12,13 +12,14 @@ The old 3D base/raids game is at git tag `old-3d-base`.
 ## Architecture
 
 - `src/core/mine.ts`: pure game state and every number (ore rate, gem timing and area, offline cap). Tested.
-  Chain: ore → forge (10 ore = 1 bar) → runner → jeweler (click: 1 bar + 1 gem = 1 ring) → customers buy by themselves, $25. `SPOT` holds
+  Chain: ore → forge (10 ore = 1 bar) → runner → jeweler (click: 1 gold bar + 1 gem = 1 ring) → customers buy by themselves, $25.
+  Four metals (`METALS`; `ore` and `bars` are arrays in that order): the drill digs one vein (`digVein` also opens the next), the forge smelts one (`smeltNext`). The weaponsmith (`armory`, `GEAR`, `makeGear`) makes one order at a time, to sell (`goods`) or keep (`own`, meant for later PvE/PvP). `serve()` runs either shop's queue. `SPOT` holds
   street positions; building art is placed by `PLACE` in render.ts (keep the two in line). `tick` returns events for effects.
 - `src/art.ts`: pixel art drawn in code: sprite sheet (`add(name, w, h, draw)`) and three skyline layers. `Pen.glow` pixels
   are stored with alpha 0.8, which the sprite shader treats as light-emitting.
 - `src/shaders.ts`: `GROUND_STEPS` draw the ground (strata, dirt, slabs, ore, boulders, caves, shaft) once into a 2048x1024 texture;
   `SCENE_FS` sky + skyline + lit ground; sprites; blur; `FINAL_FS` upscales. Alpha in the scene target = glow.
-- `src/render.ts`: camera (pan, zoom, home), lights (max 40, nearest win), `street()` draws the shops and creatures (`creature()` in art.ts; abstract shapes, no people), particles, sprite placement (`build`).
+- `src/render.ts`: camera (pan, zoom, home), lights (`MAX_LIGHTS`, nearest win), `tube()` neon, `street()` draws the shops and creatures (`creature()` in art.ts; abstract shapes, no people), particles, sprite placement (`build`).
 - `src/main.ts`: input, HUD, save (`deepstatic.land.v1`), time away.
 - World units are art pixels, y down, surface at y = 0; world is x ±1000, y -420..880. `groundY` in render.ts and `ground`
   in the bake shader must stay the same formula.
@@ -29,13 +30,14 @@ The old 3D base/raids game is at git tag `old-3d-base`.
 - Buried things in the bake (boulders, slabs, fossils) are drawn only if `whole()` says no cave, shaft or surface cuts them.
 - Gem spots: `tick` takes a `solid(x, y)` test; `Renderer.solid` answers from the open-air mask (`gHollow`) saved by the bake.
 - UI art: `src/ui.ts` draws the plates, slabs and hazard stripes with the palette from art.ts and sets them as CSS variables (used as `border-image` in style.css). `src/font.ts` is the pixel font: glyphs as text, built into a TrueType font in memory. New characters in the HUD need a glyph there. Text is 16px (2px pixels) or 24px (3px).
-- Upgrades: `UPGRADES` in core/mine.ts; read values through the helpers (`perSec(m)`, `barOre(m)`, `ringPrice(m)`...), never the base constants. Panel text is `STATS` / `VALUE` in main.ts.
+- Upgrades: `UPGRADES` in core/mine.ts, all capped at 5 or less (grow the game with new things to do, not levels; `loadMine` pays back levels above a cap); read values through the helpers (`perSec(m)`, `barOre(m)`, `ringPrice(m)`...), never the base constants. Panel text is `STATS` / `VALUE` in main.ts.
 - Counts are scraped into the walls: `MARK` + `marks()` (render.ts), glyphs `CUTS` (art.ts; a new character needs one). The menu button is a plate with three dots drawn there too, with an invisible HTML button on top (`placeSpots()` in main.ts).
 - No speech bubbles, floating bars or signs: state is shown in the buildings. `lamp()` red = ran out, amber = full; `gauge()` = progress slots in the roofs. The cash button (`#menu`) opens the overview (`openPanel('all')`): every resource, sale and upgrade.
 - `window.deepStatic` = `{ m, M, view, collect, build, openPanel, update }` for checks.
 
 ## Rules
 
+- Neon colours are per building (`NEON`): strong on the ground, soft on the pale walls.
 - Keep light low: owner found bright lamps and forge flashes "way too bright, ruins the vibe". Indicators glow, they never light up a wall.
 - Neon only for things that matter (gems, lamps, drill, seams); everything else stays gray.
 - Check phone (375x812) and desktop before pushing anything visual.
