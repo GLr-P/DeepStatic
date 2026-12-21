@@ -165,15 +165,15 @@ export function buildAtlas() {
   add('anvil', 13, 8, (p) => { p.px(0, 0, 13, 3, INK); p.px(1, 0, 12, 2, STEEL, 1.3); p.px(4, 3, 5, 2, STEEL, 0.7); p.px(2, 5, 9, 3, INK); p.px(3, 5, 7, 2, STEEL, 0.8) })
   // The smith's reach: loose pieces of his own iron that float in line, ending in a mould that presses the ingot into shape.
   const IRON: RGB = [96, 106, 132]
-  add('link', 5, 5, (p) => { p.px(1, 0, 3, 5, INK); p.px(0, 1, 5, 3, INK); p.px(1, 1, 3, 3, IRON); p.px(1, 1, 2, 1, IRON, 1.6); p.glow(3, 3, 1, 1, [255, 140, 50]) })
-  add('mould', 16, 8, (p) => {
-    p.px(3, 0, 10, 8, INK); p.px(1, 2, 14, 6, INK); p.px(0, 4, 16, 4, INK)
-    p.px(4, 1, 8, 2, IRON, 1.5); p.px(2, 3, 12, 2, IRON); p.px(1, 5, 14, 2, IRON, 0.75)
-    p.clear(3, 6, 10, 2); p.px(2, 6, 1, 2, INK); p.px(13, 6, 1, 2, INK); p.glow(3, 5, 10, 1, [255, 170, 70]); p.glow(7, 2, 2, 1, [255, 214, 120])
+  add('link', 4, 4, (p) => { p.px(1, 0, 2, 4, INK); p.px(0, 1, 4, 2, INK); p.px(1, 1, 2, 2, IRON, 1.3); p.glow(2, 2, 1, 1, [255, 140, 50]) })
+  add('mould', 11, 6, (p) => {
+    p.px(2, 0, 7, 6, INK); p.px(1, 1, 9, 5, INK); p.px(0, 3, 11, 3, INK)
+    p.px(3, 1, 5, 1, IRON, 1.5); p.px(2, 2, 7, 1, IRON, 1.1); p.px(1, 3, 9, 2, IRON, 0.75)
+    p.clear(2, 5, 7, 1); p.glow(2, 4, 7, 1, [255, 170, 70]); p.glow(5, 1, 1, 1, [255, 214, 120])
   })
   // the ingot before it has its shape: a molten lump, then a rough slab
-  add('lump0', 14, 8, (p) => { p.px(4, 0, 6, 8, INK); p.px(2, 1, 9, 7, INK); p.px(1, 3, 12, 5, INK); p.glow(4, 1, 5, 2, [255, 236, 160]); p.glow(3, 2, 7, 3, [255, 196, 90]); p.glow(2, 4, 10, 3, [255, 140, 44]); p.glow(4, 6, 7, 1, [214, 76, 26]) })
-  add('lump1', 14, 8, (p) => { p.px(2, 1, 9, 7, INK); p.px(1, 2, 12, 6, INK); p.px(0, 5, 14, 3, INK); p.glow(3, 2, 7, 1, [255, 240, 176]); p.glow(2, 3, 10, 2, [255, 188, 84]); p.glow(2, 5, 11, 1, [255, 132, 42]); p.glow(1, 6, 12, 1, [208, 72, 26]) })
+  add('lump0', 9, 5, (p) => { p.px(3, 0, 4, 5, INK); p.px(1, 1, 7, 4, INK); p.glow(3, 1, 3, 1, [255, 236, 160]); p.glow(2, 2, 5, 1, [255, 186, 84]); p.glow(2, 3, 5, 1, [240, 110, 36]) })
+  add('lump1', 9, 5, (p) => { p.px(2, 0, 4, 5, INK); p.px(1, 1, 7, 4, INK); p.px(0, 3, 9, 2, INK); p.glow(2, 1, 4, 1, [255, 240, 176]); p.glow(2, 2, 5, 1, [255, 182, 78]); p.glow(1, 3, 6, 1, [234, 100, 34]) })
   // Jeweler: a cantilevered kiosk, wide lit counter, a cut-stone sign on the roof.
   add('jeweler', 88, 70, (p) => {
     p.block(6, 28, 78, 42); p.block(0, 20, 88, 11, [168, 164, 164], 0); p.px(4, 31, 80, 2, INK)
@@ -192,25 +192,17 @@ export function buildAtlas() {
   })
   add('counter', 50, 14, (p) => { p.block(0, 2, 50, 12, [120, 116, 124], 0); p.px(0, 0, 50, 3, INK); p.px(1, 0, 48, 2, [176, 150, 120]); p.hazard(3, 11, 44, 1) })
   add('crucible', 8, 7, (p) => { p.px(0, 0, 8, 7, INK); p.px(1, 1, 6, 5, STEEL, 0.8); p.glow(1, 0, 6, 2, [255, 190, 80]) })
-  // An ingot: bright top face with a pressed stamp, darker sloped front, a glint on the corner.
-  ;[false, true].forEach((hot) => add(hot ? 'barhot' : 'bar', 14, 8, (p) => {
+  // An ingot: bright top face, darker sloped front, a glint on the corner.
+  ;[false, true].forEach((hot) => add(hot ? 'barhot' : 'bar', 9, 5, (p) => {
     const put = (x: number, y: number, w: number, c: RGB) => (hot ? p.glow(x, y, w, 1, c) : p.px(x, y, w, 1, c))
-    const [lip, top, stamp, edge, front, low]: RGB[] = hot
-      ? [[255, 246, 200], [255, 206, 104], [255, 150, 50], [255, 232, 160], [255, 128, 40], [206, 70, 26]]
-      : [[255, 240, 176], [246, 194, 74], [176, 118, 36], [255, 224, 128], [206, 142, 46], [146, 92, 32]]
-    p.px(3, 0, 8, 1, INK); p.px(2, 1, 10, 2, INK); p.px(1, 3, 12, 2, INK); p.px(0, 5, 14, 3, INK)
-    put(3, 1, 8, lip); put(3, 2, 8, top); put(5, 2, 4, stamp)
-    put(2, 3, 10, edge); put(2, 4, 10, front); put(1, 5, 12, front); put(1, 6, 12, low)
-    put(3, 4, 2, edge); put(2, 5, 2, edge)
-    if (!hot) p.px(3, 1, 2, 1, [255, 255, 240])
+    const [top, edge, front]: RGB[] = hot ? [[255, 240, 180], [255, 176, 74], [226, 92, 30]] : [[255, 230, 146], [232, 172, 60], [168, 108, 36]]
+    p.px(2, 0, 5, 1, INK); p.px(1, 1, 7, 2, INK); p.px(0, 2, 9, 3, INK)
+    put(2, 1, 5, top); put(2, 2, 5, edge); put(1, 3, 7, front)
+    if (!hot) p.px(2, 1, 1, 1, [255, 255, 240])
   }))
-  GEM_RGB.forEach((col, k) => add('ring' + k, 11, 13, (p) => {
-    for (let j = 0; j < 9; j++) for (let i = 0; i < 9; i++) { const d = Math.hypot(i - 4, j - 4); if (d > 2.5 && d < 4.4) p.px(1 + i, 4 + j, 1, 1, GOLD, i + j < 7 ? 1.1 : 0.72) }
-    p.glow(3, 1, 5, 2, col); p.glow(4, 0, 3, 1, col.map((v) => (v + 510) / 3) as RGB); p.glow(4, 3, 3, 1, col); p.glow(5, 4, 1, 1, col); p.glow(4, 1, 1, 1, [255, 255, 255])
-  }))
-  GEM_RGB.forEach((col, k) => add('mini' + k, 7, 9, (p) => {
-    p.px(1, 3, 5, 1, GOLD, 1.1); p.px(0, 4, 1, 3, GOLD, 1.1); p.px(6, 4, 1, 3, GOLD, 0.75); p.px(1, 7, 5, 1, GOLD, 0.8)
-    p.glow(2, 0, 3, 3, col); p.glow(1, 1, 5, 1, col); p.glow(3, 0, 1, 1, [255, 255, 255])
+  GEM_RGB.forEach((col, k) => add('ring' + k, 5, 6, (p) => {
+    p.px(1, 2, 3, 1, GOLD, 1.1); p.px(0, 3, 1, 2, GOLD, 1.1); p.px(4, 3, 1, 2, GOLD, 0.75); p.px(1, 5, 3, 1, GOLD, 0.8)
+    p.glow(1, 0, 3, 2, col); p.glow(2, 0, 1, 1, [255, 255, 255])
   }))
   // Warning lamps set into the walls.
   for (const [n, c] of [['off', null], ['red', [255, 62, 48]], ['amber', [255, 176, 50]]] as [string, RGB | null][]) add('lamp' + n, 5, 5, (p) => {

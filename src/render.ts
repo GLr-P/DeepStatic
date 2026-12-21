@@ -384,14 +384,14 @@ export class Renderer {
       const beat = (t * 0.55) % 1, ease = (k: number) => k * k * (3 - 2 * k)
       const down = !on ? 1 : beat < 0.3 ? 0 : beat < 0.42 ? ease((beat - 0.3) / 0.12) : beat < 0.8 ? 1 : 1 - ease((beat - 0.8) / 0.2)
       const press = on && beat >= 0.42 && beat < 0.8, done = on ? m.smelt / M.smeltSec(m) : 0
-      const mx = x + 61 + (press ? Math.round(Math.sin((beat - 0.42) * 33) * 1.4) : 0), my = Math.round((on ? -26 : -15) + (on ? down * 7 : 0) + (on && !press ? Math.sin(t * 4) * 0.8 : 0))
+      const mx = x + 63 + (press ? Math.round(Math.sin((beat - 0.42) * 33) * 1.4) : 0), my = Math.round((on ? -21 : -13) + (on ? down * 7 : 0) + (on && !press ? Math.sin(t * 4) * 0.8 : 0))
       this.spr('smith' + (press ? 2 : 0), x + 47, -22)
       this.spr('anvil', x + 62, -7)
-      if (on) this.spr(done < 0.34 ? 'lump0' : done < 0.67 ? 'lump1' : 'barhot', x + 62, -14, { em: 0.7 })
-      for (const k of [0.12, 0.45, 0.78]) this.spr('link', x + 58 + (mx - x - 51) * k - 2, -17 + (my + 17) * k - Math.sin(k * 3.14) * (on ? 7 : 4) + Math.sin(t * 3 + k * 5) * 0.7)
+      if (on) this.spr(done < 0.34 ? 'lump0' : done < 0.67 ? 'lump1' : 'barhot', x + 64, -11, { em: 0.7 })
+      for (const k of [0.12, 0.45, 0.78]) this.spr('link', x + 58 + (mx - x - 54) * k - 2, -17 + (my + 17) * k - Math.sin(k * 3.14) * (on ? 7 : 4) + Math.sin(t * 3 + k * 5) * 0.7)
       this.spr('mould', mx, my, { em: 0.6 })
       if (press) { this.light(x + 69, -12, 44, [1.8, 0.9, 0.35], 0.9); if (Math.random() < dt * 10) this.sparks(x + 69 + rand(-6, 6), -12, [1, 0.72, 0.3], 1) }
-      for (let i = 0; i < Math.min(8, m.bars); i++) this.spr('bar', x + 6 + (i % 2) * 13 + ((i >> 1) % 2) * 2, -7 - (i >> 1) * 5)
+      for (let i = 0; i < Math.min(12, m.bars); i++) this.spr('bar', x + 3 + (i % 3) * 9, -5 - Math.floor(i / 3) * 4)
       this.gauge(x + 34, -44, 22, on ? m.smelt / M.smeltSec(m) : 0, [1, 0.6, 0.2])
       this.spr('cutore', x + 3, -46)
       this.lamp(x + 15, -45, on ? 'off' : m.bars < M.maxBars(m) ? 'red' : 'off')
@@ -402,9 +402,9 @@ export class Renderer {
       const x = PLACE.jeweler.x, on = m.craft >= 0
       this.spr('gemmer' + (t % 1.2 < 0.6 ? 2 : 0), x + 47, -31 + (on ? Math.round(Math.sin(t * 9)) : 0))
       this.spr('counter', x + 30, -13)
-      for (let i = 0; i < m.stock; i++) this.spr('bar', x + 32, -20 - i * 5)
+      for (let i = 0; i < m.stock; i++) this.spr('bar', x + 34, -18 - i * 4)
       if (on) { this.spr('crucible', x + 63, -19, { em: 0.7 }); this.light(x + 67, -18, 34, [1.5, 0.8, 0.3], 0.8 + Math.random() * 0.3); if (Math.random() < dt * 9) this.sparks(x + 67, -19, [1, 0.8, 0.45], 1) }
-      m.rings.slice(0, 6).forEach((k, i) => this.spr('mini' + k, x + 31 + i * 8, -9, { em: 0.45 }))
+      m.rings.slice(0, 7).forEach((k, i) => this.spr('ring' + k, x + 32 + i * 6, -8, { em: 0.45 }))
       this.light(x + 55, -28, 52, [1.25, 0.95, 0.65], 0.5)
       this.light(x + 46, -64, 52, [1.3, 0.35, 1.05], 0.4 + 0.05 * Math.sin(t * 9))
       this.gauge(x + 4, -45, 15, on ? m.craft / M.craftSec(m) : 0, [1, 0.4, 0.85])
@@ -418,11 +418,11 @@ export class Renderer {
     if (m.forge && m.jeweler) {
       const r = m.runner
       this.walker('runner', r.x, r.leg !== 'load', r.leg === 'back')
-      if (r.leg === 'go') { this.spr('barhot', r.x - 6, -20 - (Math.floor(t * 7) % 2), { em: 0.6 }); this.light(r.x, -16, 30, [1.5, 0.75, 0.25], 0.8) }
+      if (r.leg === 'go') { this.spr('barhot', r.x - 4, -17 - (Math.floor(t * 7) % 2), { em: 0.6 }); this.light(r.x, -16, 30, [1.5, 0.75, 0.25], 0.8) }
     }
     for (const c of m.customers) {
       this.walker('cust' + c.look, c.x, c.state !== 'wait', c.state !== 'out')
-      if (c.state === 'out') { this.spr('ring' + c.ring, c.x + 6, groundY(c.x) - 13, { em: 0.5 }) }
+      if (c.state === 'out') { this.spr('ring' + c.ring, c.x + 7, groundY(c.x) - 11, { em: 0.5 }) }
     }
   }
 
