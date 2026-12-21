@@ -16,40 +16,74 @@
   <body>
     <canvas id="view"></canvas>
     <div id="hud">
-      <div id="vignette"></div>
       <header id="top">
         <div class="stat">
           <span id="money" class="big">$0</span>
           <small id="rate">+$0/s</small>
-        </div>
-        <div class="mid">
-          <div class="hull"><i id="hullfill"></i><span id="hulltext">100</span></div>
-          <div class="pressure"><i id="pressfill"></i><span id="presstext">Static 1.0x</span></div>
         </div>
         <div class="stat right">
           <span id="depth" class="big">0 m</span>
           <small id="stratum">Topsoil</small>
         </div>
       </header>
-      <div id="bossbar" hidden><b>SEAL</b><div class="bar"><i id="bossfill"></i></div><small>Drill blocked: destroy it</small></div>
+
+      <div id="raidhud" hidden>
+        <div class="rh-top"><b id="rh-title">RAID</b><small id="rh-wave"></small></div>
+        <div class="bar hull"><i id="rh-hull"></i><span id="rh-hulltext"></span></div>
+        <div class="bar boss" id="rh-bossbar" hidden><i id="rh-boss"></i><span>SEAL</span></div>
+        <button id="rh-skip" type="button" class="ghost">Skip to result</button>
+      </div>
+
       <section id="panel">
-        <div class="actions">
-          <button id="ability" class="ability" type="button">
-            <span class="fill"></span>
-            <span class="label">Overclock</span>
-            <small class="sub">Ready</small>
-          </button>
-          <button id="pickbtn" class="pickbtn" type="button" hidden>
-            <span class="label">Choose Core</span><b id="pickcount">1</b>
-          </button>
-        </div>
+        <button id="pickbtn" class="pickbtn" type="button" hidden>
+          <span class="label">Choose a Core</span><b id="pickcount">1</b>
+        </button>
         <nav class="tabs">
-          <button type="button" data-tab="upg" class="on">Upgrades</button>
+          <button type="button" data-tab="base" class="on">Base</button>
           <button type="button" data-tab="build">Build <span id="buildcount"></span></button>
+          <button type="button" data-tab="raids">Raids <span id="raiddot"></span></button>
+          <button type="button" data-tab="collapse">Collapse <span id="collapsedot"></span></button>
         </nav>
-        <div id="tab-upg" class="tab"><div id="upgrades"></div></div>
+        <div id="tab-base" class="tab">
+          <div class="buymode" id="buymode">
+            <span>Buy</span>
+            <button type="button" data-mode="1" class="on">x1</button>
+            <button type="button" data-mode="10">x10</button>
+            <button type="button" data-mode="max">Max</button>
+          </div>
+          <div id="stations"></div>
+          <div id="operators"></div>
+        </div>
         <div id="tab-build" class="tab" hidden></div>
+        <div id="tab-raids" class="tab" hidden>
+          <div class="raidhead">
+            <div><small>Next raid</small><b id="raid-tier">Tier 1</b><small id="raid-note"></small></div>
+            <div class="right"><small>Parts</small><b id="raid-parts">0</b><small id="raid-shards">0 shards</small></div>
+          </div>
+          <div class="row2">
+            <button id="raid-watch" type="button" class="primary">Watch raid</button>
+            <button id="raid-quick" type="button" class="ghost">Quick result</button>
+          </div>
+          <p id="raid-tip" class="tip"></p>
+          <h4>Armory <small>(costs parts)</small></h4>
+          <div id="armory"></div>
+          <button id="decode" type="button" class="decode">Decode signal</button>
+        </div>
+        <div id="tab-collapse" class="tab" hidden>
+          <div class="collapse-box">
+            <div class="base-stats">
+              <div><small>Blueprints</small><b id="bp">0</b></div>
+              <div><small>Best depth</small><b id="best">0 m</b></div>
+              <div><small>Collapses</small><b id="collapses">0</b></div>
+            </div>
+            <p class="tip">Collapse resets the base, Cores and raids for <b>Blueprints</b>: permanent upgrades. Deeper = more Blueprints. Operators stay.</p>
+            <button id="collapse" type="button" class="primary">Collapse</button>
+          </div>
+          <h4>Blueprint upgrades</h4>
+          <div id="nodes" class="nodes"></div>
+        </div>
       </section>
+
       <div id="floaters"></div>
       <div id="toast"></div>
 
@@ -65,36 +99,22 @@
         </div>
       </div>
 
-      <div id="over" class="overlay" hidden>
+      <div id="result" class="overlay" hidden>
         <div class="sheet center">
-          <h2 class="danger">Rig destroyed</h2>
-          <div id="over-stats" class="statgrid"></div>
-          <div id="over-build" class="chips"></div>
-          <div class="bp"><span>Blueprints earned</span><b id="over-bp">+0</b></div>
-          <button id="over-ok" type="button" class="primary">Return to base</button>
+          <h2 id="result-title">Raid won</h2>
+          <div id="result-body" class="result-body"></div>
+          <button id="result-ok" type="button" class="primary">Back to base</button>
         </div>
       </div>
 
-      <div id="base" class="screen" hidden>
-        <div class="base-inner">
-          <h1>DEEP STATIC</h1>
-          <p class="tag">Drill. Build. Hold off the Static.</p>
-          <div class="base-stats">
-            <div><small>Blueprints</small><b id="bp">0</b></div>
-            <div><small>Best depth</small><b id="best">0 m</b></div>
-            <div><small>Runs</small><b id="runs">0</b></div>
+      <div id="confirm" class="overlay" hidden>
+        <div class="sheet center">
+          <h2 class="danger">Collapse?</h2>
+          <p id="confirm-text" class="sub"></p>
+          <div class="row">
+            <button id="confirm-no" type="button" class="ghost">Cancel</button>
+            <button id="confirm-yes" type="button" class="primary">Collapse</button>
           </div>
-          <h3>Rig</h3>
-          <div id="rigs" class="rigs"></div>
-          <h3>Blueprint upgrades</h3>
-          <div id="nodes" class="nodes"></div>
-          <button id="start" type="button" class="primary big-btn">Start descent</button>
-          <details class="how">
-            <summary>How to play</summary>
-            <p>Your drill digs on its own and earns money. Spend it on <b>Upgrades</b>. Every 100 m you pick one of three <b>Cores</b>: stack Cores of the same colour to unlock synergies and shape a build.</p>
-            <p>The <b>Static</b> crawls out of the rock and attacks your rig. Turrets fire on their own; tap enemies to hit them, tap the drill to dig, tap glowing ore for cash. The longer you sit in one layer, the more Static gathers.</p>
-            <p>Every 500 m a <b>Seal</b> blocks the shaft. Destroy it for a Relic. When your rig falls, depth and Seals turn into <b>Blueprints</b> for permanent unlocks.</p>
-          </details>
         </div>
       </div>
 

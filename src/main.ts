@@ -1,204 +1,185 @@
 import './style.css'
 import * as C from './core/content'
+import * as G from './core/game'
 import * as M from './core/meta'
-import * as R from './core/run'
-import { money } from './format'
+import * as R from './core/raid'
+import { fmt, money } from './format'
 import { Hud } from './ui'
-import { World, oreColor } from './scene'
-import { stratumName } from './core/world'
+import { World } from './scene'
 
-const SAVE_KEY = 'deepstatic.save.v3'
-interface Save { v: 3; meta: M.Meta; run: object | null; savedAt: number }
+const SAVE_KEY = 'deepstatic.save.v4'
+interface Save { v: 4; meta: M.Meta; game: object; savedAt: number }
 
-function load(): { meta: M.Meta; run: R.Run | null; savedAt: number } {
+function load(): { meta: M.Meta; game: G.Game; savedAt: number | null } {
   try {
     const raw = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as Save | null
-    if (raw?.v === 3) return { meta: M.loadMeta(raw.meta), run: R.loadRun(raw.run), savedAt: Number(raw.savedAt) || Date.now() }
+    if (raw?.v === 4) {
+      const meta = M.loadMeta(raw.meta)
+      const game = G.loadGame(raw.game, meta)
+      if (game) return { meta, game, savedAt: Number(raw.savedAt) || null }
+    }
   } catch { /* fresh start */ }
-  return { meta: M.newMeta(), run: null, savedAt: Date.now() }
+  const meta = M.newMeta()
+  return { meta, game: G.newGame(meta), savedAt: null }
 }
 
 const loaded = load()
 const meta = loaded.meta
-let run: R.Run | null = loaded.run && !loaded.run.over ? loaded.run : null
-let stats: C.Stats | null = run ? R.computeStats(meta, run) : null
+let g = loaded.game
+let s = G.computeStats(meta, g)
+let mode: G.BuyMode = 1
+let raid: R.Raid | null = null
+let raidStats: C.Stats | null = null
+let raidEndT = 0
 
 const save = () => {
-  const data: Save = { v: 3, meta, run: run && !run.over ? R.serializeRun(run) : null, savedAt: Date.now() }
+  const data: Save = { v: 4, meta, game: G.serializeGame(g), savedAt: Date.now() }
   localStorage.setItem(SAVE_KEY, JSON.stringify(data))
 }
+const refresh = () => { s = G.computeStats(meta, g) }
 
 const canvas = document.getElementById('view') as HTMLCanvasElement
 const world = new World(canvas)
-const cssColor = (c: { r: number; g: number; b: number }) => `rgb(${Math.min(255, c.r * 120)},${Math.min(255, c.g * 120)},${Math.min(255, c.b * 120)})`
-
-const refresh = () => {
-  if (run) stats = R.computeStats(meta, run)
-}
 
 function openPick() {
-  if (!run || !stats) return
-  const offer = R.currentOffer(run, meta, stats)
-  if (offer && offer.ids.length) hud.showPick(run, stats, offer)
+  const offer = G.currentOffer(g, meta, s)
+  if (offer?.length) hud.showPick(g, s, offer)
 }
 
-function endRun() {
-  if (!run) return
-  const bp = M.blueprintsFor(meta, run)
-  const best = run.depth > meta.bestDepth
-  meta.blueprints += bp
-  meta.totalBlueprints += bp
-  meta.bestDepth = Math.max(meta.bestDepth, run.depth)
-  meta.runs++
-  hud.hidePick()
-  hud.showOver(run, bp, best)
+function finishRaid() {
+  if (!raid || !raidStats) return
+  const r = raid
+  const rw = G.raidReward(g, meta, raidStats, r.tier, r.won)
+  if (r.won) G.applyRaidReward(g, meta, r.tier, rw)
+  raid = null
+  raidStats = null
+  hud.raidHud(null)
+  refresh()
+  hud.showResult(r.tier, r.won, rw)
   save()
 }
 
-function toBase() {
-  run = null
-  stats = null
-  hud.hideOver()
-  hud.setPlaying(false)
-  hud.showBase(meta)
-  resize()
-  save()
+function startRaid(watch: boolean) {
+  if (raid) return
+  refresh()
+  raidStats = s
+  raid = R.newRaid(g.raidTier, s, (Date.now() ^ (g.raidTier * 7919)) >>> 0)
+  if (!watch) { R.resolve(raid, s); finishRaid(); return }
+  raidEndT = 0
+  world.setMode('raid')
+  hud.raidHud(raid)
 }
+
+const STATION_CYCLE: (C.StationId | null)[] = [null, ...C.STATION_IDS]
 
 const hud = new Hud({
   buy: (id) => {
-    if (run && R.buyUpgrade(run, id)) { refresh(); hud.update(run, stats!) }
+    const n = G.buyBulk(g, meta, id, mode)
+    if (n > 0) {
+      refresh()
+      world.pulse(id, g.levels[id] === n || n >= 10)
+      hud.update(g, s, meta, mode)
+    }
   },
-  ability: () => {
-    if (run && stats) R.overclock(run, stats)
+  mode: (m) => { mode = m; hud.update(g, s, meta, mode) },
+  toggleSell: (r) => { g.sell[r] = !g.sell[r]; hud.update(g, s, meta, mode) },
+  togglePause: (id) => { g.paused[id] = !g.paused[id]; hud.update(g, s, meta, mode) },
+  cycleOperator: (op) => {
+    const at = meta.assign[op] ?? null
+    const next = STATION_CYCLE[(STATION_CYCLE.indexOf(at) + 1) % STATION_CYCLE.length]
+    M.assignOperator(meta, op, next)
+    refresh()
+    hud.update(g, s, meta, mode)
+    save()
   },
   openPick,
   choose: (i) => {
-    if (!run || !R.choose(run, i)) return
+    if (!G.choose(g, i)) return
     refresh()
     hud.hidePick()
-    world.particles.burst({ x: 0, y: -run.depth + 2, color: oreColor(run.cores.length), count: 80, speed: 18, life: 0.8, size: 1, trail: true })
-    world.bump(0.4)
-    if (run.pendingCore + run.pendingRelic > 0) openPick()
+    const c = C.coreDef(g.cores[g.cores.length - 1])!
+    hud.toast(c.name, C.TAGS[c.tags[0]].name + ' Core added', C.TAGS[c.tags[0]].css)
+    if (g.pendingPicks > 0) openPick()
+    hud.update(g, s, meta, mode)
     save()
   },
-  reroll: () => {
-    if (run && stats && R.reroll(run, meta, stats)) openPick()
-  },
+  reroll: () => { if (G.reroll(g, meta, s)) openPick() },
   closePick: () => hud.hidePick(),
-  closeOver: toBase,
-  start: () => {
-    run = R.newRun(meta, meta.rig)
+  armory: (id) => { if (G.buyArmory(g, id)) { refresh(); hud.update(g, s, meta, mode) } },
+  decode: () => { if (G.decode(g)) { hud.update(g, s, meta, mode); openPick() } },
+  raid: startRaid,
+  skip: () => {
+    if (!raid || !raidStats) return
+    R.resolve(raid, raidStats)
+    finishRaid()
+  },
+  closeResult: () => { hud.hideResult(); world.setMode('base') },
+  collapse: () => { if (G.canCollapse(g)) hud.confirmCollapse(G.blueprintsFor(meta, g)) },
+  confirmCollapse: () => {
+    hud.hideConfirm()
+    if (!G.canCollapse(g)) return
+    const out = G.collapse(meta, g)
+    g = out.game
     refresh()
-    hud.hideBase()
-    hud.setPlaying(true)
-    resize()
-    hud.update(run, stats!)
-    const rig = C.rigDef(meta.rig)
-    hud.toast(rig.name, 'Descent started', C.TAGS[rig.tag].css)
+    hud.toast('Collapse', `+${out.bp} Blueprints`, '#38e8ff')
+    hud.update(g, s, meta, mode)
     save()
   },
-  buyNode: (id) => {
-    if (M.buyNode(meta, id)) { hud.showBase(meta); save() }
-  },
-  selectRig: (id) => {
-    if (M.rigUnlocked(meta, id)) { meta.rig = id; hud.showBase(meta); save() }
-  },
+  buyNode: (id) => { if (M.buyNode(meta, id)) { refresh(); hud.update(g, s, meta, mode); save() } },
 })
-
-// Taps on the scene: an enemy, an ore vein, otherwise a hammer blow on the drill.
-canvas.addEventListener('pointerdown', (e) => {
-  if (!run || !stats || run.over || hud.pickOpen) return
-  const rect = canvas.getBoundingClientRect()
-  const x = e.clientX - rect.left
-  const y = e.clientY - rect.top
-  const hit = world.pick(run, x, y)
-  if (hit.enemy !== undefined) R.tapEnemy(run, stats, hit.enemy)
-  else if (hit.vein !== undefined) R.mineVein(run, stats, hit.vein)
-  else R.tapDrill(run, stats)
-  drain(x, y)
-})
-
-/** Play out simulation events: effects, floating numbers, toasts. */
-function drain(tapX?: number, tapY?: number) {
-  if (!run) return
-  for (const e of run.ev) {
-    world.fx(e, run.depth)
-    switch (e.t) {
-      case 'vein': {
-        const sp = world.toScreen(e.x, e.y, 1.8)
-        hud.float(`+${money(e.money)}`, sp.x, sp.y, e.auto ? '#7fe9ff' : '#fff', !e.auto)
-        break
-      }
-      case 'tap':
-        if (!e.auto) {
-          const sp = world.toScreen(0, -run.depth + 2.4, 1)
-          hud.float(`+${money(e.money)}${e.crit ? '!' : ''}`, (tapX ?? sp.x) + (Math.random() - 0.5) * 30, (tapY ?? sp.y) - 24, e.crit ? '#fff4b0' : '#ffe680', e.crit)
-        }
-        break
-      case 'hit': {
-        const sp = world.toScreen(e.x, e.y, 1.2)
-        hud.float(`${e.crit ? 'CRIT ' : ''}${money(e.dmg).slice(1)}`, sp.x, sp.y - 16, e.crit ? '#ffe680' : '#fff', e.crit)
-        break
-      }
-      case 'kill':
-        if (e.type === 'seal' || e.type === 'brute') {
-          const sp = world.toScreen(e.x, e.y, 1)
-          hud.float(`+${money(e.money)}`, sp.x, sp.y, '#ff8a8a', true)
-        }
-        break
-      case 'stratum':
-        hud.toast(stratumName(e.st), e.st % C.BOSS_EVERY === C.BOSS_EVERY - 1 ? 'Core ready. A Seal waits below' : 'Core ready: tap Choose Core', cssColor(oreColor(e.st)))
-        break
-      case 'boss':
-        hud.toast('SEAL', 'The shaft is blocked. Destroy it.', '#ff4060')
-        break
-      case 'bossDown':
-        hud.toast('Seal destroyed', 'Relic ready', '#ffd23a')
-        break
-      case 'oc':
-        hud.toast('OVERCLOCK', 'Drill and guns surge', '#ff8a2a')
-        break
-      case 'revive':
-        hud.toast('Lazarus Plate', 'Rig rebuilt', '#5cff7a')
-        break
-      case 'over':
-        setTimeout(endRun, 1200)
-        break
-    }
-  }
-  run.ev.length = 0
-}
 
 function resize() {
   const p = hud.panelInsets()
-  world.resize(window.innerWidth, window.innerHeight, run ? p.right : 0, run ? p.bottom : 0)
+  world.resize(window.innerWidth, window.innerHeight, p.right, p.bottom)
 }
 window.addEventListener('resize', resize)
 
 let last = performance.now()
-let uiTimer = 0
-let saveTimer = 0
+let uiT = 0
+let statT = 0
+let saveT = 5
+let lastSt = G.stratumOf(g.depth)
+let lastPending = g.pendingPicks
 function frame(t: number) {
-  const dt = Math.min(0.1, (t - last) / 1000)
+  const dt = Math.min(0.25, (t - last) / 1000)
   last = t
-  if (run && stats && !run.over && !hud.pickOpen) {
-    R.tick(run, stats, dt)
-    drain()
+  G.tick(g, s, dt)
+  statT -= dt
+  if (statT <= 0) { refresh(); statT = 1 }
+  const st = G.stratumOf(g.depth)
+  if (st < lastSt) lastSt = st
+  if (st > lastSt) {
+    lastSt = st
+    hud.toast(C.stratumName(st), `${fmt(st * C.STRATUM_M)} m · ore worth x${fmt(C.grade(st))}`, '#ffd23a')
+    const p = world.stationScreen('mine')
+    hud.float(`${fmt(st * C.STRATUM_M)} m`, p.x, p.y, '#ffd23a', true)
   }
-  world.update(dt, run, stats)
-  uiTimer -= dt
-  if (uiTimer <= 0 && run && stats) { hud.update(run, stats); uiTimer = 0.1 }
-  saveTimer -= dt
-  if (saveTimer <= 0) { save(); saveTimer = 5 }
+  if (g.pendingPicks > lastPending && !hud.pickOpen && !raid) setTimeout(openPick, 900)
+  lastPending = g.pendingPicks
+  if (raid && raidStats) {
+    if (!raid.over) {
+      R.step(raid, raidStats, dt)
+      for (const e of raid.ev) world.raidFx(e)
+      raid.ev.length = 0
+    } else if ((raidEndT += dt) > 1.4) finishRaid()
+    if (raid) hud.raidHud(raid)
+  }
+  world.update(dt, g, s, raid)
+  uiT -= dt
+  if (uiT <= 0) { hud.update(g, s, meta, mode); uiT = 0.2 }
+  saveT -= dt
+  if (saveT <= 0) { save(); saveT = 5 }
   requestAnimationFrame(frame)
 }
 
-// Offline: the rig holds position and refines ore while the game is closed.
+// Offline: the base keeps running while the game is closed (at the offline rate, capped).
 function catchUp(since: number) {
-  if (!run || !stats || run.over) return
-  const r = R.offline(run, stats, (Date.now() - since) / 1000)
-  if (r.seconds > 60 && r.money > 0) hud.away(r.seconds, r.money, save)
+  const secs = (Date.now() - since) / 1000
+  if (secs < 30) return
+  const r = G.offline(g, meta, secs)
+  refresh()
+  lastSt = G.stratumOf(g.depth)
+  if (r.money > 0 || r.depth > 0) hud.away(r.seconds, r.money, r.depth, () => { save(); if (g.pendingPicks) openPick() })
 }
 let hiddenAt = 0
 document.addEventListener('visibilitychange', () => {
@@ -206,16 +187,14 @@ document.addEventListener('visibilitychange', () => {
 })
 window.addEventListener('pagehide', save)
 
-if (run) {
-  hud.setPlaying(true)
-  hud.update(run, stats!)
-  catchUp(loaded.savedAt)
-} else {
-  hud.setPlaying(false)
-  hud.showBase(meta)
-}
+if (loaded.savedAt) catchUp(loaded.savedAt)
+else hud.toast('Deep Static', 'Upgrade the Mine and Drill to start', '#38e8ff')
 resize()
+hud.update(g, s, meta, mode)
 requestAnimationFrame(frame)
+setTimeout(resize, 50)
 
 // Test hook for automated checks.
-;(window as unknown as { deepStatic: unknown }).deepStatic = { get run() { return run }, get stats() { return stats }, meta, world, R }
+;(window as unknown as { deepStatic: unknown }).deepStatic = {
+  get g() { return g }, get s() { return s }, get raid() { return raid }, meta, world, G, R, money, refresh,
+}
