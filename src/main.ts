@@ -3,7 +3,7 @@ import { GEM_RGB, spriteUrl } from './art'
 import * as M from './core/mine'
 import { frameStep } from './core/time'
 import { fmt, fmtTime } from './format'
-import { PLACE, Renderer } from './render'
+import { PLACE, Renderer, TAG } from './render'
 
 const SAVE_KEY = 'deepstatic.land.v1'
 const $ = (id: string) => document.getElementById(id)!
@@ -34,10 +34,112 @@ const gemUrl = GEM_RGB.map((_, i) => spriteUrl(view.atlas.canvas, s['gem' + i]))
 ;($('ic-gem') as HTMLImageElement).src = gemUrl[0]
 ;($('ic-money') as HTMLImageElement).src = spriteUrl(view.atlas.canvas, s.coin)
 
+;($('ic-bar') as HTMLImageElement).src = spriteUrl(view.atlas.canvas, s.bar, 12)
+
+// ------------------------------------------------------------------ counts over the buildings
+const PLACES = ['drill', 'forge', 'jeweler'] as const
+const spots = PLACES.map((b) => {
+  const el = $(`spot-${b}`), open = document.createElement('button')
+  open.type = 'button'
+  open.className = 'open'
+  open.setAttribute('aria-label', `${b[0].toUpperCase()}${b.slice(1)} info and upgrades`)
+  open.innerHTML = '<svg viewBox="0 0 20 20"><path d="M10 17V4M4 9.5L10 3.5L16 9.5"/></svg>'
+  open.addEventListener('click', () => (shown === b ? closePanel() : openPanel(b)))
+  el.firstElementChild!.append(open)
+  return { b, el, open, docked: false }
+})
+/** Keep each count above its building; when the building is out of view its count waits in the top bar. */
+function placeSpots() {
+  const k = Math.min(1, Math.max(0.62, view.cam.zoom / 1.45)), bar = $('top').getBoundingClientRect()
+  for (const q of spots) {
+    const p = view.toScreen(TAG[q.b].x, TAG[q.b].y), top = p.y - 52 * k
+    const out = p.x < 40 || p.x > innerWidth - 40 || top < 4 || p.y > innerHeight || (top < bar.bottom && p.x - 80 * k < 150)
+    if (out !== q.docked) {
+      q.docked = out
+      q.el.classList.toggle('docked', out)
+      if (out) $('top').append(q.el); else $('hud').prepend(q.el)
+      q.el.style.cssText = ''
+    }
+    if (!out) q.el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%) scale(${k.toFixed(3)})`
+  }
+}
+
+// ------------------------------------------------------------------ info and upgrades
+let shown: M.Place | null = null
+const sec = (n: number) => `${n.toFixed(1)}s`
+const STATS: Record<M.Place, () => [string, string][]> = {
+  drill: () => [['Ore per second', fmt(M.perSec(m))], ['Ore per click', fmt(M.perTap(m))], ['A gem about every', sec((M.GEM_EVERY[0] + M.GEM_EVERY[1]) / 2 / M.gemSpeed(m))]],
+  forge: () => [['Makes', `1 ingot from ${M.barOre(m)} ore`], ['Time per ingot', sec(M.smeltSec(m))], ['Ingots stored', `${m.bars} of ${M.maxBars(m)}`]],
+  jeweler: () => [['Makes', '1 ring from 1 ingot + 1 gem'], ['Time per ring', sec(M.craftSec(m))], ['Ring price', `$${fmt(M.ringPrice(m))}`], ['Ingots here', `${m.stock} of ${M.MAX_STOCK}`], ['Rings ready', `${m.rings.length} of ${M.maxRings(m)}`]],
+}
+/** What an upgrade changes, read from the game itself one level on. */
+const VALUE: Record<M.UpgradeId, (q: M.Mine) => string> = {
+  motor: (q) => `${fmt(M.perSec(q))} ore/s`, bit: (q) => `${fmt(M.perTap(q))} per click`,
+  scanner: (q) => `gem every ${sec((M.GEM_EVERY[0] + M.GEM_EVERY[1]) / 2 / M.gemSpeed(q))}`,
+  heat: (q) => `${sec(M.smeltSec(q))} per ingot`, moulds: (q) => `${M.barOre(q)} ore per ingot`, rack: (q) => `holds ${M.maxBars(q)}`,
+  cut: (q) => `$${fmt(M.ringPrice(q))} per ring`, hands: (q) => `${sec(M.craftSec(q))} per ring`, counter: (q) => `holds ${M.maxRings(q)} rings`,
+}
+let rows: { u: M.Upgrade; el: HTMLButtonElement; lvl: HTMLElement; now: HTMLElement; cost: HTMLElement }[] = []
+let stats: HTMLElement[] = []
+function openPanel(b: M.Place) {
+  shown = b
+  $('p-name').textContent = b[0].toUpperCase() + b.slice(1)
+  $('p-stats').replaceChildren(...STATS[b]().flatMap(([k]) => {
+    const dt = document.createElement('dt'), dd = document.createElement('dd')
+    dt.textContent = k
+    return [dt, dd]
+  }))
+  stats = [...$('p-stats').querySelectorAll('dd')]
+  rows = M.UPGRADES.filter((u) => u.at === b).map((u) => {
+    const el = document.createElement('button')
+    el.type = 'button'
+    el.className = 'up'
+    el.innerHTML = '<b></b><em></em><small></small><span></span>'
+    el.querySelector('b')!.textContent = u.name
+    el.addEventListener('click', () => {
+      if (!M.buyUpgrade(m, u.id)) return
+      el.classList.remove('bought'); void el.offsetWidth; el.classList.add('bought')
+      const p = TAG[b]
+      view.sparks(p.x, p.y + 20, [0.5, 1, 0.55], 26)
+      update()
+      save()
+    })
+    return { u, el, lvl: el.querySelector('em')!, now: el.querySelector('small')!, cost: el.querySelector('span')! }
+  })
+  $('p-ups').replaceChildren(...rows.map((r) => r.el))
+  $('panel').hidden = false
+  document.body.classList.add('paneled')
+  updatePanel()
+}
+function closePanel() {
+  shown = null
+  $('panel').hidden = true
+  document.body.classList.remove('paneled')
+}
+function updatePanel() {
+  for (const q of spots) {
+    q.open.hidden = q.b !== 'drill' && !m[q.b]
+    q.open.classList.toggle('can', M.UPGRADES.some((u) => u.at === q.b && M.canUpgrade(m, u.id)))
+    q.open.classList.toggle('on', shown === q.b)
+  }
+  if (!shown) return
+  STATS[shown]().forEach(([, v], i) => { stats[i].textContent = v })
+  $('p-cash').textContent = `$${fmt(m.money)}`
+  for (const r of rows) {
+    const id = r.u.id, max = M.maxed(m, id)
+    r.lvl.textContent = `Lv ${m.up[id]}`
+    r.now.textContent = max ? VALUE[id](m) : `${VALUE[id](m)} → ${VALUE[id]({ ...m, up: { ...m.up, [id]: m.up[id] + 1 } })}`
+    r.cost.textContent = max ? 'Max' : `$${fmt(M.upgradeCost(m, id))}`
+    r.el.disabled = !M.canUpgrade(m, id)
+  }
+}
+$('p-close').addEventListener('click', closePanel)
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePanel() })
+
 // ------------------------------------------------------------------ buildings
 const INFO: Record<M.Building, { name: string; text: string }> = {
-  forge: { name: 'Forge', text: 'Smelts ore into bars' },
-  jeweler: { name: 'Jeweler', text: 'Bars + gems into rings' },
+  forge: { name: 'Forge', text: 'Smelts ore into ingots' },
+  jeweler: { name: 'Jeweler', text: 'Ingots + gems into rings' },
 }
 const cards = (['forge', 'jeweler'] as const).map((b) => {
   const el = document.createElement('button')
@@ -64,10 +166,10 @@ function tip(text: string) {
 }
 function about(b: M.Building) {
   if (!m[b]) { if (!M.canBuild(m, b)) tip(`${INFO[b].name}: ${m.gems} of ${M.BUILD_COST[b]} gems`); else build(b); return }
-  if (b === 'forge') { tip(`Forge: ${M.BAR_ORE} ore makes 1 bar. ${m.bars} of ${M.MAX_BARS} waiting`); return }
+  if (b === 'forge') { openPanel('forge'); return }
   const q = M.jewelerState(m)
   if (M.makeRing(m)) { view.sparks(PLACE.jeweler.x + 67, -18, [1, 0.8, 0.45], 16); $('tip').hidden = true; update(); save() }
-  else tip(q === 'busy' ? 'Already making a ring' : q === 'full' ? 'The counter is full. Sell some rings first' : q === 'gem' ? 'Needs a gem to make a ring' : 'Needs a bar from the forge')
+  else tip(q === 'busy' ? 'Already making a ring' : q === 'full' ? 'The counter is full. Sell some rings first' : q === 'gem' ? 'Needs a gem to make a ring' : 'Needs an ingot from the forge')
 }
 function sell(id: number) {
   const c = m.customers.find((q) => q.id === id)
@@ -101,8 +203,11 @@ function update() {
   $('rate').textContent = `${fmt(M.perSec(m))} ore/s`
   $('gems').textContent = fmt(m.gems)
   $('gemword').textContent = m.gems === 1 ? 'gem' : 'gems'
+  $('bars').textContent = `${m.bars}/${M.maxBars(m)}`
+  $('spot-forge').hidden = !m.forge
+  updatePanel()
   $('money').textContent = `$${fmt(m.money)}`
-  $('moneypill').hidden = !m.jeweler && !m.money
+  $('moneypill').hidden = !m.forge && !m.jeweler && !m.money
   for (const c of cards) {
     c.el.hidden = m[c.b]
     c.el.disabled = !M.canBuild(m, c.b)
@@ -233,6 +338,7 @@ function frame(t: number) {
   const dt = frameStep(t, last)
   last = t
   view.draw(dt, m)
+  placeSpots()
   if (tipT > 0 && (tipT -= dt) <= 0) $('tip').hidden = true
   uiT -= dt
   if (uiT <= 0) { update(); uiT = 0.1 }
@@ -248,4 +354,4 @@ view.resize()
 update()
 requestAnimationFrame(frame)
 
-;(window as unknown as { deepStatic: unknown }).deepStatic = { m, M, view, collect, build, sell, update }
+;(window as unknown as { deepStatic: unknown }).deepStatic = { m, M, view, collect, build, sell, openPanel, update }

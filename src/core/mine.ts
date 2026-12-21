@@ -2,6 +2,21 @@
 // Drill -> ore. Forge: ore -> bars. A runner carries bars to the jeweler. Jeweler: bar + gem -> ring, one per click. Customers buy rings.
 
 export interface Gem { id: number; x: number; y: number; kind: number; age: number }
+export type Place = 'drill' | Building
+export type UpgradeId = 'motor' | 'bit' | 'scanner' | 'heat' | 'moulds' | 'rack' | 'cut' | 'hands' | 'counter'
+/** Bought with cash. Price = base x growth^level. */
+export interface Upgrade { id: UpgradeId; at: Place; name: string; base: number; growth: number; max: number }
+export const UPGRADES: Upgrade[] = [
+  { id: 'motor', at: 'drill', name: 'Bigger motor', base: 50, growth: 1.6, max: 50 },
+  { id: 'bit', at: 'drill', name: 'Harder bit', base: 40, growth: 1.6, max: 50 },
+  { id: 'scanner', at: 'drill', name: 'Gem scanner', base: 100, growth: 1.8, max: 10 },
+  { id: 'heat', at: 'forge', name: 'Hotter furnace', base: 60, growth: 1.6, max: 12 },
+  { id: 'moulds', at: 'forge', name: 'Tighter moulds', base: 100, growth: 2, max: 5 },
+  { id: 'rack', at: 'forge', name: 'Bigger rack', base: 40, growth: 1.7, max: 10 },
+  { id: 'cut', at: 'jeweler', name: 'Finer cut', base: 75, growth: 1.55, max: 50 },
+  { id: 'hands', at: 'jeweler', name: 'Quicker hands', base: 60, growth: 1.6, max: 12 },
+  { id: 'counter', at: 'jeweler', name: 'Longer counter', base: 50, growth: 1.7, max: 10 },
+]
 export type Building = 'forge' | 'jeweler'
 /** leg: 'load' waits at the forge, 'go' carries a bar over, 'back' walks home. */
 export interface Runner { x: number; leg: 'load' | 'go' | 'back' }
@@ -16,6 +31,8 @@ export interface Mine {
   /** Seconds worked on the current bar / ring, or -1 when idle. */
   smelt: number; craft: number
   runner: Runner; customers: Customer[]; nextCustomer: number
+  /** Upgrade levels bought. */
+  up: Record<UpgradeId, number>
 }
 export type Event = { type: 'gem'; gem: Gem } | { type: 'bar' } | { type: 'drop' } | { type: 'ring'; kind: number }
 
@@ -53,8 +70,32 @@ export const newMine = (): Mine => ({
   ore: 0, gems: 0, gemsFound: 0, field: [], nextGem: FIRST_GEM, nextId: 1,
   money: 0, sold: 0, forge: false, jeweler: false, bars: 0, stock: 0, rings: [], smelt: -1, craft: -1,
   runner: { x: SPOT.forge, leg: 'load' }, customers: [], nextCustomer: 3,
+  up: { motor: 0, bit: 0, scanner: 0, heat: 0, moulds: 0, rack: 0, cut: 0, hands: 0, counter: 0 },
 })
-export const perSec = (_m: Mine) => ORE_PER_SEC
+export const perSec = (m: Mine) => ORE_PER_SEC + m.up.motor
+export const perTap = (m: Mine) => ORE_PER_TAP + m.up.bit
+/** Gems turn up this many times faster. */
+export const gemSpeed = (m: Mine) => 1 + 0.15 * m.up.scanner
+export const barOre = (m: Mine) => BAR_ORE - m.up.moulds
+export const smeltSec = (m: Mine) => SMELT_SEC * 0.87 ** m.up.heat
+export const maxBars = (m: Mine) => MAX_BARS + 2 * m.up.rack
+export const craftSec = (m: Mine) => CRAFT_SEC * 0.87 ** m.up.hands
+export const ringPrice = (m: Mine) => RING_PRICE + 10 * m.up.cut
+export const maxRings = (m: Mine) => MAX_RINGS + 2 * m.up.counter
+
+const upgrade = (id: UpgradeId) => UPGRADES.find((u) => u.id === id)!
+export const maxed = (m: Mine, id: UpgradeId) => m.up[id] >= upgrade(id).max
+export const upgradeCost = (m: Mine, id: UpgradeId) => Math.round(upgrade(id).base * upgrade(id).growth ** m.up[id])
+export function canUpgrade(m: Mine, id: UpgradeId): boolean {
+  const at = upgrade(id).at
+  return (at === 'drill' || m[at]) && !maxed(m, id) && m.money >= upgradeCost(m, id)
+}
+export function buyUpgrade(m: Mine, id: UpgradeId): boolean {
+  if (!canUpgrade(m, id)) return false
+  m.money -= upgradeCost(m, id)
+  m.up[id]++
+  return true
+}
 
 export function loadMine(raw: unknown): Mine {
   const m = newMine()
@@ -69,11 +110,13 @@ export function loadMine(raw: unknown): Mine {
   m.sold = Math.floor(num(r.sold))
   m.forge = r.forge === true
   m.jeweler = r.jeweler === true
-  m.bars = Math.min(MAX_BARS, Math.floor(num(r.bars)))
+  const up = (r.up ?? {}) as Record<string, unknown>
+  for (const u of UPGRADES) m.up[u.id] = Math.min(u.max, Math.floor(num(up[u.id])))
+  m.bars = Math.min(maxBars(m), Math.floor(num(r.bars)))
   // a bar in the runner's hands arrives while the game is closed
   const carried = (r.runner as Runner | undefined)?.leg === 'go' ? 1 : 0
   m.stock = Math.min(MAX_STOCK, Math.floor(num(r.stock)) + carried)
-  m.rings = (Array.isArray(r.rings) ? r.rings.slice(0, MAX_RINGS) : []).map((k) => Math.floor(num(k)) % GEM_KINDS)
+  m.rings = (Array.isArray(r.rings) ? r.rings.slice(0, maxRings(m)) : []).map((k) => Math.floor(num(k)) % GEM_KINDS)
   m.smelt = num(r.smelt, -1)
   m.craft = num(r.craft, -1)
   for (const g of Array.isArray(r.field) ? r.field.slice(0, MAX_FIELD) : []) {
@@ -99,7 +142,7 @@ export function tick(m: Mine, dt: number, rnd: () => number = Math.random, solid
   m.ore += perSec(m) * dt
   work(m, dt, rnd, ev)
   for (const g of m.field) g.age += dt
-  if (m.field.length < MAX_FIELD && (m.nextGem -= dt) <= 0) {
+  if (m.field.length < MAX_FIELD && (m.nextGem -= dt * gemSpeed(m)) <= 0) {
     m.nextGem = GEM_EVERY[0] + rnd() * (GEM_EVERY[1] - GEM_EVERY[0])
     const gem = placeGem(m, rnd, solid)
     if (gem) { m.field.push(gem); ev.push({ type: 'gem', gem }) }
@@ -124,8 +167,8 @@ function walk(o: { x: number }, to: number, step: number) {
 
 function work(m: Mine, dt: number, rnd: () => number, ev: Event[]) {
   if (m.forge) {
-    if (m.smelt < 0 && m.bars < MAX_BARS && m.ore >= BAR_ORE) { m.ore -= BAR_ORE; m.smelt = 0 }
-    if (m.smelt >= 0 && (m.smelt += dt) >= SMELT_SEC) { m.smelt = -1; m.bars++; ev.push({ type: 'bar' }) }
+    if (m.smelt < 0 && m.bars < maxBars(m) && m.ore >= barOre(m)) { m.ore -= barOre(m); m.smelt = 0 }
+    if (m.smelt >= 0 && (m.smelt += dt) >= smeltSec(m)) { m.smelt = -1; m.bars++; ev.push({ type: 'bar' }) }
   }
   if (m.forge && m.jeweler) {
     const r = m.runner
@@ -134,7 +177,7 @@ function work(m: Mine, dt: number, rnd: () => number, ev: Event[]) {
     else if (walk(r, SPOT.forge, WALK.runner * dt)) r.leg = 'load'
   }
   if (!m.jeweler) return
-  if (m.craft >= 0 && (m.craft += dt) >= CRAFT_SEC) {
+  if (m.craft >= 0 && (m.craft += dt) >= craftSec(m)) {
     m.craft = -1
     const kind = Math.floor(rnd() * GEM_KINDS)
     m.rings.push(kind)
@@ -159,7 +202,7 @@ function work(m: Mine, dt: number, rnd: () => number, ev: Event[]) {
 /** What the jeweler is waiting for; 'ready' means a click starts a ring. */
 export function jewelerState(m: Mine): 'busy' | 'full' | 'bar' | 'gem' | 'ready' {
   if (m.craft >= 0) return 'busy'
-  if (m.rings.length >= MAX_RINGS) return 'full'
+  if (m.rings.length >= maxRings(m)) return 'full'
   if (m.stock < 1) return 'bar'
   return m.gems < 1 ? 'gem' : 'ready'
 }
@@ -171,8 +214,8 @@ export function makeRing(m: Mine): boolean {
 }
 
 export function tapDrill(m: Mine): number {
-  m.ore += ORE_PER_TAP
-  return ORE_PER_TAP
+  m.ore += perTap(m)
+  return perTap(m)
 }
 
 /** Sell a ring to a customer who has reached the counter. Returns the price paid, or 0. */
@@ -183,9 +226,9 @@ export function sell(m: Mine, id: number): number {
   if (i < 0) return 0
   m.rings.splice(i, 1)
   c.state = 'out'
-  m.money += RING_PRICE
+  m.money += ringPrice(m)
   m.sold++
-  return RING_PRICE
+  return ringPrice(m)
 }
 
 export function collect(m: Mine, id: number): Gem | null {

@@ -17,10 +17,17 @@
     <canvas id="view"></canvas>
     <div id="hud">
       <header id="top">
-        <div class="pill"><img id="ic-ore" alt="Ore"><div><b id="ore">0</b><small id="rate"></small></div></div>
-        <div class="pill" id="gempill"><img id="ic-gem" alt="Gems"><div><b id="gems">0</b><small id="gemword">gems</small></div></div>
         <div class="pill" id="moneypill" hidden><img id="ic-money" alt="Money"><div><b id="money">$0</b><small>cash</small></div></div>
       </header>
+      <div class="spot" id="spot-drill"><div class="pill"><img id="ic-ore" alt="Ore"><div><b id="ore">0</b><small id="rate"></small></div></div></div>
+      <div class="spot" id="spot-forge"><div class="pill" id="barpill"><img id="ic-bar" alt="Ingots"><div><b id="bars">0</b><small>ingots</small></div></div></div>
+      <div class="spot" id="spot-jeweler"><div class="pill" id="gempill"><img id="ic-gem" alt="Gems"><div><b id="gems">0</b><small id="gemword">gems</small></div></div></div>
+      <aside id="panel" hidden>
+        <header><h2 id="p-name"></h2><button id="p-close" type="button" aria-label="Close"><svg viewBox="0 0 20 20"><path d="M4 4l12 12M16 4L4 16"/></svg></button></header>
+        <dl id="p-stats"></dl>
+        <h3>Upgrades <span id="p-cash"></span></h3>
+        <div id="p-ups"></div>
+      </aside>
       <div id="dock">
         <button id="hint" type="button" class="pill" hidden></button>
         <p id="tip" class="pill" hidden></p>

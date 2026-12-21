@@ -24,7 +24,9 @@ The old 3D base/raids game is at git tag `old-3d-base`.
   in the bake shader must stay the same formula.
 - `CAVE` / `cave()` in shaders.ts is the one big mycelium cave.
 - Gem spots: `tick` takes a `solid(x, y)` test; `Renderer.solid` answers from the open-air mask (`gHollow`) saved by the bake.
-- `window.deepStatic` = `{ m, M, view, collect, build, sell, update }` for checks.
+- Upgrades: `UPGRADES` in core/mine.ts; read values through the helpers (`perSec(m)`, `barOre(m)`, `ringPrice(m)`...), never the base constants. Panel text is `STATS` / `VALUE` in main.ts.
+- Counts over buildings: `TAG` (render.ts) + `placeSpots()` (main.ts); they dock in the top bar when off screen.
+- `window.deepStatic` = `{ m, M, view, collect, build, sell, openPanel, update }` for checks.
 
 ## Rules
 

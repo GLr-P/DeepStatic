@@ -17,6 +17,7 @@ export function groundY(x: number) {
   return Math.floor(a * (-14 * Math.sin(x * 0.011 + 1) - 9 * Math.sin(x * 0.027 + 2.3) - 3 * Math.sin(x * 0.071)))
 }
 /** Where each building stands: left edge and size (world pixels). */
+export const TAG = { drill: { x: 0, y: -141 }, forge: { x: 165, y: -82 }, jeweler: { x: 276, y: -76 } }
 export const PLACE = { forge: { x: 126, w: 78, h: 78 }, jeweler: { x: 232, w: 88, h: 70 } }
 const rand = (a: number, b: number) => a + Math.random() * (b - a)
 
@@ -43,6 +44,7 @@ export class Renderer {
   private smokeT = 0
   private shake = 0
   private kick = 0
+  private lift = 0
   private touched = false
   /** How far each building has risen, 0 to 1. */
   private risen = { forge: 1, jeweler: 1 }
@@ -193,7 +195,7 @@ export class Renderer {
   /** Back to the drill, sized so the tower and the bit fit, plus the shops when there's room. */
   home(now = false) {
     const r = this.narrow ? 107 : this.right
-    this.want = { x: (r - 107) / 2, y: 34, zoom: Math.min(this.h / 345, this.w / (r + 107)) }
+    this.want = { x: (r - 107) / 2, y: 20, zoom: Math.min(this.h / 390, this.w / (r + 107)) }
     this.clamp(this.want)
     if (now) this.cam = { ...this.want }
   }
@@ -313,9 +315,9 @@ export class Renderer {
       this.spr('anvil', x + 62, -7)
       if (on) { this.spr('barhot', x + 63, -11, { em: 0.7 }); this.spr('hammer', x + 59, hit ? -14 : -20) }
       if (hit && beat - dt * 1.5 <= 0.75) this.sparks(x + 68, -11, [1, 0.75, 0.3], 7)
-      for (let i = 0; i < m.bars; i++) this.spr('bar', x + 7 + (i % 2) * 9 + (i >> 1) * 1, -4 - (i >> 1) * 4)
-      if (on) this.meter(x + 39, -86, m.smelt / M.SMELT_SEC, [1, 0.62, 0.22])
-      else if (m.bars < M.MAX_BARS) this.bubble(x + 39, -80, 'oreicon')
+      for (let i = 0; i < Math.min(8, m.bars); i++) this.spr('bar', x + 7 + (i % 2) * 9 + (i >> 1) * 1, -4 - (i >> 1) * 4)
+      if (on) this.meter(x + 52, -55, m.smelt / M.smeltSec(m), [1, 0.62, 0.22])
+      else if (m.bars < M.maxBars(m)) this.bubble(x + 56, -49, 'oreicon')
       if (on && Math.random() < dt * 4) this.part({ x: x + 15 + rand(-3, 3), y: -80, vx: rand(4, 10), vy: rand(-18, -11), g: 0, life: rand(2, 3.4), puff: true, c: [0.62, 0.58, 0.6] })
     }
     if (m.jeweler && this.risen.jeweler >= 1) {
@@ -324,11 +326,11 @@ export class Renderer {
       this.spr('counter', x + 30, -13)
       for (let i = 0; i < m.stock; i++) this.spr('bar', x + 33, -17 - i * 4)
       if (on) { this.spr('crucible', x + 63, -19, { em: 0.7 }); this.light(x + 67, -18, 34, [1.5, 0.8, 0.3], 0.8 + Math.random() * 0.3); if (Math.random() < dt * 9) this.sparks(x + 67, -19, [1, 0.8, 0.45], 1) }
-      m.rings.forEach((k, i) => this.spr('mini' + k, x + 31 + i * 8, -9, { em: 0.45 }))
+      m.rings.slice(0, 6).forEach((k, i) => this.spr('mini' + k, x + 31 + i * 8, -9, { em: 0.45 }))
       this.light(x + 55, -28, 52, [1.25, 0.95, 0.65], 0.5)
       this.light(x + 46, -64, 52, [1.3, 0.35, 1.05], 0.4 + 0.05 * Math.sin(t * 9))
-      if (on) this.meter(x + 46, -78, m.craft / M.CRAFT_SEC, [1, 0.4, 0.85])
-      else { const q = M.jewelerState(m); if (q !== 'full') this.bubble(x + 46, -72, q === 'ready' ? 'ring' + (Math.floor(t * 1.5) % 4) : q === 'gem' ? 'gem0' : 'bar') }
+      if (on) this.meter(x + 17, -57, m.craft / M.craftSec(m), [1, 0.4, 0.85])
+      else { const q = M.jewelerState(m); if (q !== 'full') this.bubble(x + 74, -52, q === 'ready' ? 'ring' + (Math.floor(t * 1.5) % 4) : q === 'gem' ? 'gem0' : 'bar') }
     }
     if (m.forge && m.jeweler) {
       const r = m.runner
@@ -343,7 +345,10 @@ export class Renderer {
   }
 
   private build(dt: number, m: M.Mine) {
-    const gems = m.field, orePhase = m.ore % 1
+    const gems = m.field
+    // a faster motor lifts rock faster, up to what the eye can follow
+    this.lift = (this.lift + dt * Math.min(3, 0.7 + 0.3 * M.perSec(m))) % 1
+    const orePhase = this.lift
     const t = this.t, s = this.atlas.s, B = S.SHAFT_BOTTOM
     this.n = 0; this.lights = []
     const hw = this.w / 2 / this.cam.zoom + 60

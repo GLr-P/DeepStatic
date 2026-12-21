@@ -38,6 +38,33 @@ describe('mine', () => {
     for (let i = 0; i < 5; i++) M.tapDrill(m)
     expect(m.ore).toBe(5 * M.ORE_PER_TAP)
   })
+  it('sells upgrades for cash, only where there is a building, up to their limit', () => {
+    const m = M.newMine()
+    expect(M.buyUpgrade(m, 'motor')).toBe(false)
+    m.money = 1000
+    expect(M.buyUpgrade(m, 'heat')).toBe(false) // no forge yet
+    expect(M.buyUpgrade(m, 'motor')).toBe(true)
+    expect(m.money).toBe(950)
+    expect(M.perSec(m)).toBe(2)
+    expect(M.upgradeCost(m, 'motor')).toBe(80)
+    m.money = 1e15
+    m.forge = true
+    for (let i = 0; i < 100; i++) M.buyUpgrade(m, 'moulds')
+    expect(M.maxed(m, 'moulds')).toBe(true)
+    expect(M.barOre(m)).toBe(5)
+    const again = M.loadMine(JSON.parse(JSON.stringify(m)))
+    expect(again.up).toEqual(m.up)
+  })
+  it('every upgrade makes its number better', () => {
+    const read = (m: M.Mine) => [M.perSec(m), M.perTap(m), M.gemSpeed(m), -M.smeltSec(m), -M.barOre(m), M.maxBars(m), M.ringPrice(m), -M.craftSec(m), M.maxRings(m)]
+    M.UPGRADES.forEach((u, i) => {
+      const m = M.newMine(), before = read(m)
+      m.forge = m.jeweler = true
+      m.money = 1e6
+      expect(M.buyUpgrade(m, u.id)).toBe(true)
+      expect(read(m)[i]).toBeGreaterThan(before[i])
+    })
+  })
   it('collects a gem once', () => {
     const m = M.newMine()
     run(m, 7)
