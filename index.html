@@ -18,16 +18,25 @@
     <div id="hud">
       <header id="top">
         <button type="button" class="pill" id="menu" aria-label="Everything: resources and upgrades"><img id="ic-money" alt=""><div><b id="money">$0</b><small>cash</small></div><i class="dots"></i></button>
+        <button type="button" class="pill" id="goal" hidden><small class="g-n"></small><b></b><small class="g-t"></small><span class="g-bar"><i></i><em></em></span><small class="g-r"></small></button>
       </header>
       <aside id="panel" hidden>
-        <header><h2 id="p-name"></h2><button id="p-close" type="button" aria-label="Close">×</button></header>
+        <header><i id="p-icon" class="bico"></i><h2 id="p-name"></h2><button id="p-close" type="button" aria-label="Close">×</button></header>
+        <p id="p-about"></p>
+        <div id="p-flow"><div class="f-in"></div><div class="f-mid"><span></span><i class="f-bar"><i></i></i></div><div class="f-out"></div></div>
+        <p id="p-doing"><i></i><span></span></p>
+        <section id="p-focus"><button id="focus-here" type="button" class="up skill"><b></b><em></em><small></small><span></span><i class="xpbar"><i></i></i></button></section>
+        <nav id="p-tabs"></nav>
         <dl id="p-stats"></dl>
+        <section id="p-home"></section>
         <section id="p-soon"><i class="nico"></i><p></p></section>
         <section id="p-raid"></section>
         <section id="p-res"></section>
-        <section id="p-dig"><h3>Digging for</h3><div class="picks"></div></section>
-        <section id="p-smelt"><h3>Smelting</h3><div class="picks"></div></section>
-        <nav id="p-tabs"><button type="button" class="up">For the shop</button><button type="button" class="up">Your gear</button></nav>
+        <section id="p-dig"><h3>What the drill digs up</h3><div class="mix"></div></section>
+        <section id="p-smeltauto">
+          <button id="smelt-switch" type="button" class="up sell" role="switch"><b>Automatic</b><em></em><small></small><span class="switch"></span></button>
+        </section>
+        <section id="p-smelt"><h3>Or pick one metal</h3><div class="picks"></div></section>
         <section id="p-rings"><h3>Rings to make</h3><div class="picks gear"></div><div class="make-info"></div></section>
         <section id="p-wares">
           <h3>Goods to sell</h3><div class="picks gear"></div><div class="make-info"></div>
@@ -52,7 +61,6 @@
           <button id="sell-finds" type="button" class="up sell"><b>Rare finds</b><em></em><small></small><span></span></button>
         </section>
         <section id="p-train"><h3>Training</h3><div class="picks"></div><button id="to-hero" type="button" class="up"><b>Your hero</b><small>Gear, stats and class</small><span>Open</span></button></section>
-        <section id="p-focus"><button id="focus-here" type="button" class="up skill"><b></b><em></em><small></small><span></span><i class="xpbar"><i></i></i></button></section>
         <section id="p-perks"></section>
         <section id="p-skills"></section>
         <section id="p-hero"></section>
@@ -60,10 +68,7 @@
         <section id="p-trade"></section>
         <section id="p-town"></section>
         <section id="p-dev"></section>
-        <section id="p-smeltauto">
-          <button id="smelt-switch" type="button" class="up sell" role="switch"><b>Self-running forge</b><em></em><small></small><span class="switch"></span></button>
-        </section>
-        <section id="p-worm"><button id="worm-buy" type="button" class="up"><b>Hire the gem worm</b><em></em><small>Slowly fetches gems for you</small><span></span></button></section>
+        <section id="p-worm"><button id="worm-buy" type="button" class="up"><b>Hire the gem worm</b><em></em><small>Slowly fetches gems for you</small><span class="price"></span></button></section>
         <h3 id="p-up-head">Upgrades <span id="p-cash"></span></h3>
         <div id="p-ups"></div>
       </aside>
@@ -72,6 +77,7 @@
         <p id="tip" class="pill" hidden></p>
         <div id="cards"></div>
       </div>
+      <i id="arrow" hidden></i>
       <div id="tree" hidden></div>
       <nav id="nav" aria-label="Menu"></nav>
       <nav id="zoom">

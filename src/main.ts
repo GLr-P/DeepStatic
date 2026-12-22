@@ -85,33 +85,65 @@ const SOON: Partial<Record<Page, string>> = {
   research: 'Projects are run in the research lab, dug out beside the shaft after the crew quarters.', raid: 'Raids open with the training yard. Build it, train your hero there and gear them up on the Hero page.',
 }
 type Part = 'ups' | 'focus' | 'smeltauto' | 'worm' | 'dig' | 'smelt' | 'rings' | 'wares' | 'gear' | 'sell' | 'fuel' | 'sow' | 'crops' | 'meat'
-const PARTS: Partial<Record<Page, Part[]>> = { all: ['ups', 'smeltauto', 'worm', 'dig', 'smelt', 'rings', 'wares', 'gear', 'sell', 'fuel', 'sow', 'crops', 'meat'], upgrades: ['ups', 'worm'], resources: ['sell', 'crops', 'meat'] }
+/** Which tab each part of a building's page is on. */
+const ON_TAB: Record<Part, Tab | 'focus'> = { ups: 'ups', worm: 'ups', focus: 'focus', smeltauto: 'make', dig: 'make', smelt: 'make', rings: 'make', wares: 'make', gear: 'gear', sell: 'sell', fuel: 'make', sow: 'make', crops: 'make', meat: 'make' }
+const PARTS: Partial<Record<Page, Part[]>> = { upgrades: ['ups', 'worm'], resources: ['sell', 'crops', 'meat'] }
 let shown: Shown | null = null
-const shows = (b: M.Place, part: Part) => (shown === 'gear' ? b === 'armory' && (part === 'gear' || part === 'focus') : shown === b && part !== 'gear') || (isPage(shown) && !!PARTS[shown]?.includes(part) && (b === 'drill' || m[b]))
-const sec = (n: number) => `${n.toFixed(1)}s`
+/** One sentence on what each building or page is for. */
+const ABOUT: Partial<Record<Shown, string>> = {
+  drill: 'Digs ore all by itself, and shakes gems loose underground.', forge: 'Melts ore into ingots. Everything else is made from them.', jeweler: 'Turns ingots and gems into rings. Customers buy them.',
+  armory: 'Turns ingots into tools and weapons for customers.', gear: 'Gear for your own hero. It is never sold to customers.', forester: 'Cuts trees for wood: fuel for the forge, and part of some goods.',
+  farm: 'Grows crops to sell, and to feed the beasts.', butcher: 'Beasts eat crops and give meat, hide and bone. Your hero eats the meat in raids.', yard: 'Your hero trains here between raids.',
+  upgrades: 'Bought with cash, and they last for good.', levels: 'The building in focus works fast and earns XP. Every 10 levels you pick a perk.',
+  resources: 'Everything you hold.', research: 'One project at a time, in real time. It goes on while you are away.', raid: 'Your hero goes down into the cave for gear, gems and boss cores. Pick a zone near your power.',
+  crew: 'With the crew here, two buildings can be in focus.', all: 'Every building at a glance.',
+}
+/** What a building is doing right now, or what it is waiting for. */
+function doing(b: M.Place): [text: string, ok: boolean] {
+  if (b === 'drill') return ['Digging. Tap the drill to help', true]
+  if (b === 'forge') {
+    if (m.smelt >= 0) return [`Smelting ${M.METALS[m.hot].name.toLowerCase()}`, true]
+    return m.bars.some((n, k) => k < m.veins && n >= M.maxBars(m)) && !m.ore.some((n, k) => k < m.veins && m.bars[k] < M.maxBars(m) && n >= M.barOre(m)) ? ['Rack full. The shops will use the ingots up', true] : [`Waiting for ore: ${M.barOre(m)} for one ingot. Tap the drill`, false]
+  }
+  if (b === 'jeweler') { const s = M.jewelerState(m); if (s === 'bar' && M.RINGS[m.ring].bars.every((n, k) => m.bars[k] + m.stock[k] >= n)) return ['The robot is bringing ingots over', true]; return s === 'busy' || s === 'ready' ? [`Making a ${M.RINGS[m.ring].name.toLowerCase()}`, true] : s === 'full' ? ['Shelf full. Customers are on their way', true] : [s === 'locked' ? 'Pick a ring you have the level for' : s === 'bar' ? 'Waiting for ingots from the forge' : s === 'gem' ? 'Waiting for gems. Tap them underground' : 'Waiting for static ore from the drill', false] }
+  if (b === 'armory') { const s = M.wareState(m); return m.job ? [`Making: ${bench()}`, true] : !m.wareOn ? ['Goods are switched off. Only makes your own gear', false] : s === 'full' ? ['Rack full. Customers are on their way', true] : s === 'locked' ? ['Pick a piece you have the level for', false] : s === 'need' ? ['Waiting for materials', false] : ['Starting the next piece', true] }
+  if (b === 'forester') return m.wood >= M.maxWood(m) ? ['Shed full of wood', false] : ['Cutting. Tap a grown tree to help', true]
+  if (b === 'farm') return m.crops[m.sow] >= M.maxCrops(m) ? ['Silo full of ' + M.CROPS[m.sow].name.toLowerCase(), false] : ['Growing. Tap a ripe plot to pick it', true]
+  if (b === 'butcher') return m.meat >= M.maxMeat(m) ? ['Cold store full of meat', false] : m.pen.some((q) => q.fed < 1) && !m.crops.some((n) => n > 0) ? ['The beasts are hungry. Grow more crops', false] : ['Raising beasts', true]
+  return m.focus === b || m.also.includes(b) ? ['Training ' + M.STAT_NAME[m.train].toLowerCase(), true] : ['Resting. Focus the yard to train', false]
+}
+const shows = (b: M.Place, part: Part) => (shown === 'gear' ? b === 'armory' && (part === 'gear' || part === 'focus') : shown === b && ON_TAB[part] === tab) || (isPage(shown) && !!PARTS[shown]?.includes(part) && (b === 'drill' || m[b]))
+const sec = (n: number) => (n < 10 ? `${n.toFixed(1)}s` : n < 90 ? `${Math.round(n)}s` : fmtTime(n))
+/** Neon colour of each building's icons and tabs. */
+const TINT: Record<M.Place, string> = { drill: '#5fe0ff', forge: '#ff8a4a', jeweler: '#ff6ad0', armory: '#5cf09a', forester: '#a8f04a', farm: '#8aa4ff', butcher: '#ff6a72', yard: '#ffc45a' }
+const icon = (name: string, at: M.Place) => `<i class="bico" style="--c:${TINT[at]};--i:var(--ic-${name})"></i>`
+/** The part of a building's page that shows. */
+type Tab = 'make' | 'gear' | 'ups' | 'perks' | 'sell'
+const TABS: Record<M.Place, [Tab, string][]> = {
+  drill: [['make', 'Ore'], ['sell', 'Sell'], ['ups', 'Upgrades'], ['perks', 'Perks']], forge: [['make', 'Smelt'], ['ups', 'Upgrades'], ['perks', 'Perks']], jeweler: [['make', 'Rings'], ['ups', 'Upgrades'], ['perks', 'Perks']],
+  armory: [['make', 'Shop'], ['gear', 'My gear'], ['ups', 'Upgrades'], ['perks', 'Perks']], forester: [['ups', 'Upgrades'], ['perks', 'Perks']], farm: [['make', 'Crops'], ['ups', 'Upgrades'], ['perks', 'Perks']],
+  butcher: [['make', 'Meat'], ['ups', 'Upgrades'], ['perks', 'Perks']], yard: [['make', 'Train'], ['perks', 'Perks']],
+}
+let tab: Tab = 'make'
 const bench = () => (m.job ? `${(m.job.keep ? M.GEAR : M.WARES)[m.job.gear].name} ${Math.floor((m.job.t / (M.FETCH_SEC + M.gearSec(m))) * 100)}%` : 'Nothing')
 const STATS: Record<Shown, () => [string, string][]> = {
   upgrades: () => [['Cash', `$${fmt(m.money)}`]], resources: () => [], dev: () => [],
   town: () => [['Houses', `${m.houses} of ${M.HOUSES.length}`]],
   hero: () => [], trade: () => [['Cash', `$${fmt(m.money)}`]],
   crew: () => [['In focus', `${1 + m.also.length} of ${M.focusSlots(m)}`], ['The rest run at', `${Math.round(M.SPEED.slow * (1 + M.CREW_SPEED + M.mod(m, 'crew')) * 100)}% speed`]],
-  yard: () => [['Training', M.STAT_NAME[m.train]], ['A bout every', sec(M.BOUT_SEC / M.pace(m, 'yard'))], ['XP per bout', M.focused(m, 'yard') ? fmt(Math.round(M.BOUT_XP * M.xpRate(m, 'yard'))) : 'None out of focus']],
+  yard: () => tab !== 'make' ? [] : [['XP per bout', M.focused(m, 'yard') ? fmt(Math.round(M.BOUT_XP * M.xpRate(m, 'yard'))) : 'None out of focus']],
   levels: () => [['In focus', [m.focus, ...m.also].map((p) => NAME[p]).join(', ')], ['Total level', fmt(M.totalLevel(m))], ['Others run at', `${Math.round(M.SPEED.slow * (1 + (m.dug.crew ? M.CREW_SPEED : 0) + M.mod(m, 'crew')) * 100)}% speed`]], skills: () => [], research: () => [], raid: () => (m.yard ? [['Your power', fmt(M.hero(m).power)], ['Runs', fmt(m.raid.runs)], ['Boss beaten', fmt(m.raid.clears)], ['Boss cores', fmt(m.raid.cores)]] : []),
   stats: () => [['Time played', fmtTime(m.st.time)], ['Money earned', `$${fmt(m.st.earned)}`], ['Ore dug', fmt(Math.floor(m.st.dug))], ['Drill clicks', fmt(m.st.taps)], ['Static ore found', fmt(m.rareFound)], ['Gems found', fmt(m.gemsFound)],
-    ['Veins open', `${m.veins} of ${M.METALS.length}`], ['Ingots smelted', fmt(m.st.smelted)], ['Rings made', fmt(m.st.rings)], ['Rings sold', fmt(m.sold)], ['Tools and weapons made', fmt(m.st.gear)], ['Tools and weapons sold', fmt(m.st.gearSold)],
+    ['Metals found', `${m.veins} of ${M.METALS.length}`], ['Ingots smelted', fmt(m.st.smelted)], ['Rings made', fmt(m.st.rings)], ['Rings sold', fmt(m.sold)], ['Tools and weapons made', fmt(m.st.gear)], ['Tools and weapons sold', fmt(m.st.gearSold)],
     ...(m.forester ? [['Wood cut', fmt(m.st.wood)] as [string, string]] : []), ...(m.farm ? [['Crops grown', fmt(m.st.crops)], ['Crops sold', fmt(m.st.cropsSold)]] as [string, string][] : []), ...(m.butcher ? [['Beasts raised', fmt(m.st.beasts)], ['Meat sold', fmt(m.st.meatSold)]] as [string, string][] : []),
     ['Upgrades bought', `${M.UPGRADES.reduce((a, u) => a + m.up[u.id], 0)} of ${M.UPGRADES.reduce((a, u) => a + u.max, 0)}`]],
-  all: () => [['Digging', `${M.METALS[m.vein].name}  +${fmt(M.perSec(m))}/s`], ['Static ore', fmt(m.rare)], ['Gems', fmt(m.gems)],
-    ...(m.jeweler ? [['Rings ready', `${m.rings.length} of ${M.maxRings(m)}`] as [string, string]] : []),
-    ...(m.armory ? [['Gear held', fmt(m.bag.length)] as [string, string]] : [])],
-  drill: () => [...(m.worm ? [['Gem worm', m.worm.eat ? 'Working a gem loose' : m.field.length ? 'On its way to a gem' : 'Waiting for gems'] as [string, string]] : []), ['Ore per second', M.perSec(m).toFixed(2)], ['Ore per click', fmt(M.perTap(m))], ['A gem about every', sec((M.GEM_EVERY[0] + M.GEM_EVERY[1]) / 2 / M.gemSpeed(m))]],
-  forge: () => [['1 ingot takes', `${M.barOre(m)} ore`], ['Time per ingot', sec(M.smeltSec(m))], ['Room for each metal', `${M.maxBars(m)} ingots`]],
-  jeweler: () => [['Time per ring', sec(M.craftSec(m))], ['Rings ready', `${m.rings.length} of ${M.maxRings(m)}`]],
-  armory: () => [['Now', bench()], ['For sale', `${m.goods.length} of ${M.maxGoods(m)}`], ['Time per piece', sec(M.pieceSec(m))]],
-  forester: () => [['Wood', `${m.wood} of ${M.maxWood(m)}`], ['1 tree gives', `${M.WOOD_PER_TREE} wood`], ['Time to cut one', sec(M.chopSec(m))], ['Time to regrow', sec(M.growSec(m))]],
-  farm: () => [...M.CROPS.map((c, k): [string, string] => [c.name, `${m.crops[k]} of ${M.maxCrops(m)}`]), ['A basket', `${M.BASKET} crops`]],
-  butcher: () => [['Beasts ready', `${m.pen.filter((b) => b.fed >= 1).length} of ${M.maxPen(m)}`], ['Meat', `${m.meat} of ${M.maxMeat(m)}`], ['Hide', `${m.hide} of ${M.maxHide(m)}`], ['Bone', `${m.bone} of ${M.maxHide(m)}`], ['Meat sells for', `$${M.meatPrice(m)}`]],
-  gear: () => [['Now', bench()], ['Next', m.wait === null ? 'Nothing waiting' : M.GEAR[m.wait].name], ['Made at', `level ${M.craftLevel(m)}`]],
+  all: () => [],
+  drill: () => tab !== 'make' ? [] : [...(m.worm ? [['Gem worm', m.worm.eat ? 'Working a gem loose' : m.field.length ? 'On its way to a gem' : 'Waiting for gems'] as [string, string]] : []), ['Ore per click', fmt(M.perTap(m))], ['A gem about every', sec((M.GEM_EVERY[0] + M.GEM_EVERY[1]) / 2 / M.gemSpeed(m))]],
+  forge: () => [], jeweler: () => [], armory: () => [],
+  forester: () => [],
+  farm: () => tab !== 'make' ? [] : M.CROPS.map((c, k): [string, string] => [c.name, `${m.crops[k]} of ${M.maxCrops(m)}`]),
+  butcher: () => tab !== 'make' ? [] : [['Beasts ready', `${m.pen.filter((b) => b.fed >= 1).length} of ${M.maxPen(m)}`], ['Hide', `${m.hide} of ${M.maxHide(m)}`], ['Bone', `${m.bone} of ${M.maxHide(m)}`], ['Meat sells for', `$${M.meatPrice(m)}`]],
+  gear: () => [['Next', m.wait === null ? 'Nothing waiting' : M.GEAR[m.wait].name], ['Made at', `level ${M.craftLevel(m)}`]],
 }
 /** What an upgrade changes, read from the game itself one level on. */
 const VALUE: Record<M.UpgradeId, [string, (q: M.Mine) => string]> = {
@@ -144,7 +176,13 @@ function picks(id: string, n: number, img: (k: number) => string, name: (k: numb
     return { el, note: el.querySelector('small')! }
   })
 }
-const digs = picks('p-dig', 4, (k) => nugUrl[k], (k) => M.METALS[k].name, (k) => { if (M.digVein(m, k)) view.sparks(0, -6, METAL_RGB[k].map((v) => v / 255), 30) })
+const mix = M.METALS.map((q, k) => {
+  const el = document.createElement('div')
+  el.className = 'mrow'
+  el.innerHTML = `<img alt="" src="${nugUrl[k]}"><b>${q.name}</b><span class="mbar"><i style="background:rgb(${METAL_RGB[k].join()})"></i></span><em></em><small></small>`
+  document.querySelector('#p-dig .mix')!.append(el)
+  return { el, bar: el.querySelector<HTMLElement>('.mbar i')!, odds: el.querySelector('em')!, held: el.querySelector('small')! }
+})
 const melts = picks('p-smelt', 4, (k) => barUrl[k], (k) => M.METALS[k].name, (k) => M.smeltNext(m, k))
 const plain = (n: number, sprite: string) => (k: number) => url(sprite + k, n)
 const ringPicks = picks('p-rings', M.RINGS.length, plain(20, 'bigring'), () => '', (k) => { m.ring = k })
@@ -154,8 +192,6 @@ const sowPicks = picks('p-sow', M.CROPS.length, plain(16, 'icrop'), () => '', (k
 const findUrl = [url('staticicon', 16), url('log', 16), url('icrop2', 16), url('bone', 16)]
 const cropUrl = M.CROPS.map((_, k) => url('icrop' + k, 16)), woodUrl = url('log', 16), meatUrl = url('meat', 16), hideUrl = url('hide', 16), boneUrl = url('bone', 16)
 for (const [list, of] of [[ringPicks, M.RINGS], [warePicks, M.WARES], [gearPicks, M.GEAR], [sowPicks, M.CROPS]] as const) list.forEach((q, k) => q.el.setAttribute('aria-label', of[k].name))
-const tabs = [...document.querySelectorAll<HTMLButtonElement>('#p-tabs button')]
-tabs.forEach((el, i) => el.addEventListener('click', () => openPanel(i ? 'gear' : 'armory')))
 $('to-gear').addEventListener('click', () => openPanel('gear'))
 $('make-gear').addEventListener('click', () => {
   if (!M.makeGear(m, design)) return
@@ -180,17 +216,19 @@ function lockable(q: { el: HTMLButtonElement; note: HTMLElement }, open: boolean
   q.el.setAttribute('aria-pressed', String(on))
 }
 function updatePicks() {
-  if (shows('drill', 'dig')) digs.forEach((q, k) => {
-    const c = M.METALS[k], open = k < m.veins
-    const lock = !open && !M.veinOpen(m, k)
-    q.note.textContent = open ? fmt(Math.floor(m.ore[k])) : lock ? `Mining ${c.lv}` : `$${fmt(c.cash)}${c.gems ? `, ${c.gems} gems` : ''}`
-    q.el.classList.toggle('locked', lock)
-    q.el.setAttribute('aria-pressed', String(k === m.vein))
-    q.el.disabled = !open && !M.canOpen(m, k)
-  })
+  if (shows('drill', 'dig')) {
+    const p = M.chances(m)
+    mix.forEach((q, k) => {
+      const on = k < m.veins
+      q.el.classList.toggle('locked', !on)
+      q.bar.style.width = `${p[k] * 100}%`
+      q.odds.textContent = on ? `${Math.round(p[k] * 100)}%` : ''
+      q.held.textContent = on ? `${fmt(Math.floor(m.ore[k]))} held` : `Mining level ${M.METALS[k].lv}`
+    })
+  }
   if (shows('forge', 'smelt')) melts.forEach((q, k) => {
     const lock = k < m.veins && !M.metalOpen(m, k)
-    q.note.textContent = k >= m.veins ? 'Not found yet' : lock ? `Smithing ${M.METALS[k].lv}` : `${m.bars[k]} of ${M.maxBars(m)}`
+    q.note.textContent = k >= m.veins ? `Mining ${M.METALS[k].lv}` : lock ? `Smithing ${M.METALS[k].lv}` : `${m.bars[k]} of ${M.maxBars(m)}`
     q.el.classList.toggle('locked', lock)
     q.el.setAttribute('aria-pressed', String(k === m.melt))
     q.el.disabled = k >= m.veins || lock
@@ -226,8 +264,15 @@ function updatePicks() {
 }
 let rows: { u: M.Upgrade; el: HTMLButtonElement; lvl: HTMLElement; now: HTMLElement; cost: HTMLElement }[] = []
 let stats: HTMLElement[] = []
-function openPanel(b: Shown) {
+function openPanel(b: Shown, to?: Tab) {
   shown = b
+  const at = b === 'gear' ? 'armory' : isPage(b) ? null : b
+  tab = b === 'gear' ? 'gear' : to ?? (at ? TABS[at][0][0] : 'make')
+  fillTabs(at)
+  $('p-icon').hidden = !at
+  if (at) { $('panel').style.setProperty('--c', TINT[at]); $('p-icon').style.setProperty('--i', `var(--ic-${at})`) } else $('panel').style.removeProperty('--c')
+  $('p-home').hidden = b !== 'all'
+  if (b === 'all') fillHome()
   $('panel').classList.toggle('wide', b === 'hero')
   $('p-name').textContent = isPage(b) ? PAGES[b][0] : NAME[b === 'gear' ? 'armory' : b]
   $('p-stats').replaceChildren(...STATS[b]().flatMap(([k]) => {
@@ -239,9 +284,9 @@ function openPanel(b: Shown) {
   rows = M.UPGRADES.filter((u) => shows(u.at, 'ups')).map((u) => {
     const el = document.createElement('button')
     el.type = 'button'
-    el.className = 'up'
-    el.innerHTML = '<b></b><em></em><small></small><span></span>'
-    el.querySelector('b')!.textContent = u.name
+    el.className = 'upg'
+    el.style.setProperty('--c', TINT[u.at])
+    el.innerHTML = `${icon(u.id, u.at)}<b>${u.name}</b><small></small><em class="pips">${'<i></i>'.repeat(u.max)}</em><span class="price"></span>`
     el.addEventListener('click', () => {
       if (!M.buyUpgrade(m, u.id)) return
       el.classList.remove('bought'); void el.offsetWidth; el.classList.add('bought')
@@ -252,30 +297,31 @@ function openPanel(b: Shown) {
     })
     return { u, el, lvl: el.querySelector('em')!, now: el.querySelector('small')!, cost: el.querySelector('span')! }
   })
+  $('p-about').textContent = ABOUT[b] ?? ''
   $('p-sell').hidden = !shows('drill', 'sell')
   $('p-dig').hidden = !shows('drill', 'dig')
-  $('p-smelt').hidden = !shows('forge', 'smelt')
+  $('p-smelt').hidden = !shows('forge', 'smelt') || m.veins < 2
   $('p-rings').hidden = !shows('jeweler', 'rings')
   $('p-wares').hidden = !shows('armory', 'wares')
   $('p-sow').hidden = !shows('farm', 'sow')
   $('p-make').hidden = !shows('armory', 'gear')
-  $('p-tabs').hidden = b !== 'armory' && b !== 'gear'
-  tabs.forEach((el, i) => el.setAttribute('aria-pressed', String(b === (i ? 'gear' : 'armory'))))
   $('to-gear').hidden = b !== 'raid' || !m.armory
   focusAt = b === 'gear' ? 'armory' : !isPage(b) ? b : null
   $('p-focus').hidden = !focusAt
-  $('p-perks').hidden = !focusAt
-  if (focusAt) fillPerks(focusAt)
+  $('p-perks').hidden = !focusAt || tab !== 'perks'
+  $('p-flow').hidden = !focusAt || b === 'gear'
+  $('p-doing').hidden = !focusAt || b === 'gear'
+  if (focusAt) { fillPerks(focusAt); flowKey = '' }
   $('p-skills').hidden = b !== 'levels' && b !== 'crew'
   $('p-lab').hidden = b !== 'research' || !m.dug.lab
   $('p-trade').hidden = b !== 'trade'
   $('p-town').hidden = b !== 'town'
-  $('p-train').hidden = b !== 'yard'
+  $('p-train').hidden = b !== 'yard' || tab !== 'make'
   $('p-hero').hidden = b !== 'hero'
   if (b === 'hero') heroUi.open(); else heroUi.close()
   if (b === 'skills') treeUi.open(); else treeUi.close()
   $('p-dev').hidden = b !== 'dev'
-  $('p-up-head').hidden = !rows.length || b === 'upgrades'
+  $('p-up-head').hidden = true
   const soon = isPage(b) && !(b === 'raid' && m.yard) && !(b === 'research' && m.dug.lab) ? SOON[b] : undefined
   $('p-raid').hidden = b !== 'raid' || !m.yard
   raidPageKey = ''
@@ -290,7 +336,7 @@ function openPanel(b: Shown) {
   $('p-ups').replaceChildren(...rows.flatMap((r, i) => {
     if (!isPage(b) || rows[i - 1]?.u.at === r.u.at) return [r.el]
     const head = document.createElement('h4')
-    head.textContent = NAME[r.u.at]
+    head.innerHTML = icon(r.u.at, r.u.at) + NAME[r.u.at]
     return [head, r.el]
   }))
   $('panel').scrollTop = 0
@@ -339,7 +385,7 @@ function closePanel() {
 }
 function updatePanel() {
   for (const q of spots) {
-    view.can[q.b] = M.UPGRADES.some((u) => u.at === q.b && M.canUpgrade(m, u.id)) || (M.canFocus(m, q.b) && M.perksDue(m, q.b) > 0) || (q.b === 'drill' && !m.worm && m.money >= M.WORM.cost) || (q.b === 'drill' && m.veins < 4 && M.canOpen(m, m.veins))
+    view.can[q.b] = M.UPGRADES.some((u) => u.at === q.b && M.canUpgrade(m, u.id)) || (M.canFocus(m, q.b) && M.perksDue(m, q.b) > 0) || (q.b === 'drill' && !m.worm && m.money >= M.WORM.cost)
     q.open.setAttribute('aria-expanded', String(shown === q.b))
   }
   $('menu').classList.toggle('can', PLACES.some((b) => view.can[b]))
@@ -351,8 +397,9 @@ function updatePanel() {
   STATS[shown]().forEach(([, v], i) => { stats[i].textContent = v })
   updatePicks()
   for (const c of cells) { c.n.textContent = c.get(); c.el.classList.toggle('none', !c.some()) }
-  $('p-smeltauto').hidden = !shows('forge', 'smeltauto')
-  if (focusAt) { skillRow(focusEl, focusAt); updatePerks(focusAt) }
+  $('p-smeltauto').hidden = !shows('forge', 'smeltauto') || m.veins < 2
+  if (focusAt) { skillRow(focusEl, focusAt, true); updatePerks(focusAt); const [text, ok] = doing(focusAt); $('p-doing').querySelector('span')!.textContent = text; $('p-doing').classList.toggle('stuck', !ok); updateFlow(focusAt, ok); updateTabs(focusAt) }
+  if (shown === 'all') updateHome()
   if (shown === 'yard') trainPicks.forEach((q, k) => { q.note.textContent = `Level ${M.statLevel(m, M.TRAINS[k])}`; q.el.setAttribute('aria-pressed', String(m.train === M.TRAINS[k])) })
   navs.find((q) => q.b === 'hero')?.el.classList.toggle('due', heroUi.fresh())
   navs.find((q) => q.b === 'research')?.el.classList.toggle('due', rooms.due())
@@ -379,35 +426,116 @@ function updatePanel() {
   }
   for (const r of rows) {
     const id = r.u.id, max = M.maxed(m, id), [unit, value] = VALUE[id]
-    r.lvl.textContent = `${m.up[id]}/${r.u.max}`
-    r.now.textContent = `${value(m)}${max ? '' : ` → ${value({ ...m, up: { ...m.up, [id]: m.up[id] + 1 } })}`} ${unit}`
+    const text = `${max ? '' : `${value(m)} → `}<b>${value(max ? m : { ...m, up: { ...m.up, [id]: m.up[id] + 1 } })}</b> ${unit}`
+    if (r.now.dataset.t !== text) { r.now.dataset.t = text; r.now.innerHTML = text }
+    ;[...r.lvl.children].forEach((el, i) => el.classList.toggle('on', i < m.up[id]))
+    r.lvl.setAttribute('aria-label', `Level ${m.up[id]} of ${r.u.max}`)
     r.cost.textContent = max ? 'Max' : `$${fmt(M.upgradeCost(m, id))}`
+    r.cost.style.setProperty('--p', `${max ? 0 : Math.min(100, (m.money / M.upgradeCost(m, id)) * 100)}%`)
+    r.el.classList.toggle('max', max)
     r.el.disabled = !M.canUpgrade(m, id)
+  }
+}
+// ------------------------------------------------------------------ tabs, and the strip that shows a building at work
+let tabEls: { t: Tab; el: HTMLButtonElement }[] = []
+function fillTabs(at: M.Place | null) {
+  $('p-tabs').hidden = !at
+  tabEls = !at ? [] : TABS[at].map(([t, name]) => {
+    const el = document.createElement('button')
+    el.type = 'button'
+    el.innerHTML = `${name}<i></i>`
+    el.setAttribute('aria-pressed', String(t === tab))
+    el.addEventListener('click', () => (t === 'gear' ? openPanel('gear') : openPanel(at, t)))
+    return { t, el }
+  })
+  $('p-tabs').replaceChildren(...tabEls.map((q) => q.el))
+}
+/** A dot on a tab that has something to buy or pick. */
+function updateTabs(at: M.Place) {
+  for (const q of tabEls) q.el.classList.toggle('dot', q.t === 'perks' ? M.perksDue(m, at) > 0 : q.t === 'ups' && (M.UPGRADES.some((u) => u.at === at && M.canUpgrade(m, u.id)) || (at === 'drill' && !m.worm && m.money >= M.WORM.cost)))
+}
+/** What goes in, how far along it is, and what comes out. */
+type Thing = [src: string, text: string, ok?: boolean]
+interface Flow { in: Thing[]; out: Thing[]; t: number; text: string }
+const needs = (r: M.Recipe, bars: number[]): Thing[] => [
+  ...r.bars.map((n, k): [string, number, number] => [barUrl[k], bars[k], n]), [gemUrl[0], m.gems, r.gems] as [string, number, number], [rareUrl, m.rare, r.rare] as [string, number, number], [woodUrl, m.wood, r.wood ?? 0] as [string, number, number], [hideUrl, m.hide, r.hide ?? 0] as [string, number, number], [boneUrl, m.bone, r.bone ?? 0] as [string, number, number],
+].filter((q) => q[2]).map(([src, have, n]) => [src, `${fmt(have)}/${n}`, have >= n])
+function flow(b: M.Place): Flow {
+  if (b === 'drill') return { in: [], t: (m.st.dug % 1), text: `${M.perSec(m) < 10 ? M.perSec(m).toFixed(2) : fmt(M.perSec(m))} ore/s`, out: [[nugUrl[m.vein], fmt(Math.floor(m.ore.reduce((a, n) => a + n, 0)))], [gemUrl[0], fmt(m.gems)], ...(m.rareFound ? [[rareUrl, fmt(m.rare)] as Thing] : [])] }
+  if (b === 'forge') { const on = m.smelt >= 0, k = on ? m.hot : m.melt; return { in: [[nugUrl[k], `${fmt(Math.floor(m.ore[k]))}/${M.barOre(m)}`, on || m.ore[k] >= M.barOre(m)], ...(m.fuelOn ? [[woodUrl, `${fmt(m.wood)}/1`, m.wood > 0] as Thing] : [])], t: on ? m.smelt / M.smeltSec(m) : 0, text: sec(M.smeltSec(m)), out: [[barUrl[k], `${m.bars[k]}/${M.maxBars(m)}`]] } }
+  if (b === 'jeweler') return { in: needs(M.RINGS[m.ring], m.bars.map((n, k) => n + m.stock[k])).map(([s, t, ok]) => [s, t, ok || m.craft >= 0]), t: m.craft >= 0 ? m.craft / M.craftSec(m) : 0, text: sec(M.craftSec(m)), out: [[url('bigring' + m.ring, 20), `${m.rings.length}/${M.maxRings(m)}`]] }
+  if (b === 'armory') { const j = m.job, r: M.Recipe = j ? (j.keep ? M.GEAR : M.WARES)[j.gear] : M.WARES[m.ware]; return { in: needs(r, m.bars).map(([s, t, ok]) => [s, t, ok || !!j]), t: j ? j.t / (M.FETCH_SEC + M.gearSec(m)) : 0, text: sec(M.pieceSec(m)), out: [[url((j?.keep ? 'gear' : 'ware') + (j?.gear ?? m.ware), 20), j?.keep ? 'For you' : `${m.goods.length}/${M.maxGoods(m)}`]] } }
+  if (b === 'forester') { const up = m.trees.filter((q) => q.grow >= 1).length; return { in: [[url('sap02', 48), `${up}/${m.trees.length}`, up > 0]], t: Math.max(0, ...m.trees.map((q) => q.cut)), text: sec(M.chopSec(m)), out: [[woodUrl, `${m.wood}/${M.maxWood(m)}`]] } }
+  if (b === 'farm') { const most = Math.max(0, ...m.plots.map((q) => Math.min(1, q.t / M.ripeSec(m, q.k)))); return { in: [], t: most, text: sec(M.ripeSec(m, m.sow)), out: [[cropUrl[m.sow], `${m.crops[m.sow]}/${M.maxCrops(m)}`]] } }
+  if (b === 'butcher') { const n = m.crops.reduce((a, c) => a + c, 0); return { in: [[cropUrl[0], fmt(n), n > 0]], t: m.carve >= 0 ? m.carve / M.carveSec(m) : 0, text: sec(M.carveSec(m)), out: [[meatUrl, `${m.meat}/${M.maxMeat(m)}`], [hideUrl, String(m.hide)], [boneUrl, String(m.bone)]] } }
+  return { in: [], t: m.bout / M.BOUT_SEC, text: sec(M.BOUT_SEC / M.pace(m, 'yard')), out: [[url(trainIcon[M.TRAINS.indexOf(m.train)], 20), `Level ${M.statLevel(m, m.train)}`]] }
+}
+let flowKey = ''
+function updateFlow(b: M.Place, ok: boolean) {
+  if ($('p-flow').hidden) return
+  const f = flow(b), el = $('p-flow'), key = JSON.stringify([f.in, f.out])
+  if (key !== flowKey) {
+    flowKey = key
+    const show = (list: Thing[]) => list.map(([src, text, good]) => `<span class="${good === false ? 'short' : ''}"><img alt="" src="${src}">${text}</span>`).join('')
+    el.querySelector('.f-in')!.innerHTML = show(f.in)
+    el.querySelector('.f-out')!.innerHTML = show(f.out)
+    el.classList.toggle('solo', !f.in.length)
+  }
+  el.classList.toggle('stuck', !ok)
+  el.querySelector('.f-mid span')!.textContent = f.text
+  ;(el.querySelector('.f-bar i') as HTMLElement).style.width = `${Math.max(0, Math.min(1, f.t)) * 100}%`
+}
+// the Home page: every building with what it is doing, then the rooms
+let homeRows: { at: M.Place; el: HTMLElement }[] = []
+function fillHome() {
+  const row = (html: string, go: () => void) => {
+    const el = document.createElement('button')
+    el.type = 'button'
+    el.className = 'hrow'
+    el.innerHTML = html
+    el.addEventListener('click', go)
+    return el
+  }
+  homeRows = PLACES.filter((b) => b === 'drill' || m[b]).map((at) => ({ at, el: row(`${icon(at, at)}<b>${NAME[at]}</b><em></em><small></small><span></span>`, () => { openPanel(at); if (at === 'drill') view.home(); else view.town(at) }) }))
+  const rooms = M.ROOMS.filter((r) => m.dug[r]).map((r) => row(`<b>${M.ROOM[r].name}</b>`, () => { view.lookAt(r); openRoom(r) }))
+  rooms.forEach((el) => el.classList.add('hroom'))
+  $('p-home').replaceChildren(...homeRows.map((q) => q.el), ...rooms)
+}
+function updateHome() {
+  for (const { at, el } of homeRows) {
+    const [text, ok] = doing(at), due = M.perksDue(m, at) > 0
+    el.querySelector('em')!.textContent = `Level ${M.level(m, at)}`
+    el.querySelector('small')!.textContent = text
+    el.querySelector('span')!.textContent = due ? 'Pick a perk' : M.focused(m, at) ? 'In focus' : M.UPGRADES.some((u) => u.at === at && M.canUpgrade(m, u.id)) ? 'Upgrade' : ''
+    el.classList.toggle('stuck', !ok)
+    el.classList.toggle('due', due)
   }
 }
 // ------------------------------------------------------------------ skills and focus
 /** What a new level opens, for the level-up note. */
 function unlocks(at: M.Place, lv: number): string {
-  const names = at === 'drill' ? M.METALS.filter((q) => q.lv === lv).map((q) => `${q.name} vein`)
+  const names = at === 'drill' ? M.METALS.filter((q) => q.lv === lv).map((q) => `${q.name} ore`)
     : at === 'forge' ? M.METALS.filter((q) => q.lv === lv).map((q) => `${q.name} smelting`)
       : at === 'jeweler' ? M.RINGS.filter((q) => q.lv === lv).map((q) => q.name)
         : at === 'armory' ? [...M.WARES, ...M.GEAR].filter((q) => q.lv === lv).map((q) => q.name)
           : at === 'farm' ? M.CROPS.filter((q) => q.lv === lv).map((q) => q.name) : []
-  return names.length ? `: ${names.join(', ')} open` : ''
+  return !names.length ? '' : at === 'drill' ? `: ${names[0].toLowerCase()} starts turning up` : `: ${names.join(', ')} open`
 }
 let focusAt: M.Place | null = null
 const focusEl = $('focus-here') as HTMLButtonElement
 /** Fill one skill row: level, XP to the next one, and whether it's in focus. */
-function skillRow(el: HTMLElement, at: M.Place) {
+function skillRow(el: HTMLElement, at: M.Place, own = false) {
   const lv = M.level(m, at), on = M.focused(m, at), top = lv >= M.MAX_LEVEL, b = el as HTMLButtonElement
-  el.querySelector('b')!.textContent = M.SKILL[at]
+  if (own) el.querySelector('b')!.textContent = M.SKILL[at]; else el.querySelector('b')!.innerHTML = icon(at, at) + M.SKILL[at]
   el.querySelector('em')!.textContent = `Level ${lv}`
-  el.querySelector('small')!.textContent = top ? 'Maxed' : `${fmt(Math.floor(m.xp[at] - M.XP_AT[lv]))} / ${fmt(M.XP_AT[lv + 1] - M.XP_AT[lv])} XP, ${M.pace(m, at) >= 1 ? '' : 'slow, '}${Math.round(M.pace(m, at) * 100)}% speed`
-  el.querySelector('span')!.textContent = on ? 'In focus' : M.canFocus(m, at) ? 'Focus' : 'Not built'
+  el.querySelector('small')!.textContent = top ? 'Maxed' : !M.canFocus(m, at) ? '' : on ? `${fmt(Math.floor(m.xp[at] - M.XP_AT[lv]))} / ${fmt(M.XP_AT[lv + 1] - M.XP_AT[lv])} XP` : own ? `${Math.max(2, Math.round(focusGain(at)))}x faster in focus` : `${Math.round(M.pace(m, at) * 100)}% speed, no XP`
+  el.querySelector('span')!.textContent = on ? 'In focus' : M.canFocus(m, at) ? (own ? 'Focus here' : 'Focus') : 'Not built'
   ;(el.querySelector('.xpbar i') as HTMLElement).style.width = `${(M.progress(m, at) * 100).toFixed(1)}%`
   el.setAttribute('aria-pressed', String(on))
   b.disabled = !M.canFocus(m, at)
 }
+/** How many times faster a building would run in focus. */
+const focusGain = (at: M.Place) => (1 + M.mod(m, 'foreman')) / (M.SPEED.slow * (1 + M.fx(m, at, 'idle')) * (1 + M.mod(m, 'crew') + (m.dug.crew ? M.CREW_SPEED : 0)))
 function focusOn(at: M.Place | null) {
   if (!at || !M.setFocus(m, at)) return
   const p = TAG[at]
@@ -418,10 +546,14 @@ function focusOn(at: M.Place | null) {
 focusEl.addEventListener('click', () => focusOn(focusAt))
 // perks: two to pick from every 10 levels; of the locked ones only the next shows
 let perkEls: { tier: number; head: HTMLElement; opts: HTMLButtonElement[] }[] = []
+/** A picked perk folds into one line; this one is open to change it. */
+let perkWide = -1
 function fillPerks(at: M.Place) {
+  perkWide = -1
   $('p-perks').replaceChildren()
   perkEls = M.PERKS[at].map((pair, tier) => {
     const head = document.createElement('h4')
+    head.addEventListener('click', () => { if (m.perks[at][tier] < 0) return; perkWide = perkWide === tier ? -1 : tier; updatePerks(at) })
     $('p-perks').append(head)
     const opts = pair.map((q, pick) => {
       const el = document.createElement('button')
@@ -432,6 +564,7 @@ function fillPerks(at: M.Place) {
       el.querySelector('small')!.textContent = M.perkText(at, q)
       el.addEventListener('click', () => {
         if (!M.pickPerk(m, at, tier, pick)) return
+        perkWide = -1
         const p = TAG[at]
         view.sparks(p.x, p.y + 20, [0.5, 1, 0.85], 30)
         update()
@@ -446,12 +579,15 @@ function fillPerks(at: M.Place) {
 function updatePerks(at: M.Place) {
   for (const { tier, head, opts } of perkEls) {
     const open = M.perkOpen(m, at, tier), pick = m.perks[at][tier], lv = (tier + 1) * M.PERK_EVERY
-    head.textContent = !open ? `Perk at level ${lv}` : pick < 0 ? `Level ${lv}: pick one` : `Level ${lv}`
-    if (open && pick >= 0) head.append(Object.assign(document.createElement('span'), { textContent: `Switch: $${M.repickCost(tier)}` }))
+    const had = open && pick >= 0, q = had ? M.PERKS[at][tier][pick] : null
+    head.replaceChildren(q ? Object.assign(document.createElement('b'), { textContent: q.name }) : !open ? `Perk at level ${lv}` : `Level ${lv}: pick one perk`)
+    head.classList.toggle('had', had)
+    if (q) head.append(Object.assign(document.createElement('small'), { textContent: M.perkText(at, q) }), Object.assign(document.createElement('span'), { textContent: perkWide === tier ? `Swap for $${M.repickCost(tier)}` : 'Change' }))
     head.classList.toggle('due', open && pick < 0)
+    for (const el of [head, ...opts]) el.style.order = open && pick < 0 ? '-1' : ''
     const far = !open && tier > 0 && !M.perkOpen(m, at, tier - 1)
     head.hidden = far
-    for (const el of opts) el.hidden = far
+    for (const el of opts) el.hidden = far || (had && perkWide !== tier)
     opts.forEach((el, i) => { el.disabled = !open || (pick >= 0 && pick !== i && m.money < M.repickCost(tier)); el.setAttribute('aria-pressed', String(pick === i)) })
   }
 }
@@ -595,7 +731,7 @@ function raidEvents(ev: M.RaidEvent[]) {
     else if (e.type === 'eat') { const p = view.heroSpot; rise('+' + e.heal, p.x, p.y - 14, 'heal'); tip('Your hero ate some meat') }
     else if (e.type === 'cast' && (e.ability === 'mend' || e.ability === 'second')) { const p = view.heroSpot; rise('Healed', p.x, p.y - 14, 'heal') }
     else if (e.type === 'grab') { const p = view.orbSpot(e.orb); if (e.orb.item) { const i = e.orb.item; rise(M.TIERS[i.tier].name + ' ' + nameOf(i), p.x, p.y - 8, 'loot t' + i.tier); if (i.tier > 1) tip(M.TIERS[i.tier].name + ': ' + nameOf(i)) } else rise(e.orb.kind === 'cash' ? '$' + fmt(e.orb.n) : e.orb.kind === 'gems' ? '+' + e.orb.n + ' gems' : e.orb.kind === 'static' ? '+1 static ore' : e.orb.kind === 'trophy' ? M.TROPHY[e.orb.n] : 'Boss core', p.x, p.y - 8) }
-    else if (e.type === 'wave') tip(run.endless ? 'Floor ' + (e.wave + 1) : 'Wave ' + (e.wave + 1) + ' of ' + run.area.waves.length)
+    else if (e.type === 'wave') tip(m.raid.runs === 0 && e.wave < 2 ? (e.wave ? 'Tap the loot orbs before they fade' : 'Your hero fights alone. Tap an ability when it lights up') : run.endless ? 'Floor ' + (e.wave + 1) : 'Wave ' + (e.wave + 1) + ' of ' + run.area.waves.length)
     else if (e.type === 'boss') { $('r-boss-name').textContent = M.FOE[run.area.boss].name; tip(M.FOE[run.area.boss].name + '. ' + run.area.tip) }
     else if (e.type === 'summon') tip('It calls for help')
     else if (e.type === 'song') tip('It starts to sing. Land an ability!')
@@ -655,7 +791,7 @@ if (DEV) {
     ['', '+50 crops each', () => { m.crops = m.crops.map((n) => n + 50) }], ['', '+20 meat, hide, bone', () => { m.meat += 20; m.hide += 20; m.bone += 20 }],
     ['Unlocks', 'Show every building', () => { for (const b of M.BUILDINGS) m.seen[b] = true }],
     ['', 'Build every building', () => { for (const b of M.BUILDINGS) { if (!m[b]) view.raise(b); m.seen[b] = m[b] = true } }],
-    ['', 'Open every vein', () => { m.veins = M.METALS.length }], ['', 'Max every upgrade', () => { for (const u of M.UPGRADES) m.up[u.id] = u.max }],
+    ['', 'Find every metal', () => { m.veins = M.METALS.length }], ['', 'Max every upgrade', () => { for (const u of M.UPGRADES) m.up[u.id] = u.max }],
     ['', 'One of each design', () => { M.GEAR.forEach((_, g) => { m.own[g]++; M.stow(m, M.craftItem(m, g, Math.random)) }) }], ['', '10 random drops', () => { for (let i = 0; i < 10; i++) M.stow(m, M.dropItem(m, 1 + Math.floor(Math.random() * 6), 2, Math.random)) }], ['', '+500 scrap', () => { m.scrap += 500 }], ['', '+5 boss cores', () => { m.raid.cores += 5 }], ['Hero', 'Combat stats to 30', () => { for (const s of M.STATS) m.cxp[s] = Math.max(m.cxp[s], M.XP_AT[30]) }], ['', 'Combat stats to 10', () => { for (const s of M.STATS) m.cxp[s] = Math.max(m.cxp[s], M.XP_AT[10]) }], ['Raid', 'Repair hero', () => { m.raid.broken = false }], ['', 'Start a raid', () => { m.yard = true; m.raid.broken = false; startRun() }], ['', '+1 of each rare find', () => { m.finds = m.finds.map((n) => n + 1) }], ['', 'Hire the worm', () => { if (!m.worm) { m.money += M.WORM.cost; M.hireWorm(m) } }],
     ['Skills', '+1 level in focus', () => { const l = M.level(m, m.focus); m.xp[m.focus] = M.XP_AT[Math.min(M.MAX_LEVEL, l + 1)] }],
     ['', '+10 levels in focus', () => { const l = M.level(m, m.focus); m.xp[m.focus] = M.XP_AT[Math.min(M.MAX_LEVEL, l + 10)] }],
@@ -719,10 +855,95 @@ const navs = (Object.keys(PAGES) as Page[]).filter((b) => (b !== 'dev' || DEV) &
   el.style.setProperty('--i', `var(--nav-${b})`)
   el.innerHTML = '<i class="nico"></i><i class="dot"></i><small></small>'
   el.querySelector('small')!.textContent = PAGES[b][0]
-  el.addEventListener('click', () => (shown === b ? closePanel() : openPanel(b)))
+  el.addEventListener('click', () => { el.classList.remove('new'); if (shown === b) closePanel(); else openPanel(b) })
   $('nav').append(el)
   return { b, el }
 })
+/** Pages join the bottom bar once there is something on them. */
+const NAV_OPEN: Partial<Record<Page, () => boolean>> = {
+  upgrades: () => m.jeweler || m.st.earned > 0, levels: () => m.forge, hero: () => m.yard || m.bag.length > 0, resources: () => m.forge, skills: () => M.treePoints(m) > 0 && m.armory, research: () => m.dug.crew, raid: () => m.yard, stats: () => m.jeweler, all: () => m.forge,
+}
+let navReady = false
+function updateNav() {
+  let some = false
+  for (const q of navs) {
+    const on = NAV_OPEN[q.b]?.() ?? true
+    if (on && q.el.hidden && navReady) q.el.classList.add('new')
+    q.el.hidden = !on
+    some ||= on
+  }
+  $('nav').hidden = !some
+  navReady = true
+}
+
+// ------------------------------------------------------------------ goals
+/** Seconds the arrow still shows after a tap on the goal. The first goals always show it. */
+let pointT = 0
+const ALWAYS_POINT = 12
+const rewardText = (r: M.Reward) => [r.gems ? `${r.gems} gem${r.gems > 1 ? 's' : ''}` : '', r.cash ? `$${fmt(r.cash)}` : '', r.rare ? `${r.rare} static ore` : ''].filter(Boolean).join(', ')
+function updateGoal() {
+  const q = M.quest(m), el = $('goal'), done = M.questDone(m)
+  el.hidden = !q
+  if (!q) return
+  const [n, of] = q.count(m), say = (c: string, text: string) => { const e = el.querySelector(c)!; if (e.textContent !== text) e.textContent = text }
+  say('.g-n', `Goal ${m.quest + 1} of ${M.quests().length}`)
+  say('b', q.name)
+  say('.g-t', q.text)
+  say('.g-r', done ? `Done! Tap to get ${rewardText(q.get)}` : `Reward: ${rewardText(q.get)}`)
+  ;(el.querySelector('.g-t') as HTMLElement).hidden = done
+  ;(el.querySelector('.g-bar') as HTMLElement).hidden = done || of < 2
+  say('.g-bar em', `${fmt(Math.min(of, Math.floor(n)))} / ${fmt(of)}`)
+  ;(el.querySelector('.g-bar i') as HTMLElement).style.width = `${Math.min(100, (n / of) * 100)}%`
+  el.classList.toggle('done', done)
+}
+$('goal').addEventListener('click', () => {
+  const got = M.claimQuest(m)
+  if (got) {
+    const r = $('goal').getBoundingClientRect()
+    float('+' + rewardText(got), r.left + r.width / 2, r.bottom + 34)
+    pop('goal'); pop('menu')
+    pointT = 0
+    update(); save()
+    return
+  }
+  goThere()
+})
+/** Show where the goal is: move the view, or open its page. */
+function goThere() {
+  const q = M.quest(m)
+  if (!q) return
+  const at = q.at
+  pointT = 8
+  if ('page' in at) { if (NAV_OPEN[at.page]?.() ?? true) openPanel(at.page); return }
+  if ('gem' in at) { closePanel(); const g = m.field[0]; if (g) view.peek(g.x, g.y); else tip('No gems right now. The drill will shake one loose soon'); return }
+  if ('room' in at) { closePanel(); if (M.roomOffered(m, at.room)) view.lookAt(at.room); else tip(at.room === 'beacon' ? 'Beat The Murmur first' : at.room === 'town' ? 'Needs the deep traders, and The Choir beaten' : `Your total level is ${M.totalLevel(m)}`); return }
+  if ('build' in at) { closePanel(); if (m.seen[at.build]) view.town(at.build); return }
+  if (at.place === 'drill') { view.home(); if (at.panel) openPanel('drill'); else closePanel(); return }
+  view.town(at.place)
+  if (at.gear) openPanel('gear'); else if (at.panel) openPanel(at.place); else closePanel()
+}
+/** The arrow hangs over whatever the goal needs next. */
+function placeArrow() {
+  const el = $('arrow'), q = M.quest(m)
+  let x = -1, y = -1
+  const over = (e: Element | null | undefined) => { const r = e?.getBoundingClientRect(); if (r?.width) { x = r.left + r.width / 2; y = r.top + 4 } }
+  if (q && !run && !M.questDone(m) && (m.quest < ALWAYS_POINT || pointT > 0) && $('away').hidden) {
+    const at = q.at, world = (wx: number, wy: number) => { const p = view.toScreen(wx, wy); if (p.x > 10 && p.x < innerWidth - 10 && p.y > 50 && p.y < innerHeight - 60) { x = p.x; y = p.y } }
+    if ('page' in at) { if (shown !== at.page) over(navs.find((n) => n.b === at.page)?.el); else if (at.page === 'upgrades') over(rows.find((r) => !r.el.disabled && r.el.getBoundingClientRect().bottom < $('panel').getBoundingClientRect().bottom)?.cost) }
+    else if ('build' in at) over(cards.find((c) => c.b === at.build)?.el)
+    else if ('room' in at) over(roomCards.find((c) => c.r === at.room)?.el)
+    else if (shown === null) {
+      if ('gem' in at) { const g = m.field[0]; if (g) world(g.x, g.y - 8) }
+      else if (at.place === 'drill' && !at.panel) { if ((q.id !== 'smelt' && q.id !== 'more') || m.ore[0] < M.barOre(m)) world(0, -60) }
+      else if (!at.panel || !M.focused(m, at.place)) { const p = at.place === 'drill' ? null : PLACE[at.place]; if (p) world(p.x + p.w / 2, -p.h * 0.62); else world(MARK.drill.bx + 6, MARK.drill.by - 4) }
+    } else if ('place' in at && at.panel && shown === at.place && !M.focused(m, at.place)) over(focusEl)
+    else if ('place' in at && at.gear && shown === 'armory') over(tabEls.find((t) => t.t === 'gear')?.el)
+    // over the panel's edge there is nothing to point at
+    if (shown !== null && !('page' in at) && x >= 0) { const r = $('panel').getBoundingClientRect(); if (!('panel' in at) && x > r.left && y > r.top) x = -1 }
+  }
+  el.hidden = x < 0
+  if (x >= 0) el.style.transform = `translate(${Math.round(x - 13)}px, ${Math.round(y - 38)}px)`
+}
 $('menu').addEventListener('click', () => (shown === 'all' ? closePanel() : openPanel('all')))
 $('p-close').addEventListener('click', closePanel)
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePanel() })
@@ -827,8 +1048,9 @@ function update() {
     c.el.classList.toggle('poor', !ok)
     if (text !== c.key) { c.key = text; c.cost.innerHTML = text }
   }
-  const say = m.gemsFound === 0 && m.field.length ? 'Gem found. Tap it!'
-    : m.forge && m.st.smelted < 3 && m.focus === 'drill' ? 'Buildings out of focus run slowly. Open one to focus it' : ''
+  const say = '' as string
+  updateGoal()
+  updateNav()
   $('hint').hidden = !say || !$('tip').hidden
   $('hint').textContent = say
 }
@@ -987,6 +1209,8 @@ function frame(t: number) {
   if (run) stepRun(Math.min(0.5, real > 2 ? 0.5 : real))
   view.draw(dt, m)
   placeSpots()
+  if (pointT > 0) pointT -= dt
+  placeArrow()
   if (tipT > 0 && (tipT -= dt) <= 0) $('tip').hidden = true
   uiT -= dt
   if (uiT <= 0) { update(); uiT = 0.1 }

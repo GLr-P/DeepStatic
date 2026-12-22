@@ -20,6 +20,8 @@ export * from './tree'
 import { loadRooms, newRooms, type RoomState, workRooms } from './rooms'
 export * from './rooms'
 export * from './legends'
+export * from './quests'
+import { skipQuests } from './quests'
 
 export interface Gem { id: number; x: number; y: number; kind: number; age: number }
 export type Place = 'drill' | Building
@@ -57,12 +59,12 @@ export const BUILDINGS: Building[] = ['forge', 'jeweler', 'armory', 'forester', 
 
 /** The four metals. Rarer ones dig and smelt slower. cash and gems open the vein, in this order. */
 /** lv: the Mining level to open the vein, and the Smithing level to smelt it. */
-export interface Metal { name: string; rate: number; smelt: number; lot: number; cash: number; gems: number; lv: number }
+export interface Metal { name: string; rate: number; smelt: number; lot: number; weight: number; lv: number }
 export const METALS: Metal[] = [
-  { name: 'Gold', rate: 1, smelt: 1, lot: 1, cash: 0, gems: 0, lv: 1 },
-  { name: 'Iron', rate: 0.8, smelt: 1.25, lot: 2, cash: 150, gems: 0, lv: 5 },
-  { name: 'Viridium', rate: 0.5, smelt: 2, lot: 4, cash: 600, gems: 10, lv: 15 },
-  { name: 'Umbrite', rate: 0.3, smelt: 3.3, lot: 8, cash: 1500, gems: 20, lv: 30 },
+  { name: 'Gold', rate: 1, smelt: 1, lot: 1, weight: 40, lv: 1 },
+  { name: 'Iron', rate: 0.8, smelt: 1.25, lot: 2, weight: 28, lv: 5 },
+  { name: 'Viridium', rate: 0.5, smelt: 2, lot: 4, weight: 20, lv: 15 },
+  { name: 'Umbrite', rate: 0.3, smelt: 3.3, lot: 8, weight: 12, lv: 30 },
 ]
 /** Anything crafted. bars follows METALS; rare is static ore. */
 /** lv: the skill level that opens it (Jewelcraft for rings, Weaponcraft for goods and gear). */
@@ -125,8 +127,8 @@ export interface Mine extends Land, RoomState {
   st: Record<Count, number>
   /** Buildings that have shown up, so they can be built. */
   seen: Record<Building, boolean>
-  /** Ore held, by metal; the vein being dug, and how many veins are open. */
-  ore: number[]; vein: number; veins: number
+  /** Ore held, by metal; the metal of the last piece dug, how many metals turn up, and the part of a piece not up yet. */
+  ore: number[]; vein: number; veins: number; loose: number
   gems: number; gemsFound: number; field: Gem[]; nextGem: number; nextId: number
   /** Static ore, the rare one: how much is held, and how much was ever dug up. */
   rare: number; rareFound: number
@@ -152,6 +154,8 @@ export interface Mine extends Land, RoomState {
   /** Seconds worked on the current bar / ring, or -1 when idle. */
   smelt: number; craft: number
   /** The weaponsmith: the order in work, things on the rack for sale, and how many of each you kept. */
+  /** The goal being worked on, an index in quests(). */
+  quest: number
   job: Job | null; goods: number[]; own: number[]
   /** Items held (worn ones too), the next item's number, and scrap from broken-down gear. */
   bag: Item[]; nextItem: number; scrap: number
@@ -233,16 +237,24 @@ export const newMine = (): Mine => ({
   ...newLand(),
   st: { time: 0, taps: 0, dug: 0, smelted: 0, rings: 0, gear: 0, gearSold: 0, earned: 0, wood: 0, crops: 0, cropsSold: 0, beasts: 0, meat: 0, meatSold: 0 },
   seen: { forge: false, jeweler: false, armory: false, forester: false, farm: false, butcher: false, yard: false },
-  ore: [0, 0, 0, 0], vein: 0, veins: 1, gems: 0, gemsFound: 0, field: [], nextGem: FIRST_GEM, nextId: 1,
+  ore: [0, 0, 0, 0], vein: 0, veins: 1, loose: 0, gems: 0, gemsFound: 0, field: [], nextGem: FIRST_GEM, nextId: 1,
   rare: 0, rareFound: 0, money: 0, sold: 0, forge: false, jeweler: false, armory: false, forester: false, farm: false, butcher: false, yard: false, bars: [0, 0, 0, 0], melt: 0, hot: 0, stock: [0, 0, 0, 0],
   smeltAutoOn: true, focus: 'drill', xp: { drill: 0, forge: 0, jeweler: 0, armory: 0, forester: 0, farm: 0, butcher: 0, yard: 0 },
   perks: Object.fromEntries(PLACES.map((p) => [p, PERKS[p].map(() => -1)])) as Record<Place, number[]>, finds: FINDS.map(() => 0), ring: 0, making: 0, ware: 0, wareOn: true, wait: null, worm: null,
   rings: [], smelt: -1, craft: -1,
   runner: { x: SPOT.forge, metal: 0, leg: 'load' }, customers: [], next: { jeweler: 3, armory: 3, farm: 3, butcher: 3 },
-  job: null, goods: [], own: GEAR.map(() => 0), bag: [], nextItem: 1, scrap: 0, tree: [], ...newRooms(), ...newHero(), raid: newRaidSave(),
+  quest: 0, job: null, goods: [], own: GEAR.map(() => 0), bag: [], nextItem: 1, scrap: 0, tree: [], ...newRooms(), ...newHero(), raid: newRaidSave(),
   up: { motor: 0, bit: 0, scanner: 0, sensor: 0, heat: 0, moulds: 0, rack: 0, cut: 0, hands: 0, counter: 0, anvil: 0, temper: 0, stand: 0, saw: 0, roots: 0, shed: 0, soil: 0, seed: 0, silo: 0, pen: 0, blade: 0, cold: 0 },
 })
-export const perSec = (m: Mine) => ORE_PER_SEC * 1.15 ** m.up.motor * METALS[m.vein].rate * pace(m, 'drill')
+/** The chance of each metal in a piece of ore. Every metal the Mining level has reached turns up. */
+export function chances(m: Mine): number[] {
+  const all = METALS.reduce((a, q, k) => a + (k < m.veins ? q.weight : 0), 0)
+  return METALS.map((q, k) => (k < m.veins ? q.weight / all : 0))
+}
+/** Harder metals take longer to dig, so a mix comes up at the speed the forge can melt it. */
+export const perSec = (m: Mine) => (ORE_PER_SEC * 1.15 ** m.up.motor * pace(m, 'drill')) / chances(m).reduce((a, p, k) => a + p / METALS[k].rate, 0)
+/** Metals join in as Mining goes up. */
+export function openVeins(m: Mine) { while (m.veins < METALS.length && veinOpen(m, m.veins)) m.veins++ }
 export const perTap = (m: Mine) => ORE_PER_TAP + m.up.bit
 /** Gems turn up this many times faster. */
 export const gemSpeed = (m: Mine) => (1 + 0.15 * m.up.scanner) * (1 + fx(m, 'drill', 'gems') + mod(m, 'gems'))
@@ -360,11 +372,13 @@ export function loadMine(raw: unknown): Mine {
       m.field.push({ id: m.nextId++, x: g.x, y: g.y, kind: Math.floor(num(g.kind)) % GEM_KINDS, age: 9 })
     }
   }
+  if (typeof r.quest === 'number' && r.quest >= 0) m.quest = Math.floor(r.quest); else skipQuests(m)
+  openVeins(m)
   return m
 }
 
 function placeGem(m: Mine, rnd: () => number, solid: Solid): Gem | null {
-  const area = m.gemsFound || m.field.length ? GEM_AREA : FIRST_AREA
+  const area = m.gemsFound >= 5 || m.field.length > 2 ? GEM_AREA : FIRST_AREA
   for (let i = 0; i < 60; i++) {
     const x = Math.round((rnd() * 2 - 1) * area.x), y = Math.round(area.top + rnd() * (area.bottom - area.top))
     if (solid(x, y) && m.field.every((g) => Math.hypot(g.x - x, g.y - y) > 60)) return { id: m.nextId++, x, y, kind: Math.floor(rnd() * GEM_KINDS), age: 0 }
@@ -375,11 +389,16 @@ function placeGem(m: Mine, rnd: () => number, solid: Solid): Gem | null {
 /** Advance the game. Returns what happened, for effects. */
 /** Add ore, and now and then static ore with it. Returns how many pieces of static ore came up. */
 function dig(m: Mine, ore: number, rnd: () => number, ev?: Event[]): number {
-  gain(m, 'drill', ore / METALS[m.vein].rate, ev)
+  gain(m, 'drill', ore * chances(m).reduce((a, p, k) => a + p / METALS[k].rate, 0), ev)
   seek(m, 'drill', ore, rnd, ev)
   const due = ore * staticChance(m), n = Math.floor(due) + (rnd() < due % 1 ? 1 : 0)
   m.st.dug += ore
-  m.ore[m.vein] += ore; m.rare += n; m.rareFound += n
+  m.rare += n; m.rareFound += n
+  if (m.veins === 1) { m.vein = 0; m.ore[0] += ore; return n }
+  const p = chances(m), pieces = Math.floor((m.loose += ore))
+  m.loose -= pieces
+  if (pieces > 60) { p.forEach((q, k) => { m.ore[k] += pieces * q }); return n } // time away: the average
+  for (let i = 0; i < pieces; i++) { let r = rnd(), k = 0; while (k < m.veins - 1 && (r -= p[k]) >= 0) k++; m.ore[k]++; m.vein = k }
   return n
 }
 export function tick(m: Mine, dt: number, rnd: () => number = Math.random, solid: Solid = () => true): Event[] {
@@ -579,14 +598,6 @@ export function tapDrill(m: Mine, rnd: () => number = Math.random) {
   return { ore, rare: dig(m, ore, rnd) }
 }
 
-/** Dig another vein, opening it first if it is the next closed one. */
-export const canOpen = (m: Mine, k: number) => k === m.veins && veinOpen(m, k) && m.money >= METALS[k].cash && m.gems >= METALS[k].gems
-export function digVein(m: Mine, k: number): boolean {
-  if (canOpen(m, k)) { m.money -= METALS[k].cash; m.gems -= METALS[k].gems; m.veins++ }
-  if (k >= m.veins) return false
-  m.vein = k
-  return true
-}
 export function smeltNext(m: Mine, k: number): boolean {
   if (k >= m.veins || !metalOpen(m, k)) return false
   m.melt = k

@@ -1,7 +1,7 @@
 // Skills: one per building, levelled 1 to 99 by putting time into it. Part of core/mine.ts.
 // Every building runs by itself. The one in focus runs at full speed and is the only one that gains XP;
 // the rest crawl along at SLOW. Each level makes its building a little faster.
-import type { Event, Mine, Place } from './mine'
+import { type Event, type Mine, openVeins, type Place } from './mine'
 import { type Mods, mod, refit } from './loot'
 import { type FxId, fxText } from './tree'
 
@@ -230,7 +230,7 @@ export function gain(m: Mine, at: Place, xp: number, ev?: Event[]) {
   const before = level(m, at)
   m.xp[at] = Math.min(XP_AT[MAX_LEVEL], m.xp[at] + xp * xpRate(m, at))
   const now = level(m, at)
-  if (now > before) ev?.push({ type: 'level', at, level: now })
+  if (now > before) { if (at === 'drill') openVeins(m); ev?.push({ type: 'level', at, level: now }) }
 }
 
 export const canFocus = (m: Mine, at: Place) => at === 'drill' || m[at]

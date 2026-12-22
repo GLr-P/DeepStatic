@@ -59,6 +59,7 @@ const NAV: Record<string, string> = {
   all: '......#......|.....#.#.....|....#...#....|...#.....#...|..#.......#..|.#.........#.|#.#.......#.#|..#..###..#..|..#..#.#..#..|..#..#.#..#..|..#..#.#..#..|..#..#.#..#..|..####.####..',
 }
 
+import { ICONS } from './icons'
 export function dressUi() {
   const set = (k: string, v: string) => document.documentElement.style.setProperty(k, v)
   set('--plate', plate(3))
@@ -74,6 +75,7 @@ export function dressUi() {
   set('--hazard', image(6, 4, (x, y) => [(x + y) % 6 < 3 ? YEL : INK, y === 0 ? 1.15 : 0.85]))
   set('--groove', image(4, 2, (_, y) => (y ? [STEEL, 0.6] : [INK, 1])))
   for (const [k, art] of Object.entries(NAV)) { const rows = art.split('|'); set(`--nav-${k}`, image(13, 13, (x, y) => (rows[y][x] === '#' ? [[255, 255, 255], 1] : null))) }
+  for (const [k, art] of Object.entries(ICONS)) { const rows = art.split('|'); set(`--ic-${k}`, image(11, 11, (x, y) => (rows[y][x] === '.' ? null : [[255, 255, 255], rows[y][x] === '#' ? 1 : 0.62]))) }
   // The page works in the system font too, so a device that refuses this one only looks plainer.
   new FontFace('Deep Static', buildFont()).load().then((f) => { document.fonts.add(f) }, (e) => console.warn('pixel font', e))
 }

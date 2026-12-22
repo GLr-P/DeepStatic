@@ -184,22 +184,27 @@ describe('mine', () => {
     const a = M.loadMine(JSON.parse(JSON.stringify(m)))
     expect([a.forge, a.jeweler, a.stock[0]]).toEqual([true, true, 1])
   })
-  it('opens veins in order, then digs and smelts the chosen metal', () => {
+  it('digs a mix: each metal turns up by its chance once Mining reaches it', () => {
+    const m = M.newMine()
+    for (let i = 0; i < 40; i++) M.tapDrill(m)
+    expect(m.ore.slice(1)).toEqual([0, 0, 0])
+    m.xp.drill = M.XP_AT[15] - 1
+    M.tapDrill(m)
+    expect(m.veins).toBe(3)
+    m.ore = [0, 0, 0, 0]
+    for (let i = 0; i < 1200; i++) { m.xp.drill = M.XP_AT[15]; M.tapDrill(m) }
+    const all = m.ore.reduce((a, n) => a + n, 0), p = M.chances(m)
+    expect(all).toBeGreaterThan(3590)
+    m.ore.forEach((n, k) => expect(Math.abs(n / all - p[k])).toBeLessThan(0.05))
+    expect(p.reduce((a, n) => a + n, 0)).toBeCloseTo(1)
+    expect(M.loadMine(JSON.parse(JSON.stringify(m))).veins).toBe(3)
+  })
+  it('digs the same mix while you are away', () => {
     const m = skilled()
-    m.forge = true
-    m.money = 1000
-    expect(M.digVein(m, 2)).toBe(false) // iron comes first
-    expect(M.smeltNext(m, 1)).toBe(false)
-    expect(M.digVein(m, 1)).toBe(true)
-    expect([m.money, m.veins, m.vein]).toEqual([850, 2, 1])
-    expect(M.digVein(m, 2)).toBe(false) // needs gems too
-    M.smeltNext(m, 1)
-    run(m, 150)
-    expect(m.ore[0]).toBe(0)
-    expect(m.bars[0]).toBe(0)
-    expect(m.bars[1]).toBeGreaterThan(1)
-    expect(M.digVein(m, 0)).toBe(true)
-    expect(m.money).toBe(850) // going back is free
+    m.veins = 4
+    M.offline(m, 4 * 3600)
+    const all = m.ore.reduce((a, n) => a + n, 0)
+    m.ore.forEach((n, k) => expect(Math.abs(n / all - M.chances(m)[k])).toBeLessThan(0.05))
   })
   it('finishes the bar in the furnace when the metal is switched', () => {
     const m = skilled()
@@ -434,7 +439,7 @@ describe('mine', () => {
   })
   it('caps time away and survives bad saves', () => {
     const m = skilled()
-    expect(M.offline(m, 1e9).ore).toBeCloseTo(M.OFFLINE_CAP * M.ORE_PER_SEC * M.OFFLINE_SPEED, 3)
+    expect(M.offline(m, 1e9).seconds).toBe(M.OFFLINE_CAP)
     expect(M.offline(m, -5).ore).toBe(0)
     expect(M.loadMine({ ore: 'x', gems: NaN, field: [null, { x: 40 }] })).toEqual(M.newMine())
     const again = M.loadMine(JSON.parse(JSON.stringify(m)))
@@ -484,7 +489,7 @@ describe('skills and focus', () => {
   it('works at half speed while away', () => {
     const m = M.newMine()
     const r = M.offline(m, 3600)
-    expect(r.ore).toBeGreaterThan(1800)
+    expect(r.ore).toBeGreaterThan(1800 * 0.9) // iron joins in on the way, and is slower to dig
     expect(r.ore).toBeLessThan(1800 * 1.15) // a few drill levels on the way
     expect(m.xp.drill).toBeGreaterThan(1000)
   })
@@ -494,9 +499,11 @@ describe('level unlocks, perks and finds', () => {
   it('opens veins, metals, rings and goods at their skill levels', () => {
     const m = M.newMine()
     m.money = 1e4; m.gems = 100; m.forge = m.jeweler = m.armory = true
-    expect(M.digVein(m, 1)).toBe(false) // iron needs Mining 5
+    M.openVeins(m)
+    expect(m.veins).toBe(1) // iron needs Mining 5
     m.xp.drill = M.XP_AT[5]
-    expect(M.digVein(m, 1)).toBe(true)
+    M.openVeins(m)
+    expect(m.veins).toBe(2)
     expect(M.smeltNext(m, 1)).toBe(false) // and Smithing 5 to smelt it
     m.xp.forge = M.XP_AT[5]
     expect(M.smeltNext(m, 1)).toBe(true)
@@ -577,12 +584,13 @@ describe('balance', () => {
     expect(supply / demand).toBeLessThan(1 + slack)
   }
   const all = () => { const m = M.newMine(); for (const b of M.BUILDINGS) m[b] = true; m.focus = 'drill'; m.xp.drill = 0; return m }
-  it('the drill feeds the forge, on every metal', () => {
+  it('the drill feeds the forge, whatever the mix', () => {
     const m = all()
     m.focus = 'farm'
-    for (let k = 0; k < M.METALS.length; k++) {
-      m.vein = m.melt = k
-      near(M.perSec(m), M.barOre(m) / M.smeltSec(m))
+    for (m.veins = 1; m.veins <= M.METALS.length; m.veins++) {
+      // seconds the forge needs for one second of digging
+      const work = M.chances(m).reduce((a, p, k) => { m.melt = k; return a + ((M.perSec(m) * p) / M.barOre(m)) * M.smeltSec(m) }, 0)
+      near(work, 1)
     }
   })
   it('the forge feeds the jeweler and the weaponsmith together', () => {

@@ -303,6 +303,16 @@ export class Renderer {
     this.want = { x: (l + r) / 2, y: -38, zoom: Math.min(this.h / 300, this.w / (r - l + 6)) }
     this.clamp(this.want)
   }
+  /** Bring one spot into the middle, close enough to tap. */
+  peek(x: number, y: number) { this.touched = true; this.want = { x, y, zoom: Math.max(this.want.zoom, 1.6) }; this.clamp(this.want) }
+  /** Which metal the piece in the shaft at this place is: a fixed shuffle of the mix. The pieces climb one place a turn. */
+  private lifts = 0
+  private oreAt(k: number, m: M.Mine): number {
+    let r = (((k + this.lifts) * 0.618034) % 1 + 1) % 1, i = 0
+    const p = M.chances(m)
+    while (i < m.veins - 1 && (r -= p[i]) >= 0) i++
+    return i
+  }
   /** The places worth a look: drill (and shops), then on small screens each shop, then the left side. */
   nextStop() {
     const left = WEST.filter((q) => this.built[q[0]])
@@ -464,7 +474,7 @@ export class Renderer {
       const q = MARK[b], f = (this.flash[b] *= Math.exp(-dt * 4)) * 0.5
       if (b !== 'drill' && (!m[b] || this.risen[b] < 1)) continue
       if (b === 'drill') {
-        this.scrape(q.x, q.y - (m.rareFound ? 0 : -4), 'ore', fmt(Math.floor(m.ore[m.vein])), 0)
+        this.scrape(q.x, q.y - (m.rareFound ? 0 : -4), 'ore', fmt(Math.floor(m.ore.reduce((a, n) => a + n, 0))), 0)
         this.spr('dot', q.x - 3, q.y - (m.rareFound ? 0 : -4) + 1, { w: 2, h: 5, tint: METAL[m.vein].map((v) => v * 0.8), glow: 0.12 })
         if (m.rareFound) this.scrape(q.x, q.y + 9, 'static', fmt(m.rare), f)
       } else this.readout(q.x + 1, q.y, b === 'forge' ? String(m.bars[m.melt]) : b === 'forester' ? String(m.wood) : b === 'farm' ? String(m.crops.reduce((a, n) => a + n, 0)) : b === 'butcher' ? String(m.meat) : b === 'armory' ? String(m.goods.length) : b === 'yard' ? String(M.combatLevel(m)) : fmt(m.gems),
@@ -1208,7 +1218,8 @@ export class Renderer {
   private build(dt: number, m: M.Mine) {
     const gems = m.field
     // a faster motor lifts rock faster, up to what the eye can follow
-    this.lift = (this.lift + dt * Math.min(3, 0.7 + 0.3 * M.perSec(m))) % 1
+    this.lift += dt * Math.min(3, 0.7 + 0.3 * M.perSec(m))
+    this.lifts = (this.lifts + Math.floor(this.lift)) % 1e4; this.lift %= 1
     const orePhase = this.lift
     const t = this.t, s = this.atlas.s
     this.n = 0; this.lights = []
@@ -1228,7 +1239,7 @@ export class Renderer {
     const turn = 16 - Math.floor(this.spin), top = this.cam.y - this.h / 2 / this.cam.zoom - 20, foot = Math.min(LIMIT.bottom + 8, this.cam.y + this.h / 2 / this.cam.zoom + 20)
     const hoist = Math.sin(t * 1.3) * 7
     for (let y = Math.max(-4, Math.floor((top + 4) / 16) * 16 - 4); y < foot; y += 16) this.spr('auger', -7, y, { sy: turn, sh: 16 })
-    for (let k = Math.max(0, Math.floor(top / 18)); k * 18 < foot + 18; k++) { const y = (k - orePhase) * 18; if (y > -6) this.spr('ore' + m.vein + (k % 3), k % 2 ? 3 : -8, y, { em: 0.35 }) }
+    for (let k = Math.max(0, Math.floor(top / 18)); k * 18 < foot + 18; k++) { const y = (k - orePhase) * 18; if (y > -6) this.spr('ore' + this.oreAt(k, m) + (k % 3), k % 2 ? 3 : -8, y, { em: 0.35 }) }
     for (let k = 0, y = 26; y < LIMIT.bottom; k++, y += 42) if (y > top - 60 && y < foot + 60) { const x = k % 2 ? 12 : -16; this.spr('wall', x, y); this.light(x + 2, y + 3, 58, [1.25, 0.74, 0.25], 1 + this.kick * 0.6) }
 
     // rig
@@ -1250,7 +1261,7 @@ export class Renderer {
     this.light(73, -46, 40, METAL[m.vein], 0.35)
     if (orePhase < 0.6) {
       const q = orePhase / 0.6, u = Math.max(0, (q - 0.7) / 0.3), x = q < 0.7 ? 23 + (q / 0.7) * 31 : 54 + u * 14, y = q < 0.7 ? -48 + ((x - 23) * 6) / 33 : -42.4 - 3 * u + 13 * u * u
-      if (y < -39) this.spr('ore' + m.vein + '1', x, y, { em: 0.5 })
+      if (y < -39) this.spr('ore' + this.oreAt(0, m) + '1', x, y, { em: 0.5 })
     }
     this.spr('base', -58, -12)
     this.rising = this.rising.map((y) => y - dt * 95).filter((y) => {
