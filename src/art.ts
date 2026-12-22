@@ -284,6 +284,33 @@ export function buildAtlas() {
   })
   add('tray', 13, 5, (p) => { p.px(0, 0, 13, 5, INK); p.px(1, 1, 11, 3, [112, 104, 100]); p.px(1, 1, 11, 1, [112, 104, 100], 1.4); p.px(4, 2, 5, 1, INK) })
   add('plinth', 17, 7, (p) => { p.px(0, 0, 17, 4, INK); p.px(1, 0, 15, 2, STEEL, 1.2); p.glow(3, 2, 11, 1, VIR); p.px(4, 4, 9, 3, INK); p.px(5, 4, 7, 2, STEEL, 0.7) })
+  // Neon signs on frames: each tube gets a dark backing a pixel wider, so it reads against any wall or sky.
+  const sign = (p: Pen, tubes: [RGB, number[]][], posts: [number, number, number][] = []) => {
+    for (const [x, y, l] of posts) p.px(x, y, 2, l, INK)
+    for (const [, pts] of tubes) for (let k = 0; k + 3 < pts.length; k += 2) {
+      const [x0, y0, x1, y1] = pts.slice(k), n = Math.max(1, Math.abs(x1 - x0), Math.abs(y1 - y0))
+      for (let i = 0; i <= n; i++) p.px(Math.round(x0 + ((x1 - x0) * i) / n) - 1, Math.round(y0 + ((y1 - y0) * i) / n) - 1, 3, 3, INK)
+    }
+    for (const [c, pts] of tubes) neon(p, c, ...pts)
+  }
+  // forge: a hammer over an anvil, standing on the hall roof
+  add('neonforge', 34, 26, (p) => sign(p, [
+    [[255, 120, 40], [3, 12, 30, 12, 30, 15, 24, 15, 21, 18, 25, 21, 9, 21, 13, 18, 10, 15, 6, 15, 3, 12]],
+    [[255, 200, 80], [18, 2, 27, 2, 27, 7, 18, 7, 18, 2]],
+    [[255, 200, 80], [5, 5, 17, 5]],
+  ], [[10, 22, 4], [23, 22, 4]]))
+  // farm: a glowing mushroom, the farm's first crop, on the silo
+  add('neonfarm', 18, 22, (p) => { p.px(0, 0, 18, 22, INK); p.px(1, 1, 16, 20, [30, 30, 40]) }); add('neonfarmt', 18, 22, (p) => sign(p, [
+    [[120, 150, 255], [2, 10, 4, 5, 9, 2, 14, 5, 16, 10, 2, 10]],
+    [[200, 248, 255], [7, 11, 7, 19, 11, 19, 11, 11]],
+    [[200, 248, 255], [6, 6, 6, 6]], [[200, 248, 255], [11, 5, 11, 5]],
+  ]))
+  // drill: a drill bit, on the drill house roof
+  add('neondrill', 32, 22, (p) => sign(p, [
+    [[70, 220, 255], [2, 4, 9, 4, 9, 12, 2, 12, 2, 4]],
+    [[70, 220, 255], [10, 3, 29, 8, 10, 13]],
+    [[200, 248, 255], [13, 4, 16, 12]], [[200, 248, 255], [18, 5, 21, 11]], [[200, 248, 255], [23, 6, 25, 10]],
+  ], [[5, 14, 8], [20, 12, 10]]))
   add('neonflame', 9, 12, (p) => { neon(p, [255, 120, 40], 4, 0, 5, 3, 8, 6, 7, 10, 5, 11, 3, 11, 1, 10, 0, 7, 2, 4, 4, 0); neon(p, [255, 200, 90], 4, 6, 5, 8, 4, 9, 3, 8, 4, 6) })
   // Tools and weapons, handle low left, head high right.
   const IRO: RGB = [150, 172, 200], GRIP: RGB = [74, 66, 78], UMB: RGB = [84, 66, 124]

@@ -483,7 +483,8 @@ export class Renderer {
       const x = PLACE.forge.x, on = m.smelt >= 0, fl = 0.85 + Math.random() * 0.3
       const hum = on ? 0.9 + 0.1 * Math.sin(t * 7) : 0.45
       this.tube(x, 0, 78, 1, NEON.forge, hum * 0.8)
-      this.spr('neonflame', x + 11, -62 + (on && t % 0.5 < 0.25 ? 1 : 0), { tint: [hum, hum, hum], em: 0.6 * hum }); this.light(x + 15, -56, 50, NEON.forge, 1.1 * hum)
+      this.spr('neonflame', x + 11, -62 + (on && t % 0.5 < 0.25 ? 1 : 0), { tint: [hum, hum, hum], em: 0.6 * hum }); this.light(x + 15, -56, 36, NEON.forge, 0.6 * hum)
+      const lit = on ? 1 : 0.85; this.spr('neonforge', x + 37, -100, { em: 0.6, tint: [lit, lit, lit] }); this.light(x + 54, -88, 66, NEON.forge, 1.05 * lit)
       this.spr('fire' + (Math.floor(t * 9) % 3), x + 38, -15 + (on ? 0 : 5), { h: on ? 11 : 6, em: on ? 0.8 : 0.4 })
       this.light(x + 43, -12, on ? 66 : 40, [1.5, 0.66, 0.2], (on ? 0.42 : 0.28) * fl)
       this.light(x + 15, -22, 30, [1.2, 0.65, 0.25], 0.14)
@@ -612,6 +613,7 @@ export class Renderer {
       for (let b = 0; b < 3; b++) { const an = sp + b * 2.094; for (let r = 2; r < 14; r++) this.spr('dot', Math.round(x + Math.cos(an) * r), Math.round(y + Math.sin(an) * r), { w: r < 9 ? 2 : 1, h: r < 9 ? 2 : 1, tint: [0.09, 0.09, 0.11] }); this.spr('dot', Math.round(x + Math.cos(an) * 14), Math.round(y + Math.sin(an) * 14), { tint: NEON.farm, glow: 0.4 }) }
       this.spr('dot', x - 1, y - 1, { w: 3, h: 3, tint: [0.5, 0.52, 0.56] })
       blink(PLACE.farm.x + 80, -104, 0.6)
+      this.spr('neonfarm', PLACE.farm.x + 72, -86); this.spr('neonfarmt', PLACE.farm.x + 72, -86, { em: 0.6 }); this.light(PLACE.farm.x + 81, -76, 62, NEON.farm, 0.55 + 0.05 * Math.sin(t * 1.7))
       this.light(PLACE.farm.x + 35, -61, 16, [1.2, 0.8, 0.4], 0.3)
     }
     if (up('butcher')) { // the condenser fan turns and cold air spills down; the tank's level light
@@ -723,7 +725,7 @@ export class Renderer {
 
     // rig
     this.street(dt, m)
-    this.spr('house', -92, -48); this.marks(dt, m); this.spr('hopper', 48, -40)
+    this.spr('house', -92, -48); this.spr('neondrill', -77, -69, { em: 0.6 }); this.light(-61, -62, 64, NEON.drill, 1.0 + 0.08 * Math.sin(this.t * 3)); this.marks(dt, m); this.spr('hopper', 48, -40)
     this.spr('tower', -38, -136)
     this.spr('dot', -3, -112, { w: 1, h: 42 + hoist, tint: [0.12, 0.12, 0.14] }); this.spr('dot', 2, -112, { w: 1, h: 42 + hoist, tint: [0.12, 0.12, 0.14] })
     this.spr('auger', -7, -56 + hoist, { sy: turn, sh: 32 }); this.spr('auger', -7, -24 + hoist, { sy: turn, sh: 24 })
