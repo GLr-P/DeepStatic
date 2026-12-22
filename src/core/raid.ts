@@ -1,0 +1,370 @@
+// Raids: the hero drops down the shaft into the cave and fights the Static. Only while playing; the town keeps running.
+// A run is waves, a boon to pick after each, then a boss. Part of core/mine.ts (re-exported there).
+import type { Gear, Mine } from './mine'
+import { ATTRS, hero, HEALTH_SHARE, statLevel, type Attr, type Stat, type Style } from './hero'
+import { MAX_LEVEL, XP_AT } from './skills'
+
+/** Positions along the cave floor: where the hero starts, where the Static come out, how far the hero goes. */
+export const ARENA = { hero: 40, spawn: 212, far: 200 }
+export type FoeKind = 'mote' | 'shard' | 'wisp' | 'murmur'
+export interface FoeDef { name: string; hp: number; atk: number; speed: number; range: number; rate: number; xp: number; orb: number; armour: number }
+export const FOE: Record<FoeKind, FoeDef> = {
+  mote: { name: 'Mote', hp: 18, atk: 2, speed: 36, range: 9, rate: 1.4, xp: 6, orb: 0.3, armour: 0 },
+  shard: { name: 'Shard', hp: 50, atk: 5, speed: 15, range: 11, rate: 1.9, xp: 14, orb: 0.55, armour: 2 },
+  wisp: { name: 'Wisp', hp: 24, atk: 4, speed: 24, range: 72, rate: 2.4, xp: 10, orb: 0.4, armour: 0 },
+  murmur: { name: 'The Murmur', hp: 420, atk: 6, speed: 10, range: 24, rate: 2.2, xp: 140, orb: 1, armour: 1 },
+}
+export interface Zone { name: string; text: string; power: number; waves: [FoeKind, number][][]; boss: FoeKind; scale: number }
+export const ZONES: Zone[] = [{
+  name: 'The Hollow', text: 'The glowing cave under the town. Static leaks out of a tear in the rock.', power: 35, boss: 'murmur', scale: 1,
+  waves: [[['mote', 4]], [['mote', 5], ['shard', 1]], [['mote', 3], ['wisp', 2], ['shard', 1]], [['mote', 4], ['shard', 2], ['wisp', 2]]],
+}]
+/** The boss's big hit: every few seconds it winds up; tap in the last part of the wind-up to parry. */
+export const BIG = { every: 7, wind: 1.5, window: 0.55, share: 0.3, enraged: 5 }
+/** How each weapon style fights: reach, seconds between attacks, damage, and damage taken (melee stands braced in front). */
+export const STYLE: Record<Style, { range: number; rate: number; mult: number; taken: number }> = {
+  melee: { range: 15, rate: 1.0, mult: 1.3, taken: 0.55 }, ranged: { range: 130, rate: 1.15, mult: 1, taken: 1 }, magic: { range: 95, rate: 1.35, mult: 1.15, taken: 1 },
+}
+export const HERO_SPEED = 30
+/** Abilities left to themselves fire as soon as they're ready, but this much weaker. */
+export const AUTO_POWER = 0.6
+
+export type Ability = 'cleave' | 'volley' | 'nova' | 'frenzy' | 'chain' | 'bulwark' | 'mend' | 'mark' | 'turret' | 'second'
+export const ABILITY: Record<Ability, { name: string; text: string; cd: number }> = {
+  cleave: { name: 'Cleave', text: 'Hits everything in reach for triple damage', cd: 8 },
+  volley: { name: 'Volley', text: 'Five arrows at once', cd: 8 },
+  nova: { name: 'Static nova', text: 'Double damage to everything near, and stuns it', cd: 9 },
+  frenzy: { name: 'Frenzy', text: 'Attack twice as fast for 5 s', cd: 16 },
+  chain: { name: 'Chain lightning', text: 'Lightning jumps through four foes', cd: 14 },
+  bulwark: { name: 'Bulwark', text: 'A shield that soaks a third of your health', cd: 16 },
+  mend: { name: 'Mend', text: 'Heal a third of your health', cd: 16 },
+  mark: { name: 'Mark', text: 'Your next five hits are critical', cd: 14 },
+  turret: { name: 'Turret', text: 'A turret that shoots for 8 s', cd: 18 },
+  second: { name: 'Second wind', text: 'Heal a fifth of your health', cd: 18 },
+}
+const STYLE_ABILITY: Record<Style, Ability> = { melee: 'cleave', ranged: 'volley', magic: 'nova' }
+const PATH_ABILITY: Record<Attr, Ability> = { might: 'frenzy', arcana: 'chain', guard: 'bulwark', vigour: 'mend', precision: 'mark', tech: 'turret' }
+
+export type BoonId = 'sharp' | 'quick' | 'leech' | 'thorns' | 'keen' | 'tough' | 'focus' | 'greed' | 'magnet' | 'dodge' | 'burn' | 'over'
+export const BOONS: BoonId[] = ['sharp', 'quick', 'leech', 'thorns', 'keen', 'tough', 'focus', 'greed', 'magnet', 'dodge', 'burn', 'over']
+export const BOON: Record<BoonId, { name: string; text: string; attr?: Attr; once?: boolean }> = {
+  sharp: { name: 'Sharpened', text: '25% more damage' },
+  quick: { name: 'Quickened', text: 'Attack 20% faster' },
+  leech: { name: 'Leech', text: 'Heal 6% of the damage you deal', attr: 'might' },
+  thorns: { name: 'Thorns', text: 'Foes that hit you take damage back', attr: 'guard' },
+  keen: { name: 'Keen eye', text: '12% more critical hits', attr: 'precision' },
+  tough: { name: 'Tough hide', text: '25% more health, and heal it', attr: 'vigour' },
+  focus: { name: 'Focus', text: 'Abilities charge 35% faster', attr: 'arcana' },
+  greed: { name: 'Greed', text: 'Orbs are worth 50% more' },
+  magnet: { name: 'Magnet', text: 'Orbs fly to you by themselves', once: true },
+  dodge: { name: 'Glitch step', text: '10% chance to dodge a hit', attr: 'tech' },
+  burn: { name: 'Searing', text: 'Hits burn for 30% more over 3 s' },
+  over: { name: 'Overcharge', text: 'Abilities 40% stronger' },
+}
+
+export type OrbKind = 'cash' | 'gems' | 'static' | 'core'
+export interface Foe { id: number; kind: FoeKind; x: number; hp: number; max: number; cd: number; stun: number; burn: number; burnT: number; wind: number; big: number; summoned: boolean; hurt: number }
+export interface Orb { id: number; x: number; kind: OrbKind; n: number; life: number }
+interface Fly { t: number; to: number; dmg: number; crit: boolean; splash: boolean }
+export interface Loot { cash: number; gems: number; static: number; cores: number }
+export type Phase = 'drop' | 'fight' | 'boon' | 'boss' | 'won' | 'lost'
+
+export interface Run {
+  zone: number; phase: Phase; t: number; wave: number; queue: FoeKind[]; spawnT: number; clearT: number; endT: number
+  atk: number; def: number; max: number; hp: number; style: Style; attr: Record<Attr, number>; title: string
+  x: number; swing: number; acts: [Ability, Ability]; charge: [number, number]; auto: boolean; parryLock: number
+  shield: number; frenzy: number; mark: number; turret: number; turretT: number
+  foes: Foe[]; orbs: Orb[]; flies: Fly[]; boons: Partial<Record<BoonId, number>>; offer: BoonId[]
+  pot: Loot; kills: number; parries: number; nextId: number; ate: number
+}
+export type RaidEvent =
+  | { type: 'swing'; style: Style; to: number; id: number; travel: number }
+  | { type: 'hit'; id: number; x: number; dmg: number; crit: boolean; kind: FoeKind }
+  | { type: 'hurt'; dmg: number; blocked: boolean; dodged: boolean; from: number }
+  | { type: 'die'; id: number; kind: FoeKind; x: number }
+  | { type: 'orb'; orb: Orb } | { type: 'grab'; orb: Orb }
+  | { type: 'shot'; from: number; travel: number }
+  | { type: 'turret'; to: number; travel: number }
+  | { type: 'cast'; ability: Ability; power: number; to: number[] }
+  | { type: 'parry'; ok: boolean; x: number }
+  | { type: 'wind'; id: number } | { type: 'slam'; dmg: number; x: number }
+  | { type: 'wave'; wave: number } | { type: 'boss' } | { type: 'boon' } | { type: 'eat'; heal: number }
+  | { type: 'summon'; x: number } | { type: 'won' } | { type: 'lost' } | { type: 'stat'; stat: Stat; level: number }
+
+// ---------------------------------------------------------------- saved between runs
+export interface RaidSave { cores: number; broken: boolean; clears: number; runs: number; best: number }
+export const newRaidSave = (): RaidSave => ({ cores: 0, broken: false, clears: 0, runs: 0, best: 0 })
+export function loadRaidSave(r: unknown): RaidSave {
+  const o = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>, n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0)
+  return { cores: n(o.cores), broken: o.broken === true, clears: n(o.clears), runs: n(o.runs), best: Math.min(n(o.best), ZONES[0].waves.length + 1) }
+}
+/** Ingots of any metal to fix the hero after losing. */
+export const REPAIR_BARS = 4
+export const canRepair = (m: Mine) => m.raid.broken && m.bars.reduce((s, b) => s + b, 0) >= REPAIR_BARS
+export function repair(m: Mine): boolean {
+  if (!canRepair(m)) return false
+  for (let left = REPAIR_BARS; left > 0; left--) { const i = m.bars.indexOf(Math.max(...m.bars)); m.bars[i]-- }
+  m.raid.broken = false
+  return true
+}
+/** Raids open with the training yard. */
+export const canRaid = (m: Mine) => m.yard && !m.raid.broken
+
+// ---------------------------------------------------------------- a run
+export function abilities(style: Style, attr: Record<Attr, number>): [Ability, Ability] {
+  const top = [...ATTRS].sort((a, b) => attr[b] - attr[a] || ATTRS.indexOf(a) - ATTRS.indexOf(b))[0]
+  return [STYLE_ABILITY[style], attr[top] >= 2 ? PATH_ABILITY[top] : 'second']
+}
+export function startRaid(m: Mine, gear: readonly Gear[], zone = 0): Run | null {
+  if (!canRaid(m)) return null
+  const h = hero(m, gear)
+  return {
+    zone, phase: 'drop', t: 0, wave: 0, queue: [], spawnT: 0, clearT: -1, endT: -1,
+    atk: h.atk, def: h.def, max: h.hp, hp: h.hp, style: h.style, attr: h.attr, title: h.title,
+    x: ARENA.hero, swing: 0.5, acts: abilities(h.style, h.attr), charge: [0.5, 0.3], auto: false, parryLock: 0,
+    shield: 0, frenzy: 0, mark: 0, turret: 0, turretT: 0,
+    foes: [], orbs: [], flies: [], boons: {}, offer: [], pot: { cash: 0, gems: 0, static: 0, cores: 0 }, kills: 0, parries: 0, nextId: 1, ate: 0,
+  }
+}
+const boon = (r: Run, b: BoonId) => r.boons[b] ?? 0
+export const critChance = (r: Run) => Math.min(0.75, 0.05 + 0.01 * r.attr.precision + 0.12 * boon(r, 'keen'))
+const blockChance = (r: Run) => Math.min(0.3, 0.01 * r.attr.guard)
+const near = (r: Run) => [...r.foes].sort((a, b) => a.x - b.x)
+/** Waves in the zone, plus the boss. */
+export const rounds = (r: Run) => ZONES[r.zone].waves.length + 1
+
+function startWave(r: Run, w: number, ev: RaidEvent[]) {
+  r.wave = w; r.phase = 'fight'; r.spawnT = 0.4; r.clearT = -1
+  r.queue = ZONES[r.zone].waves[w].flatMap(([k, n]) => Array<FoeKind>(n).fill(k))
+  // shuffle-free but mixed: alternate kinds so a wave doesn't arrive as one clump of the same thing
+  r.queue.sort((a, b) => FOE[a].hp - FOE[b].hp).reverse()
+  r.queue = r.queue.filter((_, i) => i % 2 === 0).concat(r.queue.filter((_, i) => i % 2 === 1))
+  ev.push({ type: 'wave', wave: w })
+}
+function spawn(r: Run, kind: FoeKind, x = ARENA.spawn) {
+  const d = FOE[kind], s = ZONES[r.zone].scale, hp = Math.round(d.hp * s)
+  r.foes.push({ id: r.nextId++, kind, x, hp, max: hp, cd: d.rate * 0.6, stun: 0, burn: 0, burnT: 0, wind: -1, big: BIG.every * 0.6, summoned: false, hurt: 0 })
+}
+function roll(r: Run, mult: number, rnd: () => number, force = false) {
+  const crit = force || rnd() < critChance(r)
+  return { dmg: Math.max(1, Math.round(r.atk * STYLE[r.style].mult * (1 + 0.25 * boon(r, 'sharp')) * mult * (0.85 + rnd() * 0.3) * (crit ? 2 : 1))), crit }
+}
+function hit(r: Run, f: Foe, dmg: number, crit: boolean, ev: RaidEvent[]) {
+  if (f.hp <= 0) return
+  const d = Math.max(1, dmg - FOE[f.kind].armour)
+  f.hp -= d; f.hurt = 1
+  if (boon(r, 'burn')) { f.burn += d * 0.3 * boon(r, 'burn'); f.burnT = 3 }
+  const steal = d * (0.006 * r.attr.might + 0.06 * boon(r, 'leech'))
+  r.hp = Math.min(r.max, r.hp + steal)
+  ev.push({ type: 'hit', id: f.id, x: f.x, dmg: d, crit, kind: f.kind })
+}
+/** The hero's attack lands: a mark makes it critical, magic splashes, arcana sometimes arcs to another foe. */
+function strike(r: Run, mult: number, rnd: () => number) {
+  const force = r.mark > 0
+  if (force) r.mark--
+  return roll(r, mult, rnd, force)
+}
+function hurt(r: Run, base: number, rnd: () => number, ev: RaidEvent[], from: number, f?: Foe) {
+  if (rnd() < 0.1 * Math.min(3, boon(r, 'dodge'))) { ev.push({ type: 'hurt', dmg: 0, blocked: false, dodged: true, from }); return }
+  if (rnd() < blockChance(r)) { ev.push({ type: 'hurt', dmg: 0, blocked: true, dodged: false, from }); return }
+  let dmg = Math.max(1, Math.round(base * STYLE[r.style].taken * (30 / (30 + r.def)) * (0.9 + rnd() * 0.2)))
+  const soak = Math.min(r.shield, dmg)
+  r.shield -= soak; dmg -= soak
+  r.hp -= dmg
+  if (f && boon(r, 'thorns')) { f.hp -= 3 + Math.round(r.def / 2) * boon(r, 'thorns'); f.hurt = 1 }
+  ev.push({ type: 'hurt', dmg: dmg + soak, blocked: false, dodged: false, from })
+}
+function award(r: Run, m: Mine, xp: number, ev: RaidEvent[]) {
+  for (const [s, n] of [[r.style, xp], ['defence', xp * 0.4], ['health', xp * HEALTH_SHARE]] as [Stat, number][]) {
+    const before = statLevel(m, s)
+    m.cxp[s] = Math.min(XP_AT[MAX_LEVEL], m.cxp[s] + n)
+    const now = statLevel(m, s)
+    if (now > before) ev.push({ type: 'stat', stat: s, level: now })
+  }
+}
+function drop(r: Run, x: number, kind: OrbKind, n: number, ev: RaidEvent[]) {
+  const o: Orb = { id: r.nextId++, x: Math.max(r.x + 8, Math.min(ARENA.spawn - 8, x)), kind, n, life: kind === 'core' ? 99 : 8 }
+  r.orbs.push(o); ev.push({ type: 'orb', orb: o })
+}
+function orbFor(r: Run, x: number, rnd: () => number, ev: RaidEvent[]) {
+  const q = rnd(), s = ZONES[r.zone].scale
+  if (q < 0.1) drop(r, x, 'static', 1, ev)
+  else if (q < 0.42) drop(r, x, 'gems', 1 + Math.floor(rnd() * 2), ev)
+  else drop(r, x, 'cash', Math.round((40 + rnd() * 80) * s), ev)
+}
+/** Take an orb: into the run's loot (kept when you win or leave, lost if the hero falls). */
+export function grab(r: Run, id: number, ev: RaidEvent[] = []): boolean {
+  const o = r.orbs.find((q) => q.id === id)
+  if (!o || r.phase === 'lost') return false
+  r.orbs = r.orbs.filter((q) => q !== o)
+  const more = o.kind === 'cash' || o.kind === 'gems' ? 1 + 0.5 * boon(r, 'greed') : 1
+  const k = o.kind === 'cash' ? 'cash' : o.kind === 'gems' ? 'gems' : o.kind === 'static' ? 'static' : 'cores'
+  r.pot[k] += Math.round(o.n * more)
+  ev.push({ type: 'grab', orb: o })
+  return true
+}
+
+/** Fire ability 0 (from the weapon) or 1 (from the strongest path). Power is lower when it fired by itself. */
+export function cast(r: Run, i: 0 | 1, rnd: () => number, ev: RaidEvent[], power = 1): boolean {
+  if ((r.phase !== 'fight' && r.phase !== 'boss') || r.charge[i] < 1) return false
+  const a = r.acts[i], p = power * (1 + 0.4 * boon(r, 'over')), list = near(r), reach = STYLE[r.style].range
+  r.charge[i] = 0
+  const to: number[] = []
+  const dmgTo = (f: Foe, mult: number) => { const s = strike(r, mult * p, rnd); hit(r, f, s.dmg, s.crit, ev); to.push(f.id) }
+  if (a === 'cleave') list.filter((f) => f.x - r.x <= reach + 10).forEach((f) => dmgTo(f, 3))
+  else if (a === 'volley') { if (list.length) for (let k = 0; k < 5; k++) dmgTo(list[k % Math.min(list.length, 3)], 1.2) }
+  else if (a === 'nova') list.filter((f) => f.x - r.x <= 60).forEach((f) => { dmgTo(f, 2); f.stun = Math.max(f.stun, 1.5) })
+  else if (a === 'chain') list.slice(0, 4).forEach((f) => dmgTo(f, 1.8))
+  else if (a === 'frenzy') r.frenzy = 5 * p
+  else if (a === 'bulwark') r.shield += r.max * 0.33 * p
+  else if (a === 'mend') r.hp = Math.min(r.max, r.hp + r.max * 0.33 * p)
+  else if (a === 'mark') r.mark += Math.round(5 * p)
+  else if (a === 'turret') { r.turret = 8 * p; r.turretT = 0 }
+  else if (a === 'second') r.hp = Math.min(r.max, r.hp + r.max * 0.2 * p)
+  ev.push({ type: 'cast', ability: a, power: p, to })
+  return true
+}
+/** Tap while the boss winds up: in the last part of the wind-up it's a parry (no damage, a counter, the boss reels). */
+export function parry(r: Run, rnd: () => number, ev: RaidEvent[]): boolean {
+  const b = r.foes.find((f) => f.wind > 0)
+  if (!b || r.parryLock > 0) return false
+  if (b.wind > BIG.window) { r.parryLock = 0.6; ev.push({ type: 'parry', ok: false, x: b.x }); return false }
+  b.wind = -1; b.big = b.hp < b.max * 0.25 ? BIG.enraged : BIG.every; b.stun = 2
+  const s = strike(r, 4, rnd)
+  hit(r, b, s.dmg, true, ev)
+  r.parries++
+  ev.push({ type: 'parry', ok: true, x: b.x })
+  return true
+}
+/** The boss is winding up and a tap now would parry. */
+export const parryOpen = (r: Run) => r.foes.some((f) => f.wind > 0 && f.wind <= BIG.window)
+export const windUp = (r: Run) => r.foes.find((f) => f.wind > 0)
+
+/** Three boons to pick from, leaning toward the hero's paths. */
+export function offer(r: Run, rnd: () => number): BoonId[] {
+  const pool = BOONS.filter((b) => !(BOON[b].once && boon(r, b)))
+  const out: BoonId[] = []
+  while (out.length < 3 && pool.length) {
+    const w = pool.map((b) => 1 + 0.3 * Math.min(6, BOON[b].attr ? r.attr[BOON[b].attr!] : 0))
+    let q = rnd() * w.reduce((s, v) => s + v, 0), i = 0
+    while (q > w[i] && i < pool.length - 1) q -= w[i++]
+    out.push(pool.splice(i, 1)[0])
+  }
+  return out
+}
+export function pickBoon(r: Run, i: number, ev: RaidEvent[] = []): boolean {
+  const b = r.offer[i]
+  if (r.phase !== 'boon' || !b) return false
+  r.boons[b] = boon(r, b) + 1
+  if (b === 'tough') { const add = r.max * 0.25; r.max += add; r.hp += add }
+  r.offer = []
+  if (r.wave + 1 < ZONES[r.zone].waves.length) startWave(r, r.wave + 1, ev)
+  else { r.wave = ZONES[r.zone].waves.length; r.phase = 'boss'; r.queue = [ZONES[r.zone].boss]; r.spawnT = 1.2; ev.push({ type: 'boss' }) }
+  return true
+}
+
+export function stepRaid(r: Run, m: Mine, dt: number, rnd: () => number, ev: RaidEvent[]) {
+  if (r.phase === 'boon') return
+  r.t += dt
+  if (r.phase === 'won' || r.phase === 'lost') { r.endT += dt; return }
+  if (r.phase === 'drop') { if (r.t > 1.4) startWave(r, 0, ev); return }
+  // the Static come out of the tear one by one
+  r.spawnT -= dt
+  if (r.queue.length && r.spawnT <= 0) { spawn(r, r.queue.shift()!); r.spawnT = r.phase === 'boss' ? 0.5 : 1.1 }
+  // the hero: regen, buffs, charging abilities
+  r.hp = Math.min(r.max, r.hp + 0.15 * r.attr.vigour * dt)
+  r.frenzy = Math.max(0, r.frenzy - dt); r.parryLock = Math.max(0, r.parryLock - dt)
+  for (const i of [0, 1] as const) r.charge[i] = Math.min(1, r.charge[i] + (dt / ABILITY[r.acts[i]].cd) * (1 + 0.35 * boon(r, 'focus')))
+  if (r.auto) for (const i of [0, 1] as const) {
+    const a = r.acts[i], heal = a === 'mend' || a === 'second'
+    if (r.charge[i] >= 1 && r.foes.length && (!heal || r.hp < r.max * 0.6)) cast(r, i, rnd, ev, AUTO_POWER)
+  }
+  const list = near(r), first = list[0], reach = STYLE[r.style].range
+  if (first && first.x - r.x > reach && r.x < ARENA.far) r.x = Math.min(ARENA.far, r.x + HERO_SPEED * dt)
+  r.swing -= dt * 1.2 ** boon(r, 'quick') * (r.frenzy > 0 ? 2 : 1)
+  if (first && first.x - r.x <= reach && r.swing <= 0) {
+    r.swing = STYLE[r.style].rate
+    const s = strike(r, 1, rnd), travel = r.style === 'melee' ? 0 : (first.x - r.x) / (r.style === 'ranged' ? 280 : 190)
+    ev.push({ type: 'swing', style: r.style, to: first.x, id: first.id, travel })
+    if (travel) r.flies.push({ t: travel, to: first.id, dmg: s.dmg, crit: s.crit, splash: r.style === 'magic' })
+    else hit(r, first, s.dmg, s.crit, ev)
+  }
+  if (r.turret > 0) {
+    r.turret -= dt; r.turretT -= dt
+    if (first && r.turretT <= 0) { r.turretT = 0.6; const travel = (first.x - r.x) / 320; r.flies.push({ t: travel, to: first.id, dmg: Math.max(1, Math.round(r.atk * 0.5)), crit: false, splash: false }); ev.push({ type: 'turret', to: first.x, travel }) }
+  }
+  // shots in the air
+  r.flies = r.flies.filter((f) => {
+    if ((f.t -= dt) > 0) return true
+    if (f.to < 0) { const from = r.foes.find((q) => q.id === -f.to); hurt(r, f.dmg, rnd, ev, from?.x ?? r.x + 60, from); return false }
+    const t = r.foes.find((q) => q.id === f.to)
+    if (!t) return false
+    hit(r, t, f.dmg, f.crit, ev)
+    if (f.splash) for (const o of r.foes) if (o !== t && Math.abs(o.x - t.x) < 16) hit(r, o, Math.round(f.dmg * 0.5), false, ev)
+    if (r.style === 'magic' && rnd() < 0.02 * r.attr.arcana) { const o = r.foes.find((q) => q !== t && q.hp > 0); if (o) hit(r, o, f.dmg, false, ev) }
+    return false
+  })
+  // the Static
+  for (const f of r.foes) {
+    const d = FOE[f.kind], dist = f.x - r.x, enraged = f.kind === 'murmur' && f.hp < f.max * 0.25
+    f.hurt = Math.max(0, f.hurt - dt * 4)
+    if (f.burnT > 0) { const tick = Math.min(f.burn, (f.burn / f.burnT) * dt); f.burn -= tick; f.burnT -= dt; f.hp -= tick }
+    if (f.stun > 0) { f.stun -= dt; continue }
+    if (f.kind === 'murmur') {
+      if (!f.summoned && f.hp < f.max * 0.5) { f.summoned = true; r.queue.push('mote', 'mote', 'mote'); r.spawnT = 0.3; ev.push({ type: 'summon', x: f.x }) }
+      if (f.wind > 0) {
+        if ((f.wind -= dt) <= 0) { f.wind = -1; f.big = enraged ? BIG.enraged : BIG.every; const hp = r.hp; hurt(r, r.max * BIG.share + d.atk * 2, rnd, ev, f.x, f); ev.push({ type: 'slam', dmg: Math.round(hp - r.hp), x: f.x }) }
+        continue
+      }
+      if (dist <= d.range + 2 && (f.big -= dt) <= 0) { f.wind = BIG.wind; ev.push({ type: 'wind', id: f.id }); continue }
+    }
+    if (dist > d.range) f.x -= d.speed * dt
+    else if ((f.cd -= dt) <= 0) {
+      f.cd = d.rate * (enraged ? 0.7 : 1)
+      const atk = d.atk * ZONES[r.zone].scale
+      if (f.kind === 'wisp') { const travel = dist / 120; r.flies.push({ t: travel, to: -f.id, dmg: atk, crit: false, splash: false }); ev.push({ type: 'shot', from: f.x, travel }) }
+      else hurt(r, atk, rnd, ev, f.x, f)
+    }
+  }
+  // the fallen
+  for (const f of r.foes.filter((q) => q.hp <= 0)) {
+    r.kills++
+    award(r, m, FOE[f.kind].xp * ZONES[r.zone].scale, ev)
+    ev.push({ type: 'die', id: f.id, kind: f.kind, x: f.x })
+    if (f.kind === ZONES[r.zone].boss) {
+      for (let k = 0; k < 6; k++) orbFor(r, f.x - 30 + k * 10, rnd, ev)
+      drop(r, f.x, 'core', 1, ev)
+    } else if (rnd() < FOE[f.kind].orb) orbFor(r, f.x, rnd, ev)
+  }
+  r.foes = r.foes.filter((q) => q.hp > 0)
+  // orbs: they fade unless grabbed (the magnet pulls them in)
+  for (const o of r.orbs) {
+    o.life -= dt
+    if (boon(r, 'magnet')) { o.x += Math.sign(r.x - o.x) * Math.min(Math.abs(r.x - o.x), 60 * dt); if (Math.abs(o.x - r.x) < 4) grab(r, o.id, ev) }
+  }
+  r.orbs = r.orbs.filter((o) => o.life > 0)
+  if (r.hp <= 0) { r.hp = 0; r.phase = 'lost'; r.endT = 0; r.orbs = []; ev.push({ type: 'lost' }); return }
+  if (r.queue.length || r.foes.length) return
+  if (r.phase === 'boss') { for (const o of [...r.orbs]) grab(r, o.id, ev); r.phase = 'won'; r.endT = 0; ev.push({ type: 'won' }); return }
+  // a wave is clear: the hero eats if hurt, walks back, then picks a boon
+  if (r.clearT < 0) {
+    r.clearT = 0
+    if (m.meat > 0 && r.hp < r.max * 0.9) { m.meat--; r.ate++; const heal = Math.round(r.max * 0.3); r.hp = Math.min(r.max, r.hp + heal); ev.push({ type: 'eat', heal }) }
+  }
+  r.clearT += dt
+  if (r.x > ARENA.hero) r.x = Math.max(ARENA.hero, r.x - HERO_SPEED * dt)
+  if (r.clearT > 2.2) { r.phase = 'boon'; r.offer = offer(r, rnd); ev.push({ type: 'boon' }) }
+}
+
+/** The run is over (won, lost, or left): the loot goes home, unless the hero fell. */
+export function finish(r: Run, m: Mine): Loot {
+  const lost = r.phase === 'lost', won = r.phase === 'won'
+  m.raid.runs++
+  // rounds reached: 1 for the first wave, rounds(r) for the boss
+  m.raid.best = Math.max(m.raid.best, r.phase === 'drop' ? 0 : r.wave + 1)
+  if (lost) { m.raid.broken = true; return { cash: 0, gems: 0, static: 0, cores: 0 } }
+  for (const o of [...r.orbs]) grab(r, o.id)
+  m.money += r.pot.cash; m.gems += r.pot.gems; m.rare += r.pot.static; m.raid.cores += r.pot.cores
+  if (won) m.raid.clears++
+  return r.pot
+}

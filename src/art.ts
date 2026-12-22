@@ -858,6 +858,66 @@ export function buildAtlas() {
     for (let x = 1; x < 39; x += 3) p.px(x, 1, 1, 18, [60, 86, 94])
     slot(p, [255, 180, 60].map((v) => v * 0.5) as RGB); socket(p, 25, [60, 86, 94]); socket(p, 32, [60, 86, 94]); for (const x of [2, 36]) rivet(p, x, 16)
   })
+  // ---- the Static: creatures of broken signal. Dark bodies, glowing cores; the renderer adds noise and glitches.
+  const VOID: RGB = [40, 22, 56], HOT: RGB = [255, 70, 200], CY: RGB = [90, 240, 255], WH: RGB = [240, 236, 255]
+  // mote: a ragged blob of static around a hot core, quick and weak
+  for (let f = 0; f < 2; f++) {
+    add('mote' + f, 11, 11, (p) => {
+      for (let y = 1; y < 10; y++) for (let x = 1; x < 10; x++) { const d = Math.hypot(x - 5, y - 5.5) + (r() - 0.5) * 1.6; if (d < 4.2) p.px(x, y, 1, 1, VOID, d < 2 ? 1.6 : 1 + r() * 0.25) }
+      for (let i = 0; i < 4; i++) p.clear(1 + Math.floor(r() * 9), 1 + Math.floor(r() * 9), 1, 1)
+      p.glow(4, 4 + f, 3, 2, HOT); p.glow(5, 4 + f, 1, 1, WH)
+    })
+    outline('mote' + f)
+  }
+  // shard: a crawling cluster of broken crystal with glowing cracks, on thin legs
+  for (let f = 0; f < 2; f++) {
+    add('shard' + f, 19, 13, (p) => {
+      for (const [i, x] of [3, 7, 11, 15].entries()) p.line(x, 8, x + (f === i % 2 ? -2 : 2), 12, 1, [70, 50, 90])
+      shape(p, VOID, (x, y) => y > 2 + Math.abs(x - 9) * 0.55 - (x === 6 || x === 12 ? 2 : 0) && y < 10 && x > 1 && x < 17, 19, 13)
+      for (const [x0, y0, x1, y1] of [[6, 2, 7, 8], [12, 3, 10, 8], [3, 7, 9, 6]]) p.line(x0, y0, x1, y1, 1, CY, 1.2)
+      p.glow(9, 5, 1, 2, CY); p.glow(6, 3, 1, 1, WH)
+    })
+    outline('shard' + f)
+  }
+  // wisp: a floating ring with an eye of light, trailing broken signal; it shoots from a distance
+  for (let f = 0; f < 2; f++) {
+    add('wisp' + f, 13, 17, (p) => {
+      arc(p, 6, 6, 4.6, 0, 360, 2, VOID, null)
+      p.glow(5, 5, 3, 3, CY); p.glow(6, 6, 1, 1, WH)
+      for (let k = 0; k < 4; k++) p.px(6 + (k % 2 ? (f ? 1 : -1) : 0), 11 + k * 1.5, 1, 1, HOT, 1.4 - k * 0.25)
+      p.glow(2, 2, 1, 1, HOT); p.glow(10, 9, 1, 1, HOT)
+    })
+    outline('wisp' + f)
+  }
+  // The Murmur: a hulking slab whose face is a screen of static, with two dragging arms. Frame 2 winds up: arms high, cracks white hot.
+  for (let f = 0; f < 3; f++) {
+    add('murmur' + f, 50, 46, (p) => {
+      const up = f === 2, sway = f === 1 ? 1 : 0
+      // arms: from the shoulders down to the floor, or raised for the big hit
+      for (const side of [-1, 1]) {
+        const sx = 25 + side * 15, ex = up ? 25 + side * 22 : 25 + side * (20 + sway), ey = up ? 2 : 43
+        p.line(sx, 14, ex, ey, 4, INK); p.line(sx, 14, ex, ey, 3, [74, 44, 98], 1.2); p.line(sx, 14, ex, ey, 1, [120, 76, 150])
+        p.px(ex - 2, ey - (up ? 0 : 2), 5, 3, VOID, 1.5); p.glow(ex, ey - (up ? -1 : 1), 1, 1, up ? WH : HOT)
+      }
+      // body: a rounded slab, wider at the base
+      shape(p, [62, 38, 84], (x, y) => { const w = 12 + y * 0.22; return y > 4 && y < 45 && Math.abs(x - 25) < w && !(y < 9 && Math.abs(x - 25) > w - (9 - y) * 1.5) }, 50, 46)
+      // the screen: a sunken face where the static plays (the renderer draws the noise)
+      p.px(13, 11, 24, 18, INK); p.px(14, 12, 22, 16, [18, 10, 26])
+      for (let x = 14; x < 36; x += 2) p.px(x, 12, 1, 1, [70, 40, 90])
+      // cracks down the body
+      for (const [x0, y0, x1, y1] of [[17, 31, 13, 43], [31, 31, 35, 40], [25, 32, 24, 44]]) p.line(x0, y0, x1, y1, 1, up ? WH : HOT, up ? 1.5 : 1)
+      if (up) { p.glow(16, 33, 1, 1, WH); p.glow(33, 34, 1, 1, WH) }
+      // antenna stubs on the crown
+      p.line(19, 6, 16, 0, 1, [80, 60, 100]); p.line(31, 6, 35, 1, 1, [80, 60, 100]); p.glow(16, 0, 1, 1, HOT); p.glow(35, 1, 1, 1, CY)
+    })
+    outline('murmur' + f)
+  }
+  // the tech path's turret: a small tripod with a glowing barrel
+  add('turret', 12, 11, (p) => {
+    p.line(3, 6, 1, 10, 1, STEEL); p.line(8, 6, 10, 10, 1, STEEL); p.line(6, 6, 6, 10, 1, STEEL, 0.8)
+    p.px(2, 2, 7, 5, INK); p.px(3, 3, 5, 3, STEEL, 1.1); p.px(8, 3, 4, 2, DARK); p.glow(11, 3, 1, 1, CY); p.glow(4, 3, 1, 1, CY)
+  })
+  outline('turret')
   const PALE: RGB = [232, 244, 255]
   add('static', 9, 9, (p) => { for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) { const d = Math.abs(x - 4) + Math.abs(y - 4) * 0.9; if (d < 3.4) { if (r() < 0.72) p.glow(x, y, 1, 1, PALE); else p.px(x, y, 1, 1, [70, 76, 98]) } else if (d < 4.6) p.px(x, y, 1, 1, INK) } })
   add('staticicon', 14, 13, (p) => {

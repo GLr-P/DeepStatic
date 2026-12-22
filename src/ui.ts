@@ -69,6 +69,8 @@ export function dressUi() {
   set('--slab-bright', slab([86, 190, 108], 8))
   set('--slab-pale', slab([190, 190, 186], 9))
   set('--slab-gold', slab(YEL, 10))
+  set('--slab-red', slab([150, 40, 56], 11))
+  set('--slab-white', slab([214, 220, 236], 12))
   set('--hazard', image(6, 4, (x, y) => [(x + y) % 6 < 3 ? YEL : INK, y === 0 ? 1.15 : 0.85]))
   set('--groove', image(4, 2, (_, y) => (y ? [STEEL, 0.6] : [INK, 1])))
   for (const [k, art] of Object.entries(NAV)) { const rows = art.split('|'); set(`--nav-${k}`, image(13, 13, (x, y) => (rows[y][x] === '#' ? [[255, 255, 255], 1] : null))) }

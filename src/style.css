@@ -242,3 +242,61 @@ button:focus-visible { outline: 2px solid #6eecff; outline-offset: 2px; }
 }
 @media (prefers-reduced-motion: reduce) { .pop, .card, .nico { animation: none !important; } }
 .broken { position: fixed; inset: auto 20px 40%; text-align: center; color: #ffd772; }
+
+/* raids: the HUD while the hero fights in the cave */
+.raiding #nav, .raiding #zoom, .raiding #panel, .raiding #cards, .raiding #hint, .raiding .open { display: none !important; }
+#r-top { position: absolute; left: 50%; top: calc(var(--safe-t) + 12px); transform: translateX(-50%); width: min(380px, calc(100% - 200px)); flex-direction: column; align-items: stretch; gap: 2px; padding: 2px 6px 6px; }
+.r-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.r-head b { color: #ff8ad8; }
+#r-boss { position: absolute; left: 50%; top: calc(var(--safe-t) + 84px); transform: translateX(-50%); width: min(380px, calc(100% - 24px)); flex-direction: column; align-items: stretch; gap: 2px; padding: 2px 6px 6px; }
+#r-boss b { color: #ff6a8a; text-align: center; }
+.r-bar { position: relative; height: 14px; background: #1c0f16; border: 2px solid #000; }
+.r-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: #e8434f; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.25); }
+.r-bar i.sh { background: rgba(120, 190, 255, 0.75); }
+.r-bar.boss i { background: #c33cff; }
+.r-bar span { position: absolute; inset: -3px 0 0; text-align: center; font-size: var(--small); text-shadow: 0 2px 0 #000; }
+#r-loot { position: absolute; right: calc(var(--safe-r) + 12px); top: calc(var(--safe-t) + 12px); padding: 0 6px; color: #ffd772; }
+#r-loot:empty { display: none; }
+.raiding #dock { bottom: calc(var(--safe-b) + 110px); }
+#r-side { position: absolute; right: calc(var(--safe-r) + 12px); bottom: calc(var(--safe-b) + 104px); display: flex; flex-direction: column; gap: 6px; width: 150px; }
+#r-side .up { border-image-source: var(--slab); }
+#r-acts { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 16px); transform: translateX(-50%); display: flex; gap: 10px; align-items: stretch; }
+.r-act { position: relative; width: 150px; min-height: 72px; padding: 2px 4px; display: flex; flex-direction: column; justify-content: center; text-align: center; overflow: hidden; border: 8px solid #000; border-image: var(--slab-off) 16 fill / 8px / 0 round; }
+.r-act b, .r-act small { position: relative; }
+.r-act b { text-shadow: 0 2px 0 #000; }
+.r-act small { color: var(--dim); line-height: 14px; }
+.r-fill { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(110, 236, 255, 0.18); }
+.r-act.ready { border-image-source: var(--slab-green); animation: ready 1.2s ease-in-out infinite; }
+.r-act.ready small { color: #d5e4d8; }
+.r-act:active { transform: translateY(2px); }
+.r-act.parry { width: 130px; border-image-source: var(--slab-off); color: var(--dim); }
+.r-act.parry.wind { border-image-source: var(--slab-red); color: var(--text); }
+.r-act.parry.open { border-image-source: var(--slab-white); color: #17130a; animation: none; box-shadow: 0 0 22px rgba(255, 255, 255, 0.8); }
+.r-act.parry.open small { color: #17130a; }
+#r-cards { display: grid; gap: 6px; }
+#r-cards .up { border-image-source: var(--slab); }
+#r-cards .up small { grid-column: 1 / 4; }
+.floater.hit { color: #ffe9a8; font-size: 16px; animation-duration: 0.7s; text-shadow: 0 2px 0 #000; }
+.floater.crit { color: #fff27a; text-shadow: 0 3px 0 #000, 0 0 10px rgba(255, 230, 90, 0.7); animation-duration: 0.9s; }
+.floater.hurt { color: #ff6a6a; font-size: 16px; animation-duration: 0.8s; text-shadow: 0 2px 0 #000; }
+.floater.heal { color: #8dee98; font-size: 16px; }
+.floater.parry { color: #ffffff; text-shadow: 0 3px 0 #000, 0 0 14px rgba(255, 255, 255, 0.9); }
+#p-raid .zone { margin: 2px 0 8px; }
+#p-raid .zone b { display: block; font-size: 24px; line-height: 28px; color: #ff8ad8; text-shadow: 0 2px 0 #000; }
+#p-raid .zone small { color: #c3c5cc; }
+#p-raid dl { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; margin: 8px 0; }
+#p-raid dd { text-align: right; }
+#p-raid .how { color: var(--dim); margin-top: 8px; }
+#p-raid .up { width: 100%; }
+@media (max-width: 720px) {
+  #r-top { left: calc(var(--safe-l) + 8px); right: calc(var(--safe-r) + 8px); top: calc(var(--safe-t) + 58px); width: auto; transform: none; }
+  #r-boss { top: calc(var(--safe-t) + 132px); }
+  #r-loot { top: calc(var(--safe-t) + 12px); }
+  #r-acts { left: calc(var(--safe-l) + 8px); right: calc(var(--safe-r) + 8px); transform: none; bottom: calc(var(--safe-b) + 8px); gap: 6px; }
+  .r-act, .r-act.parry { flex: 1; width: auto; min-width: 0; min-height: 60px; }
+  .r-act small { display: none; }
+  #r-side { bottom: calc(var(--safe-b) + 82px); left: calc(var(--safe-l) + 8px); right: calc(var(--safe-r) + 8px); width: auto; flex-direction: row; }
+  #r-side .up { flex: 1; }
+}
+#p-raid dl.acts { grid-template-columns: 1fr; gap: 0; }
+#p-raid dl.acts dd { text-align: left; color: var(--dim); margin-bottom: 4px; }

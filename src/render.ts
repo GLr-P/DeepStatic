@@ -9,7 +9,7 @@ const STRIDE = 14
 /** Where the camera may look (world pixels). */
 const LIMIT = { x: 1000, top: -420, bottom: 880 }
 
-interface Part { x: number; y: number; vx: number; vy: number; g: number; life: number; max: number; c: number[]; glow: number; size: number; puff: boolean }
+interface Part { x: number; y: number; vx: number; vy: number; g: number; life: number; max: number; c: number[]; glow: number; size: number; puff: boolean; fl?: number }
 interface Target { tex: WebGLTexture; fb: WebGLFramebuffer; w: number; h: number }
 
 /** Height of the ground at x (same formula as in the terrain shader). */
@@ -32,6 +32,9 @@ const METAL = METAL_RGB.map((c) => c.map((v) => v / 255))
 /** Where each building's level mast stands: on the roofline. */
 const MAST: Record<M.Place, [number, number]> = { drill: [-84, -41], forge: [PLACE.forge.x + 75, -62], jeweler: [PLACE.jeweler.x + 66, -110], armory: [PLACE.armory.x + 84, -78], forester: [PLACE.forester.x + 77, -123], farm: [PLACE.farm.x + 56, -62], butcher: [PLACE.butcher.x + 72, -63], yard: [PLACE.yard.x + 50, -64] }
 const rand = (a: number, b: number) => a + Math.random() * (b - a)
+/** Colours of the bits each kind of Static breaks into, and of the loot orbs. */
+const BITS: Record<M.FoeKind, number[][]> = { mote: [[1, 0.3, 0.8], [1, 0.6, 0.9]], shard: [[0.35, 0.95, 1.1], [0.32, 0.2, 0.42]], wisp: [[0.35, 0.95, 1.1], [1, 0.3, 0.8]], murmur: [[1, 0.3, 0.8], [0.35, 0.95, 1.1], [0.3, 0.18, 0.4]] }
+const ORB_C: Record<M.OrbKind, number[]> = { cash: [1, 0.82, 0.3], gems: [0.35, 0.95, 1.1], static: [0.85, 0.65, 1.2], core: [1, 0.35, 0.9] }
 
 export class Renderer {
   readonly atlas = buildAtlas()
@@ -188,6 +191,11 @@ export class Renderer {
     for (const fb of fbs) gl.deleteFramebuffer(fb)
     for (const t of extra) if (t !== uC) gl.deleteTexture(t)
   }
+  /** True when this exact spot is open air. */
+  open(x: number, y: number) {
+    const { w, h } = S.TERRAIN, u = Math.round(x - S.TERRAIN.x), v = Math.round(y - S.TERRAIN.y)
+    return u >= 0 && v >= 0 && u < w && v < h && this.hollow[v * w + u] > 0
+  }
   /** True when there is only rock within a gem's reach of this spot. */
   solid = (x: number, y: number) => {
     const { w, h } = S.TERRAIN, r = 18
@@ -331,7 +339,7 @@ export class Renderer {
 
   // ---------------------------------------------------------------- effects
   private part(p: Partial<Part> & { x: number; y: number }) {
-    if (this.parts.length > 500) this.parts.shift()
+    if (this.parts.length > (this.raid ? 1100 : 500)) this.parts.shift()
     const life = p.life ?? 0.6
     this.parts.push({ vx: 0, vy: 0, g: 160, c: [1, 1, 1], glow: 0, size: 1, puff: false, max: life, ...p, life })
   }
@@ -570,6 +578,216 @@ export class Renderer {
   private heroFrame = 0
   private dummyHit = 0
   /** The training yard and the hero sparring in it. */
+  /** The hero and its gear, back to front. y is the sprite's top; its feet are 22 below. */
+  private hero(hx: number, y: number, f: number, style: M.Style, w: Record<M.Slot, number>, o: { glow?: number; a?: number } = {}) {
+    const lean = [0, -1, 1][f], has = (s: M.Slot) => w[s] >= 0, q = { glow: o.glow ?? 0, a: o.a ?? 1 }
+    if (has('cape')) this.spr('hcape', hx + lean, y, q)
+    this.spr('hero' + f, hx, y, q)
+    if (has('legs')) this.spr('hlegs', hx, y, q)
+    if (has('boots')) this.spr('hboots', hx, y, q)
+    if (has('chest')) this.spr('hchest', hx + lean, y, q)
+    if (has('helmet')) this.spr('hhelmet', hx + lean, y, q)
+    if (has('accessory')) this.spr('haccessory', hx + lean, y, { em: 0.4, ...q })
+    if (has('trinket')) this.spr('htrinket', hx + lean, y, { em: 0.5, ...q })
+    if (has('gloves')) this.spr('hgloves' + f, hx, y, q)
+    if (has('ring')) this.spr('hring' + f, hx, y, { em: 0.6, ...q })
+    if (has('weapon')) this.spr('hw' + style + f, hx, y, { em: 0.4, ...q })
+  }
+  // ---------------------------------------------------------------- raid: the cave under the town
+  /** The run being fought, if any. */
+  raid: M.Run | null = null
+  /** World x of arena spot 0, and the cave floor under each spot (smoothed). */
+  readonly RX = 60
+  private floors: number[] = []
+  private rv = { anim: 0, lastX: 0, tear: 0, flash: 0, landed: false, shots: [] as { x0: number; y0: number; x1: number; y1: number; t: number; dur: number; kind: string }[], arcs: [] as { pts: number[][]; life: number }[], rings: [] as { x: number; y: number; r: number; v: number; life: number; max: number; c: number[] }[] }
+  /** Start drawing a run: the hero hops out of the shaft. */
+  beginRaid(r: M.Run | null) {
+    this.raid = r
+    this.rv = { ...this.rv, anim: 0, lastX: r?.x ?? 0, tear: 1, flash: 0, landed: false, shots: [], arcs: [], rings: [] }
+    if (!r) { this.touched = false; this.home() }
+  }
+  /** The cave floor under an arena spot (world y). */
+  floorAt(pos: number) {
+    if (!this.floors.length) {
+      const raw: number[] = []
+      for (let i = -40; i <= 300; i++) {
+        const x = this.RX + i, { mid } = S.caveAt(x)
+        let y = Math.round(mid)
+        while (y < LIMIT.bottom && this.open(x, y + 1)) y++
+        raw.push(y)
+      }
+      this.floors = raw.map((_, i) => { let t = 0, n = 0; for (let k = -7; k <= 7; k++) { const v = raw[i + k]; if (v !== undefined) { t += v; n++ } } return Math.round(t / n) })
+    }
+    return this.floors[Math.max(0, Math.min(this.floors.length - 1, Math.round(pos) + 40))]
+  }
+  /** Where an orb floats (world), for taps. */
+  orbSpot(o: M.Orb) { return { x: this.RX + o.x, y: this.floorAt(o.x) - 7 } }
+  /** Where a foe's middle is (world). */
+  foeSpot(kind: M.FoeKind, pos: number) {
+    const h = this.atlas.s[kind + '0'].h
+    return { x: this.RX + pos, y: kind === 'wisp' ? this.floorAt(pos) - 24 : this.floorAt(pos) - h / 2 }
+  }
+  get heroSpot() { const r = this.raid!; return { x: this.RX + r.x, y: this.floorAt(r.x) - 11 } }
+  private raidCam() {
+    // the floor sits above the ability buttons
+    const zoom = Math.min(this.h / 200, this.w / (this.w < 720 ? 222 : 262)), low = Math.max(this.w < 720 ? 250 : 230, this.h * 0.36)
+    this.want = { x: this.RX + (this.w < 720 ? 116 : 118), y: this.floorAt(118) - (this.h / 2 - low) / zoom, zoom }
+    this.clamp(this.want)
+  }
+  /** Broken signal: bits that fall, bounce on the floor and fade. */
+  private bits(x: number, y: number, n: number, cs: number[][], fl: number, v = 60) {
+    for (let i = 0; i < n; i++) this.part({ x, y, vx: rand(-v, v), vy: rand(-v * 1.5, -8), g: 260, c: cs[i % cs.length], glow: 0.75, life: rand(0.6, 1.7), size: Math.random() < 0.25 ? 2 : 1, fl: fl + rand(-1, 1) })
+  }
+  private ring(x: number, y: number, r: number, v: number, life: number, c: number[]) { this.rv.rings.push({ x, y, r, v, life, max: life, c }) }
+  /** Effects for what just happened in the fight. */
+  raidFx(e: M.RaidEvent) {
+    const r = this.raid
+    if (!r) return
+    const H = this.heroSpot, fl = (p: number) => this.floorAt(p)
+    if (e.type === 'hit') {
+      const p = this.foeSpot(e.kind, e.x), c = BITS[e.kind]
+      this.bits(p.x, p.y, e.crit ? 10 : 4, c, fl(e.x), e.crit ? 80 : 50)
+      if (e.crit) { this.shake = Math.max(this.shake, 0.35); this.sparks(p.x, p.y, [1, 0.95, 0.7], 8) }
+    } else if (e.type === 'die') {
+      const p = this.foeSpot(e.kind, e.x), big = e.kind === 'murmur'
+      this.bits(p.x, p.y, big ? 220 : 24, BITS[e.kind].concat([[1, 1, 1]]), fl(e.x), big ? 150 : 70)
+      this.ring(p.x, p.y, 4, big ? 160 : 70, big ? 0.9 : 0.4, [1, 0.4, 0.9])
+      this.shake = Math.max(this.shake, big ? 1.6 : 0.4); if (big) this.rv.flash = 1
+    } else if (e.type === 'swing') {
+      this.rv.anim = 0.2
+      if (e.style === 'melee') this.sparks(H.x + 14, H.y - 2, [1, 0.85, 0.5], 6)
+      else this.rv.shots.push({ x0: H.x + 8, y0: H.y - 2, x1: this.RX + e.to, y1: this.foeSpot(r.foes.find((f) => f.id === e.id)?.kind ?? 'mote', e.to).y, t: 0, dur: Math.max(0.05, e.travel), kind: e.style === 'ranged' ? 'arrow' : 'bolt' })
+    } else if (e.type === 'shot') this.rv.shots.push({ x0: this.RX + e.from, y0: fl(e.from) - 24, x1: H.x + 2, y1: H.y - 2, t: 0, dur: e.travel, kind: 'wisp' })
+    else if (e.type === 'turret') this.rv.shots.push({ x0: H.x + 16, y0: H.y - 4, x1: this.RX + e.to, y1: H.y - 2, t: 0, dur: e.travel, kind: 'turret' })
+    else if (e.type === 'hurt') {
+      if (e.dodged) { for (let i = 0; i < 8; i++) this.part({ x: H.x + rand(-6, 6), y: H.y + rand(-10, 8), vx: rand(-20, 20), vy: rand(-20, 0), g: 0, c: [0.4, 1, 1], glow: 0.7, life: 0.4 }) }
+      else if (e.blocked) this.sparks(H.x + 8, H.y, [0.45, 0.75, 1.2], 12)
+      else { this.sparks(H.x + 4, H.y, [1, 0.3, 0.3], 8); this.shake = Math.max(this.shake, 0.3) }
+    } else if (e.type === 'cast') this.cast(e, H)
+    else if (e.type === 'parry') {
+      if (e.ok) { this.ring(H.x + 10, H.y, 4, 220, 0.5, [1, 1, 1]); this.ring(H.x + 10, H.y, 2, 120, 0.7, [0.5, 1, 1.2]); this.sparks(H.x + 14, H.y - 2, [1, 1, 1], 40); this.rv.flash = 0.8; this.shake = 1 }
+      else this.sparks(H.x + 12, H.y - 2, [0.5, 0.5, 0.55], 6)
+    } else if (e.type === 'slam') {
+      this.shake = 1.8; this.rv.flash = 0.5
+      for (let i = 0; i < 70; i++) { const x = H.x + rand(-60, 60); this.part({ x, y: fl(x - this.RX), vx: rand(-30, 30), vy: rand(-140, -40), c: Math.random() < 0.5 ? [0.45, 0.32, 0.55] : [1, 0.35, 0.45], glow: 0.3, life: rand(0.8, 1.8), size: Math.random() < 0.4 ? 2 : 1, fl: fl(x - this.RX) }) }
+    } else if (e.type === 'wave' || e.type === 'summon') this.rv.tear = 1.5
+    else if (e.type === 'boss') { this.rv.tear = 3; this.shake = 1.2 }
+    else if (e.type === 'eat') for (let i = 0; i < 18; i++) this.part({ x: H.x + rand(-6, 6), y: H.y + rand(-6, 8), vx: rand(-6, 6), vy: rand(-30, -10), g: 0, c: [0.5, 1, 0.45], glow: 0.7, life: rand(0.6, 1.2) })
+    else if (e.type === 'grab') { const p = this.orbSpot(e.orb); this.ring(p.x, p.y, 2, 60, 0.3, ORB_C[e.orb.kind]); this.sparks(p.x, p.y, ORB_C[e.orb.kind], 10) }
+    else if (e.type === 'lost') { this.bits(H.x, H.y, 40, [[0.5, 0.95, 1.05], [0.6, 0.6, 0.7]], fl(r.x), 60); this.shake = 1 }
+  }
+  private cast(e: Extract<M.RaidEvent, { type: 'cast' }>, H: { x: number; y: number }) {
+    const r = this.raid!, at = (id: number) => { const f = r.foes.find((q) => q.id === id); return f ? this.foeSpot(f.kind, f.x) : null }
+    const a = e.ability
+    if (a === 'cleave') { for (let k = 0; k < 24; k++) { const ang = -1.4 + (k / 24) * 2.4; this.part({ x: H.x + 8 + Math.cos(ang) * 14, y: H.y + Math.sin(ang) * 14, vx: Math.cos(ang) * 60, vy: Math.sin(ang) * 60, g: 0, c: [1, 0.9, 0.6], glow: 1, life: 0.25 }) } this.shake = 0.6 }
+    else if (a === 'volley') e.to.forEach((id, k) => { const p = at(id); if (p) this.rv.shots.push({ x0: H.x + 8, y0: H.y - 4 - k, x1: p.x, y1: p.y, t: -k * 0.06, dur: 0.18, kind: 'arrow' }) })
+    else if (a === 'nova') { this.ring(H.x, H.y, 4, 160, 0.45, [0.75, 0.5, 1.2]); this.ring(H.x, H.y, 2, 90, 0.6, [1, 1, 1]); this.shake = 0.8 }
+    else if (a === 'chain') { const pts = [[H.x + 8, H.y - 4], ...e.to.map(at).filter((p): p is { x: number; y: number } => !!p).map((p) => [p.x, p.y])]; this.rv.arcs.push({ pts, life: 0.35 }); this.rv.flash = 0.3 }
+    else if (a === 'bulwark') this.ring(H.x, H.y, 20, -30, 0.4, [0.45, 0.75, 1.2])
+    else if (a === 'mend' || a === 'second') for (let i = 0; i < 30; i++) this.part({ x: H.x + rand(-8, 8), y: H.y + rand(-4, 10), vx: rand(-5, 5), vy: rand(-36, -12), g: 0, c: [0.5, 1, 0.5], glow: 0.8, life: rand(0.6, 1.2) })
+    else if (a === 'mark') this.ring(H.x + 4, H.y - 14, 10, -14, 0.5, [1, 0.85, 0.4])
+    else if (a === 'frenzy') this.ring(H.x, H.y, 4, 70, 0.4, [1, 0.3, 0.25])
+    else if (a === 'turret') this.sparks(H.x + 18, H.y + 6, [0.4, 1, 1.1], 14)
+  }
+  private fight(dt: number, m: M.Mine) {
+    const r = this.raid
+    if (!r) return
+    const t = this.t, s = this.atlas.s, RX = this.RX, v = this.rv, fy = (p: number) => this.floorAt(p)
+    // the tear the Static come out of
+    const tx = RX + M.ARENA.spawn + 6, ty = fy(M.ARENA.spawn)
+    v.tear *= Math.exp(-dt * 2)
+    for (let y = ty - 54; y < ty; y++) {
+      const j = Math.sin(y * 0.7 + t * 9) * (1.5 + v.tear) + Math.sin(y * 0.21 - t * 4) * 3, k = 1 - Math.abs(y - (ty - 27)) / 29
+      if (Math.random() < 0.85) this.spr('dot', tx + j, y, { w: v.tear > 0.5 ? 2 : 1, tint: Math.random() < 0.3 ? [1, 1, 1] : [1, 0.3, 0.8], glow: 0.9, a: Math.max(0.15, k) })
+    }
+    this.light(tx, ty - 27, 80, [1, 0.3, 0.85], 0.9 + 0.2 * Math.sin(t * 7) + v.tear * 0.5)
+    if (Math.random() < dt * (10 + v.tear * 30)) this.part({ x: tx + rand(-3, 3), y: ty - rand(4, 52), vx: rand(-40, 4), vy: rand(-20, 10), g: 80, c: Math.random() < 0.4 ? [0.4, 1, 1] : [1, 0.3, 0.8], glow: 0.8, life: rand(0.4, 1.2), fl: ty })
+    // the Static
+    for (const f of r.foes) {
+      const boss = f.kind === 'murmur', sp = f.kind + (boss ? (f.wind > 0 ? 2 : Math.floor(t * 1.6) % 2) : (Math.floor(t * 6 + f.id) % 2)), q = s[sp]
+      const x = RX + f.x - (q.w >> 1)
+      let y = fy(f.x) - q.h + 1
+      if (f.kind === 'wisp') y = fy(f.x) - 32 + Math.round(Math.sin(t * 3 + f.id) * 3)
+      if (f.kind === 'mote' && f.stun <= 0) y -= Math.abs(Math.round(Math.sin(t * 9 + f.id) * 3))
+      if (boss) { y += Math.round(Math.sin(t * 1.6) * 1); if (f.wind > 0) y += Math.round(rand(-1, 1)) }
+      const glow = f.hurt * 0.9
+      if (f.hurt > 0.3 || Math.random() < 0.05) { this.spr(sp, x - 1, y, { tint: [1, 0.2, 0.6], a: 0.45, glow: 0.4 }); this.spr(sp, x + 1, y, { tint: [0.2, 1, 1], a: 0.45, glow: 0.4 }) }
+      if (Math.random() < 0.06) { const cut = 1 + Math.floor(Math.random() * (q.h - 2)); this.spr(sp, x + Math.round(rand(-3, 3)), y, { sh: cut, glow }); this.spr(sp, x, y + cut, { sy: cut, sh: q.h - cut, glow }) }
+      else this.spr(sp, x, y, { glow })
+      const c = f.kind === 'wisp' || f.kind === 'shard' ? [0.35, 0.95, 1.1] : [1, 0.3, 0.8]
+      this.light(RX + f.x, y + (boss ? 18 : q.h / 2), boss ? 100 : 26, c, boss ? 0.8 : 0.55)
+      if (f.stun > 0) for (let k = 0; k < 3; k++) { const a = t * 6 + k * 2.1; this.spr('dot', RX + f.x + Math.cos(a) * 6, y - 3 + Math.sin(a) * 2, { tint: [1, 1, 0.6], glow: 0.8 }) }
+      if (f.burnT > 0 && Math.random() < dt * 20) this.part({ x: RX + f.x + rand(-4, 4), y: y + rand(0, q.h), vy: rand(-30, -10), g: 0, c: [1, 0.55, 0.2], glow: 0.9, life: rand(0.2, 0.5) })
+      if (boss) {
+        // the screen: static noise, turning into hot bars as it winds up
+        const k = f.wind > 0 ? 1 - f.wind / M.BIG.wind : 0
+        for (let n = 0; n < 34; n++) this.spr('dot', x + 14 + Math.floor(Math.random() * 22), y + 12 + Math.floor(Math.random() * 16), { tint: Math.random() < 0.5 ? [1, 1, 1] : Math.random() < 0.5 ? [1, 0.3, 0.8] : [0.4, 1, 1], glow: 0.5 + k * 0.5, a: 0.5 + Math.random() * 0.5 })
+        if (k > 0) {
+          for (let b = 0; b < 4; b++) this.spr('dot', x + 14, y + 12 + Math.floor(Math.random() * 16), { w: 22, h: 1, tint: [1, 0.35 + 0.65 * k, 0.4 + 0.6 * k], glow: 0.9, a: 0.4 + k * 0.6 })
+          const open = f.wind <= M.BIG.window, rad = 10 + 46 * (f.wind / M.BIG.wind), cx = RX + f.x, cy = y + 22
+          for (let n = 0; n < 36; n++) { const a = (n / 36) * 6.283 + t; this.spr('dot', cx + Math.cos(a) * rad, cy + Math.sin(a) * rad * 0.8, { w: open ? 2 : 1, h: open ? 2 : 1, tint: open ? [1, 1, 1] : [1, 0.25, 0.3], glow: 1 }) }
+          this.light(cx, cy, 70 + 40 * k, open ? [1, 1, 1] : [1, 0.2, 0.25], 0.6 + k)
+        }
+      }
+    }
+    // the hero: hops out of the shaft, then fights
+    v.anim = Math.max(0, v.anim - dt)
+    let hx = RX + r.x - 12, hy = fy(r.x) - 22
+    if (r.phase === 'drop') {
+      const k = Math.min(1, r.t / 1.1), x0 = -12, y0 = S.caveAt(0).mid - S.caveAt(0).half + 6
+      hx = Math.round(x0 + (hx - x0) * k); hy = Math.round(y0 + (hy - y0) * k * k - Math.sin(k * Math.PI) * 26)
+      if (k >= 1 && !v.landed) { v.landed = true; this.shake = 0.8; for (let i = 0; i < 26; i++) this.part({ x: hx + 12 + rand(-10, 10), y: fy(r.x), vx: rand(-50, 50), vy: rand(-50, -10), c: [0.5, 0.4, 0.6], life: rand(0.4, 1), fl: fy(r.x) }) }
+    }
+    const moving = Math.abs(r.x - v.lastX) > 0.01
+    v.lastX = r.x
+    if (moving && Math.sin(t * 14) > 0) hy -= 1
+    const first = r.foes.length ? r.foes.reduce((a, b) => (a.x < b.x ? a : b)) : null
+    const f = v.anim > 0 ? 2 : first && first.x - r.x <= M.STYLE[r.style].range && r.swing < 0.25 ? 1 : 0
+    if (r.phase === 'lost') { this.hero(hx, hy + 2, 0, r.style, m.worn, { a: 0.6 }); if (Math.random() < dt * 4) this.sparks(hx + 12, hy + 10, [0.5, 0.9, 1], 3) }
+    else this.hero(hx, hy, f, r.style, m.worn, { glow: r.frenzy > 0 ? 0.25 : 0 })
+    this.light(hx + 12, hy + 10, 46, [0.5, 0.95, 1.05], 0.55)
+    if (r.shield > 0) for (let n = 0; n < 28; n++) { const a = (n / 28) * 6.283 + t * 2; this.spr('dot', hx + 12 + Math.cos(a) * 14, hy + 12 + Math.sin(a) * 14, { tint: [0.45, 0.75, 1.2], glow: 0.8, a: 0.6 }) }
+    if (r.frenzy > 0 && Math.random() < dt * 30) this.part({ x: hx + 12 + rand(-6, 6), y: hy + rand(4, 22), vy: rand(-30, -10), g: 0, c: [1, 0.3, 0.2], glow: 0.9, life: 0.4 })
+    if (r.mark > 0) this.spr('dot', hx + 11, hy - 3, { w: 3, h: 2, tint: [1, 0.85, 0.4], glow: 1 })
+    if (r.turret > 0) { const x = hx + 24, y = fy(r.x + 14) - 11; this.spr('turret', x, y); this.light(x + 11, y + 3, 16, [0.4, 1, 1.1], 0.6) }
+    // loot orbs: tap them before they fade
+    for (const o of r.orbs) {
+      if (o.life < 2 && Math.floor(t * 8) % 2) continue
+      const p = this.orbSpot(o), c = ORB_C[o.kind], z = o.kind === 'core' ? 5 : 3, y = p.y + Math.round(Math.sin(t * 3 + o.id) * 1.5)
+      this.spr('dot', p.x - (z >> 1), y - (z >> 1), { w: z, h: z, tint: c, glow: 1 })
+      this.spr('dot', p.x, y, { glow: 1 })
+      const u = (t * 0.8 + o.id * 0.3) % 1
+      for (let n = 0; n < 12; n++) { const a = (n / 12) * 6.283; this.spr('dot', p.x + Math.cos(a) * (5 + u * 7), y + Math.sin(a) * (5 + u * 7), { tint: c, glow: 0.7, a: 1 - u }) }
+      this.light(p.x, y, 26, c, 0.9)
+    }
+    // shots in the air
+    v.shots = v.shots.filter((q) => {
+      q.t += dt
+      if (q.t < 0) return true
+      const k = Math.min(1, q.t / q.dur), x = q.x0 + (q.x1 - q.x0) * k, y = q.y0 + (q.y1 - q.y0) * k - Math.sin(k * Math.PI) * (q.kind === 'arrow' ? 5 : 2)
+      if (q.kind === 'arrow') this.spr('dot', x - 4, y, { w: 5, h: 1, tint: [0.9, 0.88, 0.8], glow: 0.15 })
+      else { const c = q.kind === 'bolt' ? [0.75, 0.5, 1.2] : q.kind === 'turret' ? [0.4, 1, 1.1] : [0.35, 1, 1.1]; this.spr('dot', x - 1, y - 1, { w: 3, h: 3, tint: c, glow: 1 }); this.light(x, y, 18, c, 0.6); if (Math.random() < 0.7) this.part({ x, y, vx: rand(-8, 8), vy: rand(-8, 8), g: 0, c, glow: 0.8, life: rand(0.1, 0.35) }) }
+      return k < 1
+    })
+    v.arcs = v.arcs.filter((a) => {
+      a.life -= dt
+      for (let i = 1; i < a.pts.length; i++) {
+        const [x0, y0] = a.pts[i - 1], [x1, y1] = a.pts[i], n = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0) / 2))
+        for (let j = 0; j <= n; j++) this.spr('dot', x0 + ((x1 - x0) * j) / n + rand(-2, 2), y0 + ((y1 - y0) * j) / n + rand(-2, 2), { tint: Math.random() < 0.5 ? [1, 1, 1] : [0.75, 0.6, 1.2], glow: 1 })
+        this.light(x1, y1, 30, [0.7, 0.6, 1.2], 0.8)
+      }
+      return a.life > 0
+    })
+    v.rings = v.rings.filter((q) => {
+      q.life -= dt; q.r = Math.max(0, q.r + q.v * dt)
+      const n = Math.max(10, Math.round(q.r * 1.2))
+      for (let i = 0; i < n; i++) { const a = (i / n) * 6.283; this.spr('dot', q.x + Math.cos(a) * q.r, q.y + Math.sin(a) * q.r * 0.8, { tint: q.c, glow: 1, a: q.life / q.max }) }
+      return q.life > 0
+    })
+    v.flash *= Math.exp(-dt * 5)
+    if (v.flash > 0.02) this.light(hx + 40, hy, 260, [1, 0.95, 1], v.flash * 1.3)
+  }
+
   private yard(dt: number, m: M.Mine) {
     const t = this.t
     if (!m.yard || this.risen.yard < 1) return
@@ -583,7 +801,9 @@ export class Renderer {
     this.spr('dummy', x + 84 + Math.round(Math.sin(t * 40) * this.dummyHit * 1.5), -29)
     // the hero's swing: quick in focus, an occasional one otherwise
     const style = h.style, ranged = style !== 'melee', hx = x + (ranged ? 58 : 62), period = on ? 0.9 : 4.5, u = (t % period) / period
-    const f = u < 0.45 ? 0 : u < 0.62 ? 1 : u < 0.8 ? 2 : 0
+    // away in the cave: nobody spars; broken after a raid: the hero sits idle, shorting out, until repaired
+    const away = !!this.raid, broken = m.raid.broken
+    const f = away || broken ? 0 : u < 0.45 ? 0 : u < 0.62 ? 1 : u < 0.8 ? 2 : 0
     if (f === 2 && this.heroFrame !== 2) {
       const hand = { x: hx + 18, y: -9 }
       if (style === 'melee') { this.dummyHit = 1; this.sparks(x + 88, -14, m.train === 'defence' ? [0.4, 0.7, 1] : [1, 0.8, 0.4], 10); for (let i = 0; i < 5; i++) this.part({ x: x + 92, y: rand(-22, -10), vx: rand(5, 40), vy: rand(-40, -5), c: [0.75, 0.62, 0.42], life: rand(0.4, 1) }) }
@@ -599,19 +819,8 @@ export class Renderer {
       if (s.magic) { this.dummyHit = 1; for (let i = 0; i < 26; i++) { const a = rand(0, 6.283), v = rand(15, 80); this.part({ x: s.tx, y: s.ty, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 15, c: Math.random() < 0.3 ? [1, 1, 1] : [0.7, 0.45, 1], glow: 0.9, life: rand(0.25, 0.7) }) } } else this.sparks(s.tx, s.ty, [1, 0.75, 0.4], 8)
       return false
     })
-    // the hero and its gear, back to front
-    const y = -22, lean = [0, -1, 1][f], w = m.worn, has = (s: M.Slot) => w[s] >= 0
-    if (has('cape')) this.spr('hcape', hx + lean, y)
-    this.spr('hero' + f, hx, y)
-    if (has('legs')) this.spr('hlegs', hx, y)
-    if (has('boots')) this.spr('hboots', hx, y)
-    if (has('chest')) this.spr('hchest', hx + lean, y)
-    if (has('helmet')) this.spr('hhelmet', hx + lean, y)
-    if (has('accessory')) this.spr('haccessory', hx + lean, y, { em: 0.4 })
-    if (has('trinket')) this.spr('htrinket', hx + lean, y, { em: 0.5 })
-    if (has('gloves')) this.spr('hgloves' + f, hx, y)
-    if (has('ring')) this.spr('hring' + f, hx, y, { em: 0.6 })
-    if (has('weapon')) this.spr('hw' + style + f, hx, y, { em: 0.4 })
+    if (!away) this.hero(hx, -22 + (broken ? 1 : 0), f, style, m.worn, { a: broken ? 0.75 : 1 })
+    if (!away && broken && Math.random() < dt * 3) this.sparks(hx + 12, -14, [0.5, 0.9, 1], 4)
     this.light(hx + 12, -14, 18, [0.5, 0.95, 1.05], 0.25)
   }
 
@@ -828,6 +1037,7 @@ export class Renderer {
     }
 
     this.crawler(dt, m)
+    this.fight(dt, m)
     // gems
     for (const g of gems) {
       const born = Math.min(1, g.age / 0.35), c = GEM_RGB[g.kind].map((v) => v / 255)
@@ -858,6 +1068,7 @@ export class Renderer {
     this.parts = this.parts.filter((p) => (p.life -= dt) > 0)
     for (const p of this.parts) {
       p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt
+      if (p.fl !== undefined && p.y > p.fl) { p.y = p.fl; p.vy *= -0.32; p.vx *= 0.55; if (Math.abs(p.vy) < 12) { p.vy = 0; p.g = 0; p.vx *= 0.8 } }
       const q = p.life / p.max
       if (p.puff) { const n = 'puff' + Math.min(2, Math.floor((1 - q) * 3)); this.spr(n, p.x - s[n].w / 2, p.y - s[n].h / 2, { a: q * 0.62, tint: p.c }) }
       else this.spr('dot', p.x, p.y, { w: p.size, h: p.size, tint: p.c, glow: p.glow, a: Math.min(1, q * 2) })
@@ -881,6 +1092,7 @@ export class Renderer {
     c.zoom += (o.zoom - c.zoom) * e
     const k = Math.abs(o.zoom - z0) > 1e-4 ? (1 / c.zoom - 1 / z0) / (1 / o.zoom - 1 / z0) : e
     c.x += (o.x - c.x) * k; c.y += (o.y - c.y) * k
+    if (this.raid) this.raidCam()
     for (const p of M.PLACES) this.dim[p] += ((m.focus === p ? 1 : 0.45) - this.dim[p]) * (1 - Math.exp(-dt * 3))
     this.build(dt, m)
     this.shake *= Math.exp(-dt * 12)

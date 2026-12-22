@@ -10,6 +10,8 @@ import { FINDS, fx, gain, level, pace, PERKS, PLACES, roll, seek, totalLevel, XP
 export * from './skills'
 import { loadHero, newHero, type Slot, type Stat, type Style, type Attr, type Train, workYard } from './hero'
 export * from './hero'
+import { loadRaidSave, newRaidSave, type RaidSave } from './raid'
+export * from './raid'
 
 export interface Gem { id: number; x: number; y: number; kind: number; age: number }
 export type Place = 'drill' | Building
@@ -145,6 +147,8 @@ export interface Mine extends Land {
   job: Job | null; goods: number[]; own: number[]
   /** The hero: gear worn in each slot (index into GEAR, -1 empty), combat XP, the stat the yard trains, seconds into a bout. */
   worn: Record<Slot, number>; cxp: Record<Stat, number>; train: Train; bout: number
+  /** Raids: boss cores, whether the hero needs repair, and records. */
+  raid: RaidSave
   runner: Runner; customers: Customer[]; next: Record<Shop, number>
   /** Upgrade levels bought. */
   up: Record<UpgradeId, number>
@@ -223,7 +227,7 @@ export const newMine = (): Mine => ({
   perks: Object.fromEntries(PLACES.map((p) => [p, PERKS[p].map(() => -1)])) as Record<Place, number[]>, finds: FINDS.map(() => 0), ring: 0, making: 0, ware: 0, wareOn: true, wait: null, worm: null,
   rings: [], smelt: -1, craft: -1,
   runner: { x: SPOT.forge, metal: 0, leg: 'load' }, customers: [], next: { jeweler: 3, armory: 3, farm: 3, butcher: 3 },
-  job: null, goods: [], own: GEAR.map(() => 0), ...newHero(),
+  job: null, goods: [], own: GEAR.map(() => 0), ...newHero(), raid: newRaidSave(),
   up: { motor: 0, bit: 0, scanner: 0, sensor: 0, heat: 0, moulds: 0, rack: 0, cut: 0, hands: 0, counter: 0, anvil: 0, temper: 0, stand: 0, saw: 0, roots: 0, shed: 0, soil: 0, seed: 0, silo: 0, pen: 0, blade: 0, cold: 0 },
 })
 export const perSec = (m: Mine) => ORE_PER_SEC * 1.15 ** m.up.motor * METALS[m.vein].rate * pace(m, 'drill')
@@ -306,6 +310,7 @@ export function loadMine(raw: unknown): Mine {
   m.goods = (Array.isArray(r.goods) ? r.goods.slice(0, maxGoods(m)) : []).map((k) => Math.floor(num(k)) % WARES.length)
   m.own = GEAR.map((_, i) => Math.floor(num(Array.isArray(r.own) ? r.own[i] : 0)))
   loadHero(m, r, GEAR)
+  m.raid = loadRaidSave(r.raid)
   const job = r.job as Job | null | undefined
   const pick = (v: unknown, list: unknown[]) => Math.min(list.length - 1, Math.floor(num(v)))
   m.smeltAutoOn = old || r.smeltAutoOn !== false

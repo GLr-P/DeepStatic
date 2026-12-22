@@ -55,7 +55,7 @@ function placeSpots() {
   const z = view.cam.zoom
   for (const q of spots) {
     const c = view.toScreen(MARK[q.b].bx + 6.5, MARK[q.b].by + 3.5)
-    q.open.hidden = (q.b !== 'drill' && !m[q.b]) || z < 1.15 || c.x < 0 || c.x > innerWidth || c.y < 0 || c.y > innerHeight
+    q.open.hidden = !!run || (q.b !== 'drill' && !m[q.b]) || z < 1.15 || c.x < 0 || c.x > innerWidth || c.y < 0 || c.y > innerHeight
     q.open.style.transform = `translate(${Math.round(c.x)}px, ${Math.round(c.y)}px) translate(-50%, -50%)`
   }
 }
@@ -78,7 +78,7 @@ const DEV = (() => {
 const isPage = (b: Shown | null): b is Page => b !== null && b in PAGES
 /** Pages that aren't made yet. */
 const SOON: Partial<Record<Page, string>> = {
-  skills: "The skill tree isn't built yet.", research: "Research isn't built yet.", raid: "Raids aren't built yet. Train your hero at the training yard and gear them up on the Hero page.",
+  skills: "The skill tree isn't built yet.", research: "Research isn't built yet.", raid: 'Raids open with the training yard. Build it, train your hero there and gear them up on the Hero page.',
 }
 type Part = 'ups' | 'focus' | 'smeltauto' | 'worm' | 'dig' | 'smelt' | 'rings' | 'wares' | 'gear' | 'sell' | 'fuel' | 'sow' | 'crops' | 'meat'
 const PARTS: Partial<Record<Page, Part[]>> = { all: ['ups', 'smeltauto', 'worm', 'dig', 'smelt', 'rings', 'wares', 'gear', 'sell', 'fuel', 'sow', 'crops', 'meat'], upgrades: ['ups', 'worm'], resources: ['sell', 'crops', 'meat'] }
@@ -90,7 +90,7 @@ const STATS: Record<Shown, () => [string, string][]> = {
   upgrades: () => [['Cash', `$${fmt(m.money)}`]], resources: () => [], dev: () => [],
   hero: () => { const h = M.hero(m, M.GEAR); return [['Class', h.title], ['Power', fmt(h.power)], ['Combat level', fmt(M.combatLevel(m))], ['Attack', `${h.atk} (${M.STAT_NAME[h.style]})`], ['Defence', fmt(h.def)], ['Health', fmt(h.hp)]] },
   yard: () => [['Training', M.STAT_NAME[m.train]], ['A bout every', sec(M.BOUT_SEC / M.pace(m, 'yard'))], ['XP per bout', m.focus === 'yard' ? fmt(Math.round(M.BOUT_XP * M.xpRate(m, 'yard'))) : 'None out of focus']],
-  levels: () => [['In focus', NAME[m.focus]], ['Total level', fmt(M.totalLevel(m))], ['Others run at', `${Math.round(M.SPEED.slow * 100)}% speed`]], skills: () => [], research: () => [], raid: () => [],
+  levels: () => [['In focus', NAME[m.focus]], ['Total level', fmt(M.totalLevel(m))], ['Others run at', `${Math.round(M.SPEED.slow * 100)}% speed`]], skills: () => [], research: () => [], raid: () => (m.yard ? [['Your power', fmt(M.hero(m, M.GEAR).power)], ['Runs', fmt(m.raid.runs)], ['Boss beaten', fmt(m.raid.clears)], ['Boss cores', fmt(m.raid.cores)]] : []),
   stats: () => [['Time played', fmtTime(m.st.time)], ['Money earned', `$${fmt(m.st.earned)}`], ['Ore dug', fmt(Math.floor(m.st.dug))], ['Drill clicks', fmt(m.st.taps)], ['Static ore found', fmt(m.rareFound)], ['Gems found', fmt(m.gemsFound)],
     ['Veins open', `${m.veins} of ${M.METALS.length}`], ['Ingots smelted', fmt(m.st.smelted)], ['Rings made', fmt(m.st.rings)], ['Rings sold', fmt(m.sold)], ['Tools and weapons made', fmt(m.st.gear)], ['Tools and weapons sold', fmt(m.st.gearSold)],
     ...(m.forester ? [['Wood cut', fmt(m.st.wood)] as [string, string]] : []), ...(m.farm ? [['Crops grown', fmt(m.st.crops)], ['Crops sold', fmt(m.st.cropsSold)]] as [string, string][] : []), ...(m.butcher ? [['Beasts raised', fmt(m.st.beasts)], ['Meat sold', fmt(m.st.meatSold)]] as [string, string][] : []),
@@ -266,7 +266,9 @@ function openPanel(b: Shown) {
   heroSlot = null
   $('p-dev').hidden = b !== 'dev'
   $('p-up-head').hidden = !rows.length || b === 'upgrades'
-  const soon = isPage(b) ? SOON[b] : undefined
+  const soon = isPage(b) && !(b === 'raid' && m.yard) ? SOON[b] : undefined
+  $('p-raid').hidden = b !== 'raid' || !m.yard
+  raidPageKey = ''
   $('p-soon').hidden = !soon
   if (soon && isPage(b)) {
     $('p-soon').querySelector('p')!.textContent = soon
@@ -343,6 +345,7 @@ function updatePanel() {
   if (focusAt) { skillRow(focusEl, focusAt); updatePerks(focusAt) }
   if (shown === 'yard') trainPicks.forEach((q, k) => { q.note.textContent = `Level ${M.statLevel(m, M.TRAINS[k])}`; q.el.setAttribute('aria-pressed', String(m.train === M.TRAINS[k])) })
   if (shown === 'hero') updateHero()
+  updateRaidPage()
   if (shown === 'levels') for (const r of skillRows) { r.el.hidden = !M.canFocus(m, r.at) && r.at !== 'drill' && !m.seen[r.at as M.Building]; skillRow(r.el, r.at) }
   $('smelt-switch').setAttribute('aria-checked', String(m.smeltAutoOn))
   $('smelt-switch').querySelector('small')!.textContent = m.smeltAutoOn ? 'On: fills the rack with every metal' : 'Off: smelts the metal you pick'
@@ -491,6 +494,155 @@ $('p-hero').addEventListener('click', (e) => {
   save()
 })
 
+// ------------------------------------------------------------------ raids
+let run: M.Run | null = null
+let raidPageKey = ''
+let ended = false
+const lootText = (l: M.Loot) => [l.cash ? '$' + fmt(l.cash) : '', l.gems ? fmt(l.gems) + ' gems' : '', l.static ? fmt(l.static) + ' static ore' : '', l.cores ? (l.cores > 1 ? l.cores + ' boss cores' : 'a boss core') : ''].filter(Boolean).join(', ')
+function updateRaidPage() {
+  if (shown !== 'raid' || !m.yard) return
+  const h = M.hero(m, M.GEAR), z = M.ZONES[0], bars = m.bars.reduce((t, b) => t + b, 0)
+  const key = JSON.stringify([h.power, m.raid, bars >= M.REPAIR_BARS])
+  if (key === raidPageKey) return
+  raidPageKey = key
+  const acts = M.abilities(h.style, h.attr).map((a) => '<dt>' + M.ABILITY[a].name + '</dt><dd>' + M.ABILITY[a].text + '</dd>').join('')
+  const best = m.raid.clears ? 'Boss beaten' : m.raid.best > z.waves.length ? 'Reached the boss' : m.raid.best ? 'Wave ' + m.raid.best : 'None yet'
+  const go = m.raid.broken
+    ? '<button type="button" class="up" data-repair ' + (M.canRepair(m) ? '' : 'disabled') + '><b>Repair your hero</b><small>They fell in the last raid</small><span>' + M.REPAIR_BARS + ' ingots</span></button>'
+    : '<button type="button" class="up" data-raid><b>Go down</b><small>' + z.waves.length + ' waves, then the boss</small><span>Raid</span></button>'
+  $('p-raid').innerHTML = '<div class="zone"><b>' + z.name + '</b><small>' + z.text + '</small></div>' + go +
+    '<dl><dt>Suggested power</dt><dd>' + z.power + '</dd><dt>Best</dt><dd>' + best + '</dd></dl>' +
+    '<h3>Your abilities</h3><dl class="acts">' + acts + '</dl>' +
+    '<p class="how">Your hero fights by themselves. Tap abilities when they glow, tap loot orbs before they fade, and when the boss winds up, tap Parry as its ring turns white. Meat heals between waves.</p>'
+}
+$('p-raid').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest('button')
+  if (!b) return
+  if (b.dataset.repair !== undefined) { if (M.repair(m)) { tip('Your hero is ready again'); view.sparks(TAG.yard.x, TAG.yard.y + 60, [1, 0.8, 0.4], 20) } update(); save() }
+  else if (b.dataset.raid !== undefined) startRun()
+})
+const actEls = [$('r-a0'), $('r-a1')]
+function startRun() {
+  const r = M.startRaid(m, M.GEAR)
+  if (!r) return
+  run = r; ended = false
+  closePanel()
+  document.body.classList.add('raiding')
+  $('raid').hidden = false
+  $('r-end').hidden = true; $('r-boons').hidden = true
+  $('r-zone').textContent = M.ZONES[r.zone].name
+  $('r-boss-name').textContent = M.FOE[M.ZONES[r.zone].boss].name
+  actEls.forEach((el, i) => { const a = M.ABILITY[r.acts[i]]; el.querySelector('b')!.textContent = a.name; el.querySelector('small')!.textContent = a.text })
+  view.beginRaid(r)
+  updateRun()
+}
+/** Leave the cave: the run's loot comes home (unless the hero fell). */
+function endRun() {
+  if (!run) return
+  const r = run, loot = M.finish(r, m), got = lootText(loot)
+  ended = true
+  $('r-end-h').textContent = r.phase === 'won' ? M.FOE[M.ZONES[r.zone].boss].name + ' is down' : r.phase === 'lost' ? 'Your hero fell' : 'You left the cave'
+  $('r-end-p').innerHTML = r.phase === 'lost'
+    ? 'The loot from this run is lost. Your hero needs repair before the next raid: <b>' + M.REPAIR_BARS + ' ingots</b>.'
+    : (got ? 'You brought home <b>' + got + '</b>.' : 'You brought nothing home.') + (r.parries ? ' Parries: <b>' + r.parries + '</b>.' : '')
+  $('r-boons').hidden = true
+  $('r-end').hidden = false
+  save()
+}
+$('r-end-ok').addEventListener('click', () => {
+  run = null
+  $('raid').hidden = true
+  document.body.classList.remove('raiding')
+  view.beginRaid(null)
+  update(); save()
+})
+$('r-leave').addEventListener('click', () => { if (run && !ended) endRun() })
+$('r-auto').addEventListener('click', () => { if (run) { run.auto = !run.auto; updateRun() } })
+actEls.forEach((el, i) => el.addEventListener('click', () => { if (run) { const ev: M.RaidEvent[] = []; M.cast(run, i as 0 | 1, Math.random, ev); raidEvents(ev) } }))
+$('r-parry').addEventListener('click', () => { if (run) { const ev: M.RaidEvent[] = []; M.parry(run, Math.random, ev); raidEvents(ev) } })
+$('r-cards').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('button')
+  if (!b || !run) return
+  const ev: M.RaidEvent[] = []
+  if (M.pickBoon(run, +b.dataset.boon!, ev)) { $('r-boons').hidden = true; raidEvents(ev) }
+})
+window.addEventListener('keydown', (e) => {
+  if (!run || ended) return
+  const ev: M.RaidEvent[] = []
+  if (e.key === ' ' || e.key === 'p') { e.preventDefault(); M.parry(run, Math.random, ev) }
+  else if (e.key === '1' || e.key === '2') M.cast(run, (+e.key - 1) as 0 | 1, Math.random, ev)
+  else if (run.phase === 'boon' && ['q', 'w', 'e'].includes(e.key)) { if (M.pickBoon(run, ['q', 'w', 'e'].indexOf(e.key), ev)) $('r-boons').hidden = true }
+  raidEvents(ev)
+})
+function orbAt(x: number, y: number, touch: boolean): M.Orb | null {
+  if (!run) return null
+  const p = view.toWorld(x, y), reach = (touch ? 22 : 12) / view.cam.zoom + 4
+  let best: M.Orb | null = null, d = reach
+  for (const o of run.orbs) { const q = view.orbSpot(o), k = Math.hypot(q.x - p.x, q.y - p.y); if (k < d) { d = k; best = o } }
+  return best
+}
+/** A tap in the cave: grab an orb, or parry the boss's wind-up. */
+function raidTap(x: number, y: number, touch: boolean) {
+  if (!run || ended) return
+  const ev: M.RaidEvent[] = [], o = orbAt(x, y, touch)
+  if (o) M.grab(run, o.id, ev)
+  else if (M.windUp(run)) M.parry(run, Math.random, ev)
+  raidEvents(ev)
+}
+function raidEvents(ev: M.RaidEvent[]) {
+  if (!run) return
+  for (const e of ev) {
+    view.raidFx(e)
+    if (e.type === 'hit') { const p = view.foeSpot(e.kind, e.x); rise(e.crit ? e.dmg + '!' : String(e.dmg), p.x + (Math.random() - 0.5) * 8, p.y - 10, e.crit ? 'crit' : 'hit') }
+    else if (e.type === 'hurt') { const p = view.heroSpot; rise(e.dodged ? 'Dodge' : e.blocked ? 'Block' : '-' + e.dmg, p.x, p.y - 14, e.dodged || e.blocked ? 'heal' : 'hurt') }
+    else if (e.type === 'parry') { const p = view.heroSpot; rise(e.ok ? 'Parry!' : 'Too early', p.x + 10, p.y - 20, e.ok ? 'parry' : 'hurt') }
+    else if (e.type === 'eat') { const p = view.heroSpot; rise('+' + e.heal, p.x, p.y - 14, 'heal'); tip('Your hero ate some meat') }
+    else if (e.type === 'cast' && (e.ability === 'mend' || e.ability === 'second')) { const p = view.heroSpot; rise('Healed', p.x, p.y - 14, 'heal') }
+    else if (e.type === 'grab') { const p = view.orbSpot(e.orb); rise(e.orb.kind === 'cash' ? '$' + fmt(e.orb.n) : e.orb.kind === 'gems' ? '+' + e.orb.n + ' gems' : e.orb.kind === 'static' ? '+1 static ore' : 'Boss core', p.x, p.y - 8) }
+    else if (e.type === 'wave') tip('Wave ' + (e.wave + 1) + ' of ' + M.ZONES[run.zone].waves.length)
+    else if (e.type === 'boss') tip(M.FOE[M.ZONES[run.zone].boss].name + ' crawls out of the tear')
+    else if (e.type === 'summon') tip('It calls for help')
+    else if (e.type === 'stat') tip(M.STAT_NAME[e.stat] + ' level ' + e.level)
+    else if (e.type === 'boon') showBoons()
+  }
+  updateRun()
+}
+function showBoons() {
+  if (!run) return
+  $('r-cards').innerHTML = run.offer.map((b, i) => '<button type="button" class="up" data-boon="' + i + '"><b>' + M.BOON[b].name + '</b>' + (run!.boons[b] ? '<em>Have ' + run!.boons[b] + '</em>' : '') + '<small>' + M.BOON[b].text + '</small></button>').join('')
+  $('r-boons').hidden = false
+}
+function stepRun(dt: number) {
+  if (!run) return
+  const ev: M.RaidEvent[] = []
+  // small steps, so a slow frame plays out the same as many quick ones
+  for (let left = dt; left > 1e-4 && run.phase !== 'boon'; left -= 0.05) M.stepRaid(run, m, Math.min(0.05, left), Math.random, ev)
+  raidEvents(ev)
+  if ((run.phase === 'won' || run.phase === 'lost') && run.endT > 1.8 && !ended) endRun()
+}
+let runKey = ''
+function updateRun() {
+  const r = run
+  if (!r) return
+  const pct = (v: number) => Math.max(0, Math.min(100, v * 100)).toFixed(1) + '%'
+  const hp = $('r-hp')
+  ;(hp.children[0] as HTMLElement).style.width = pct(r.hp / r.max)
+  ;(hp.children[1] as HTMLElement).style.width = pct(r.shield / r.max)
+  const boss = r.foes.find((f) => f.kind === M.ZONES[r.zone].boss)
+  $('r-boss').hidden = !boss
+  if (boss) ($('r-boss').querySelector('i') as HTMLElement).style.width = pct(boss.hp / boss.max)
+  r.charge.forEach((c, i) => { const el = actEls[i]; (el.querySelector('.r-fill') as HTMLElement).style.height = pct(c); el.classList.toggle('ready', c >= 1 && (r.phase === 'fight' || r.phase === 'boss')) })
+  const w = M.windUp(r), pe = $('r-parry')
+  pe.classList.toggle('wind', !!w); pe.classList.toggle('open', M.parryOpen(r))
+  const key = JSON.stringify([Math.ceil(r.hp), Math.ceil(r.max), r.wave, r.phase, r.pot, r.auto])
+  if (key === runKey) return
+  runKey = key
+  hp.querySelector('span')!.textContent = Math.ceil(r.hp) + ' / ' + Math.ceil(r.max)
+  $('r-wave').textContent = r.phase === 'boss' || (r.phase === 'won' && r.wave >= M.ZONES[r.zone].waves.length) ? 'Boss' : r.phase === 'drop' ? 'Going down' : 'Wave ' + (r.wave + 1) + ' of ' + M.ZONES[r.zone].waves.length
+  $('r-loot').textContent = lootText(r.pot)
+  $('r-auto').setAttribute('aria-checked', String(r.auto))
+}
+
 // ------------------------------------------------------------------ dev tools (?dev)
 if (DEV) {
   const give = (f: () => void) => () => { f(); view.setBuilt(m); update(); save() }
@@ -503,7 +655,7 @@ if (DEV) {
     ['Unlocks', 'Show every building', () => { for (const b of M.BUILDINGS) m.seen[b] = true }],
     ['', 'Build every building', () => { for (const b of M.BUILDINGS) { if (!m[b]) view.raise(b); m.seen[b] = m[b] = true } }],
     ['', 'Open every vein', () => { m.veins = M.METALS.length }], ['', 'Max every upgrade', () => { for (const u of M.UPGRADES) m.up[u.id] = u.max }],
-    ['', 'All gear', () => { m.own = m.own.map((n) => Math.max(1, n)) }], ['Hero', 'Combat stats to 30', () => { for (const s of M.STATS) m.cxp[s] = Math.max(m.cxp[s], M.XP_AT[30]) }], ['', '+1 of each rare find', () => { m.finds = m.finds.map((n) => n + 1) }], ['', 'Hire the worm', () => { if (!m.worm) { m.money += M.WORM.cost; M.hireWorm(m) } }],
+    ['', 'All gear', () => { m.own = m.own.map((n) => Math.max(1, n)) }], ['Hero', 'Combat stats to 30', () => { for (const s of M.STATS) m.cxp[s] = Math.max(m.cxp[s], M.XP_AT[30]) }], ['', 'Combat stats to 10', () => { for (const s of M.STATS) m.cxp[s] = Math.max(m.cxp[s], M.XP_AT[10]) }], ['Raid', 'Repair hero', () => { m.raid.broken = false }], ['', 'Start a raid', () => { m.yard = true; m.raid.broken = false; startRun() }], ['', '+1 of each rare find', () => { m.finds = m.finds.map((n) => n + 1) }], ['', 'Hire the worm', () => { if (!m.worm) { m.money += M.WORM.cost; M.hireWorm(m) } }],
     ['Skills', '+1 level in focus', () => { const l = M.level(m, m.focus); m.xp[m.focus] = M.XP_AT[Math.min(M.MAX_LEVEL, l + 1)] }],
     ['', '+10 levels in focus', () => { const l = M.level(m, m.focus); m.xp[m.focus] = M.XP_AT[Math.min(M.MAX_LEVEL, l + 10)] }],
     ['', 'Every skill to 50', () => { for (const p of M.PLACES) m.xp[p] = Math.max(m.xp[p], M.XP_AT[50]) }], ['', 'Skills back to 1', () => { for (const p of M.PLACES) m.xp[p] = 0 }],
@@ -619,9 +771,9 @@ function sold(x: number, paid: number) {
   update()
   save()
 }
-function float(text: string, x: number, y: number, ore = false) {
+function float(text: string, x: number, y: number, ore: boolean | string = false) {
   const el = document.createElement('div')
-  el.className = ore ? 'floater ore' : 'floater'
+  el.className = 'floater' + (ore === true ? ' ore' : ore ? ' ' + ore : '')
   el.textContent = text
   el.style.left = `${x}px`; el.style.top = `${y}px`
   el.addEventListener('animationend', () => el.remove())
@@ -698,9 +850,9 @@ function happened(ev: M.Event[] | null, full: string) {
     else if (e.type === 'meat') { rise(`+${e.n}`, PLACE.butcher.x + 74, -40); view.sparks(PLACE.butcher.x + 74, -18, [1, 0.35, 0.4], 18); view.ping('butcher') }
   }
 }
-function rise(text: string, x: number, y: number) {
+function rise(text: string, x: number, y: number, cls: boolean | string = true) {
   const p = view.toScreen(x, y)
-  if (p.x > 0 && p.x < innerWidth) float(text, p.x, p.y, true)
+  if (p.x > 0 && p.x < innerWidth) float(text, p.x, p.y, cls)
 }
 
 /** Whatever a tap at this point would do: a gem, a building or the drill. */
@@ -731,8 +883,9 @@ canvas.addEventListener('pointerdown', (e) => {
 })
 canvas.addEventListener('pointermove', (e) => {
   const p = down.get(e.pointerId)
-  if (!p) { canvas.style.cursor = target(e.clientX, e.clientY, false) ? 'pointer' : 'grab'; return }
+  if (!p) { canvas.style.cursor = run ? (orbAt(e.clientX, e.clientY, false) ? 'pointer' : 'default') : target(e.clientX, e.clientY, false) ? 'pointer' : 'grab'; return }
   const dx = e.clientX - p.x, dy = e.clientY - p.y
+  if (run) return
   if (down.size === 1) {
     moved += Math.hypot(dx, dy)
     if (moved > 7) { view.pan(dx, dy); canvas.style.cursor = 'grabbing' }
@@ -746,6 +899,7 @@ canvas.addEventListener('pointermove', (e) => {
 })
 const up = (e: PointerEvent) => {
   if (!down.delete(e.pointerId)) return
+  if (run) { if (e.type === 'pointerup' && !down.size) raidTap(e.clientX, e.clientY, e.pointerType !== 'mouse'); return }
   if (e.type === 'pointerup' && !down.size && !pinched && moved <= 7) {
     target(e.clientX, e.clientY, e.pointerType !== 'mouse')?.()
   }
@@ -754,6 +908,7 @@ canvas.addEventListener('pointerup', up)
 canvas.addEventListener('pointercancel', up)
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault()
+  if (run) return
   const px = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY
   view.zoomAt(Math.exp(-Math.max(-240, Math.min(240, px)) * 0.0022), e.clientX, e.clientY)
 }, { passive: false })
@@ -797,6 +952,7 @@ function frame(t: number) {
   }
   const dt = frameStep(t, last)
   last = t
+  if (run) stepRun(Math.min(0.5, real > 2 ? 0.5 : real))
   view.draw(dt, m)
   placeSpots()
   if (tipT > 0 && (tipT -= dt) <= 0) $('tip').hidden = true
@@ -814,4 +970,4 @@ view.resize()
 update()
 requestAnimationFrame(frame)
 
-;(window as unknown as { deepStatic: unknown }).deepStatic = { m, M, view, collect, build, openPanel, update }
+;(window as unknown as { deepStatic: unknown }).deepStatic = { m, M, view, collect, build, openPanel, update, raid: { start: startRun, step: stepRun, get run() { return run } } }
