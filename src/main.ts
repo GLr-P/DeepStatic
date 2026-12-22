@@ -3,6 +3,7 @@ import { GEM_RGB, METAL_RGB, RING_RGB, spriteUrl } from './art'
 import * as M from './core/mine'
 import { frameStep } from './core/time'
 import { fmt, fmtTime } from './format'
+import { heroPage, nameOf, quirkText } from './hero-ui'
 import { MARK, PLACE, Renderer, TAG } from './render'
 import { dressUi } from './ui'
 
@@ -88,16 +89,16 @@ const sec = (n: number) => `${n.toFixed(1)}s`
 const bench = () => (m.job ? `${(m.job.keep ? M.GEAR : M.WARES)[m.job.gear].name} ${Math.floor((m.job.t / (M.FETCH_SEC + M.gearSec(m))) * 100)}%` : 'Nothing')
 const STATS: Record<Shown, () => [string, string][]> = {
   upgrades: () => [['Cash', `$${fmt(m.money)}`]], resources: () => [], dev: () => [],
-  hero: () => { const h = M.hero(m, M.GEAR); return [['Class', h.title], ['Power', fmt(h.power)], ['Combat level', fmt(M.combatLevel(m))], ['Attack', `${h.atk} (${M.STAT_NAME[h.style]})`], ['Defence', fmt(h.def)], ['Health', fmt(h.hp)]] },
+  hero: () => [],
   yard: () => [['Training', M.STAT_NAME[m.train]], ['A bout every', sec(M.BOUT_SEC / M.pace(m, 'yard'))], ['XP per bout', m.focus === 'yard' ? fmt(Math.round(M.BOUT_XP * M.xpRate(m, 'yard'))) : 'None out of focus']],
-  levels: () => [['In focus', NAME[m.focus]], ['Total level', fmt(M.totalLevel(m))], ['Others run at', `${Math.round(M.SPEED.slow * 100)}% speed`]], skills: () => [], research: () => [], raid: () => (m.yard ? [['Your power', fmt(M.hero(m, M.GEAR).power)], ['Runs', fmt(m.raid.runs)], ['Boss beaten', fmt(m.raid.clears)], ['Boss cores', fmt(m.raid.cores)]] : []),
+  levels: () => [['In focus', NAME[m.focus]], ['Total level', fmt(M.totalLevel(m))], ['Others run at', `${Math.round(M.SPEED.slow * 100)}% speed`]], skills: () => [], research: () => [], raid: () => (m.yard ? [['Your power', fmt(M.hero(m).power)], ['Runs', fmt(m.raid.runs)], ['Boss beaten', fmt(m.raid.clears)], ['Boss cores', fmt(m.raid.cores)]] : []),
   stats: () => [['Time played', fmtTime(m.st.time)], ['Money earned', `$${fmt(m.st.earned)}`], ['Ore dug', fmt(Math.floor(m.st.dug))], ['Drill clicks', fmt(m.st.taps)], ['Static ore found', fmt(m.rareFound)], ['Gems found', fmt(m.gemsFound)],
     ['Veins open', `${m.veins} of ${M.METALS.length}`], ['Ingots smelted', fmt(m.st.smelted)], ['Rings made', fmt(m.st.rings)], ['Rings sold', fmt(m.sold)], ['Tools and weapons made', fmt(m.st.gear)], ['Tools and weapons sold', fmt(m.st.gearSold)],
     ...(m.forester ? [['Wood cut', fmt(m.st.wood)] as [string, string]] : []), ...(m.farm ? [['Crops grown', fmt(m.st.crops)], ['Crops sold', fmt(m.st.cropsSold)]] as [string, string][] : []), ...(m.butcher ? [['Beasts raised', fmt(m.st.beasts)], ['Meat sold', fmt(m.st.meatSold)]] as [string, string][] : []),
     ['Upgrades bought', `${M.UPGRADES.reduce((a, u) => a + m.up[u.id], 0)} of ${M.UPGRADES.reduce((a, u) => a + u.max, 0)}`]],
   all: () => [['Digging', `${M.METALS[m.vein].name}  +${fmt(M.perSec(m))}/s`], ['Static ore', fmt(m.rare)], ['Gems', fmt(m.gems)],
     ...(m.jeweler ? [['Rings ready', `${m.rings.length} of ${M.maxRings(m)}`] as [string, string]] : []),
-    ...(m.armory ? [['Gear kept', fmt(m.own.reduce((a, n) => a + n, 0))] as [string, string]] : [])],
+    ...(m.armory ? [['Gear held', fmt(m.bag.length)] as [string, string]] : [])],
   drill: () => [...(m.worm ? [['Gem worm', m.worm.eat ? 'Working a gem loose' : m.field.length ? 'On its way to a gem' : 'Waiting for gems'] as [string, string]] : []), ['Ore per second', M.perSec(m).toFixed(2)], ['Ore per click', fmt(M.perTap(m))], ['A gem about every', sec((M.GEM_EVERY[0] + M.GEM_EVERY[1]) / 2 / M.gemSpeed(m))]],
   forge: () => [['1 ingot takes', `${M.barOre(m)} ore`], ['Time per ingot', sec(M.smeltSec(m))], ['Room for each metal', `${M.maxBars(m)} ingots`]],
   jeweler: () => [['Time per ring', sec(M.craftSec(m))], ['Rings ready', `${m.rings.length} of ${M.maxRings(m)}`]],
@@ -105,7 +106,7 @@ const STATS: Record<Shown, () => [string, string][]> = {
   forester: () => [['Wood', `${m.wood} of ${M.maxWood(m)}`], ['1 tree gives', `${M.WOOD_PER_TREE} wood`], ['Time to cut one', sec(M.chopSec(m))], ['Time to regrow', sec(M.growSec(m))]],
   farm: () => [...M.CROPS.map((c, k): [string, string] => [c.name, `${m.crops[k]} of ${M.maxCrops(m)}`]), ['A basket', `${M.BASKET} crops`]],
   butcher: () => [['Beasts ready', `${m.pen.filter((b) => b.fed >= 1).length} of ${M.maxPen(m)}`], ['Meat', `${m.meat} of ${M.maxMeat(m)}`], ['Hide', `${m.hide} of ${M.maxHide(m)}`], ['Bone', `${m.bone} of ${M.maxHide(m)}`], ['Meat sells for', `$${M.meatPrice(m)}`]],
-  gear: () => [['Now', bench()], ['Next', m.wait === null ? 'Nothing waiting' : M.GEAR[m.wait].name], ['Gear you have', `${m.own.filter((n) => n).length} of ${M.GEAR.length}`]],
+  gear: () => [['Now', bench()], ['Next', m.wait === null ? 'Nothing waiting' : M.GEAR[m.wait].name], ['Made at', `level ${M.craftLevel(m)}`]],
 }
 /** What an upgrade changes, read from the game itself one level on. */
 const VALUE: Record<M.UpgradeId, [string, (q: M.Mine) => string]> = {
@@ -211,17 +212,18 @@ function updatePicks() {
   flip('meat-switch', m.meatSell, m.meatSell ? `On: $${M.meatPrice(m)} each` : 'Off: keeps the meat')
   if (!shows('armory', 'gear')) return
   $('p-armour').hidden = !m.butcher
-  gearPicks.forEach((q, k) => { q.note.textContent = m.own[k] ? 'Yours' : M.gearOpen(m, k) ? M.GEAR[k].kind : `Level ${M.GEAR[k].lv}`; q.el.classList.toggle('locked', !m.own[k] && !M.gearOpen(m, k)); q.el.classList.toggle('have', m.own[k] > 0); q.el.setAttribute('aria-pressed', String(k === design)) })
+  gearPicks.forEach((q, k) => { const has = m.bag.filter((i) => i.base === k).length; q.note.textContent = has ? `Have ${has}` : M.gearOpen(m, k) ? M.GEAR[k].kind : `Level ${M.GEAR[k].lv}`; q.el.classList.toggle('locked', !M.gearOpen(m, k)); q.el.classList.toggle('have', has > 0); q.el.setAttribute('aria-pressed', String(k === design)) })
   const g = M.GEAR[design], st = M.gearState(m, design), el = $('make-gear') as HTMLButtonElement
-  cost('p-make', g, g.kind, m.bars)
+  cost('p-make', g, statText(g), m.bars)
   el.disabled = st !== 'ok'
-  el.querySelector('b')!.textContent = st === 'have' ? 'You have this' : `Make ${g.name}`
-  el.querySelector('small')!.textContent = st === 'locked' ? `Needs Weaponcraft ${g.lv}` : st === 'busy' ? (m.wait === design ? 'Up next' : m.job?.keep && m.job.gear === design ? 'Being made' : 'After the piece in work') : st === 'need' ? 'Not enough materials' : st === 'have' ? 'One is all you need' : 'Goes ahead of goods for sale'
+  el.querySelector('b')!.textContent = `Make ${g.name}`
+  el.querySelector('small')!.textContent = st === 'locked' ? `Needs Weaponcraft ${g.lv}` : st === 'busy' ? (m.wait === design ? 'Up next' : m.job?.keep && m.job.gear === design ? 'Being made' : 'After the piece in work') : st === 'need' ? 'Not enough materials' : 'Every one rolls its own stats'
 }
 let rows: { u: M.Upgrade; el: HTMLButtonElement; lvl: HTMLElement; now: HTMLElement; cost: HTMLElement }[] = []
 let stats: HTMLElement[] = []
 function openPanel(b: Shown) {
   shown = b
+  $('panel').classList.toggle('wide', b === 'hero')
   $('p-name').textContent = isPage(b) ? PAGES[b][0] : NAME[b === 'gear' ? 'armory' : b]
   $('p-stats').replaceChildren(...STATS[b]().flatMap(([k]) => {
     const dt = document.createElement('dt'), dd = document.createElement('dd')
@@ -262,8 +264,7 @@ function openPanel(b: Shown) {
   $('p-skills').hidden = b !== 'levels'
   $('p-train').hidden = b !== 'yard'
   $('p-hero').hidden = b !== 'hero'
-  heroKey = ''
-  heroSlot = null
+  if (b === 'hero') heroUi.open(); else heroUi.close()
   $('p-dev').hidden = b !== 'dev'
   $('p-up-head').hidden = !rows.length || b === 'upgrades'
   const soon = isPage(b) && !(b === 'raid' && m.yard) ? SOON[b] : undefined
@@ -275,7 +276,7 @@ function openPanel(b: Shown) {
     $('p-soon').style.setProperty('--c', PAGES[b][1])
     $('p-soon').style.setProperty('--i', `var(--nav-${b})`)
   }
-  $('p-res').hidden = b !== 'resources' && b !== 'raid'
+  $('p-res').hidden = b !== 'resources'
   fillCells(b)
   $('p-ups').replaceChildren(...rows.flatMap((r, i) => {
     if (!isPage(b) || rows[i - 1]?.u.at === r.u.at) return [r.el]
@@ -293,17 +294,16 @@ let cells: { el: HTMLElement; n: HTMLElement; get: () => string; some: () => boo
 function fillCells(b: Shown) {
   cells = []
   $('p-res').replaceChildren()
-  if (b !== 'resources' && b !== 'raid') return
+  if (b !== 'resources') return
   type Cell = [string, string, () => number, (() => string)?]
-  const gear = M.GEAR.slice(0, m.butcher ? undefined : M.ARMOUR).map((g, k): Cell => [url('gear' + k, 20), g.name, () => m.own[k]])
-  const groups: [string, Cell[]][] = b === 'raid' ? [['Your gear', gear]] : [
+  const groups: [string, Cell[]][] = [
     ['Ore', [...M.METALS.map((q, k): Cell => [nugUrl[k], q.name, () => Math.floor(m.ore[k])]), [rareUrl, 'Static ore', () => m.rare], [gemUrl[0], 'Gems', () => m.gems]]],
     ['Ingots', M.METALS.map((q, k): Cell => [barUrl[k], q.name, () => m.bars[k], () => `${m.bars[k]} of ${M.maxBars(m)}`])],
     ...(m.forester ? [['From the land', [[woodUrl, 'Wood', () => m.wood, () => `${m.wood} of ${M.maxWood(m)}`], ...(m.farm ? M.CROPS.map((c, k): Cell => [cropUrl[k], c.name, () => m.crops[k]]) : []),
       ...(m.butcher ? [[meatUrl, 'Meat', () => m.meat], [hideUrl, 'Hide', () => m.hide], [boneUrl, 'Bone', () => m.bone]] as Cell[] : [])]] as [string, Cell[]]] : []),
     ['Goods', [[url('ring1', 8), 'Rings for sale', () => m.rings.length], [url('ware1', 20), 'Goods for sale', () => m.goods.length]]],
     ...(m.finds.some((n) => n) ? [['Rare finds', M.FINDS.map((q, k): Cell => [findUrl[k], q.name, () => m.finds[k]])] as [string, Cell[]]] : []),
-    ...(m.own.some((n) => n) ? [['Gear kept', gear] as [string, Cell[]]] : []),
+    ...(m.yard || m.bag.length ? [['Hero', [[url('scrap', 16), 'Scrap', () => m.scrap], [url('gear1', 20), 'Gear', () => m.bag.length], [url('core', 16), 'Boss cores', () => m.raid.cores]]] as [string, Cell[]]] : []),
   ]
   for (const [name, list] of groups) {
     const head = document.createElement('h4'), grid = document.createElement('div')
@@ -344,7 +344,8 @@ function updatePanel() {
   $('p-smeltauto').hidden = !shows('forge', 'smeltauto')
   if (focusAt) { skillRow(focusEl, focusAt); updatePerks(focusAt) }
   if (shown === 'yard') trainPicks.forEach((q, k) => { q.note.textContent = `Level ${M.statLevel(m, M.TRAINS[k])}`; q.el.setAttribute('aria-pressed', String(m.train === M.TRAINS[k])) })
-  if (shown === 'hero') updateHero()
+  navs.find((q) => q.b === 'hero')?.el.classList.toggle('due', heroUi.fresh())
+  if (shown === 'hero') heroUi.update()
   updateRaidPage()
   if (shown === 'levels') for (const r of skillRows) { r.el.hidden = !M.canFocus(m, r.at) && r.at !== 'drill' && !m.seen[r.at as M.Building]; skillRow(r.el, r.at) }
   $('smelt-switch').setAttribute('aria-checked', String(m.smeltAutoOn))
@@ -444,64 +445,35 @@ const skillRows = M.PLACES.map((at) => {
 })
 
 // ------------------------------------------------------------------ the hero
-const trainIcon = ['gear1', 'gear14', 'gear3', 'gear7']
-const trainPicks = picks('p-train', M.TRAINS.length, (k) => url(trainIcon[k], 20), (k) => M.STAT_NAME[M.TRAINS[k]], (k) => { m.train = M.TRAINS[k] })
-$('to-hero').addEventListener('click', () => openPanel('hero'))
-let heroKey = ''
-/** The hero close up, with the gear it wears, in the same order the yard draws it. */
-function portrait(): string {
-  const c = document.createElement('canvas'), k = 4, w = m.worn, style = M.hero(m, M.GEAR).style
-  c.width = 20 * k; c.height = 22 * k
-  const g = c.getContext('2d')!
-  g.imageSmoothingEnabled = false
-  const layers = [w.cape >= 0 && 'hcape', 'hero0', w.legs >= 0 && 'hlegs', w.boots >= 0 && 'hboots', w.chest >= 0 && 'hchest', w.helmet >= 0 && 'hhelmet', w.accessory >= 0 && 'haccessory', w.trinket >= 0 && 'htrinket', w.gloves >= 0 && 'hgloves0', w.ring >= 0 && 'hring0', w.weapon >= 0 && 'hw' + style + '0'].filter(Boolean) as string[]
-  for (const n of layers) { const q = s[n]; g.drawImage(view.atlas.canvas, q.x, q.y, q.w, q.h, -3 * k, -2 * k, q.w * k, q.h * k) }
-  return c.toDataURL()
-}
-let heroSlot: M.Slot | null = null
-const statText = (g: M.Gear) => {
+function statText(g: M.Gear) {
   const q = g.stat, parts = [q.atk ? `+${q.atk} attack` : '', q.def ? `+${q.def} defence` : '', q.hp ? `+${q.hp} health` : '', ...Object.entries(q.attr ?? {}).map(([a, n]) => `+${n} ${M.ATTR[a as M.Attr].name}`)]
   return parts.filter(Boolean).join(', ') + (q.style ? `, ${M.STAT_NAME[q.style]}` : '')
 }
-/** The hero page: rebuilt when something on it changes, the XP bars moved in place. */
-function updateHero() {
-  const h = M.hero(m, M.GEAR)
-  const key = JSON.stringify([M.STATS.map((s) => M.statLevel(m, s)), m.worn, m.own, m.train, heroSlot, h.attr, m.yard])
-  if (key !== heroKey) {
-    heroKey = key
-    const el = $('p-hero'), slotUrl = url('slotempty', 20)
-    const rows = M.STATS.map((s) => `<button type="button" class="up skill" ${s === 'health' ? 'disabled' : `data-train="${s}"`} aria-pressed="${m.train === s}"><b>${M.STAT_NAME[s]}</b><em>Level ${M.statLevel(m, s)}</em><small>${s === 'health' ? 'Grows with every stat' : m.train === s ? 'Training at the yard' : 'Tap to train this'}</small><span>${s === 'health' ? '' : m.train === s ? 'Training' : 'Train'}</span><i class="xpbar"><i data-stat="${s}"></i></i></button>`).join('')
-    const paths = M.ATTRS.map((a) => `<dt>${M.ATTR[a].name} ${h.attr[a]}</dt><dd>${M.ATTR[a].from.map((p) => M.SKILL[p]).join(' + ')}: ${M.ATTR[a].text}</dd>`).join('')
-    const slots = M.SLOTS.map((s) => { const g = m.worn[s]; return `<button type="button" class="pick" data-slot="${s}" aria-pressed="${heroSlot === s}"><img alt="" src="${g >= 0 ? url('gear' + g, 20) : slotUrl}"><b>${g >= 0 ? M.GEAR[g].name : 'Empty'}</b><small>${M.SLOT_NAME[s]}</small></button>` }).join('')
-    let choose = ''
-    if (heroSlot) {
-      const mine = M.GEAR.map((g, k) => ({ g, k })).filter((q) => q.g.stat.slot === heroSlot && m.own[q.k] > 0)
-      choose = `<div class="hero-choose"><h4>${M.SLOT_NAME[heroSlot]}</h4>${mine.length ? mine.map(({ g, k }) => `<button type="button" class="up" data-wear="${k}"><b>${g.name}</b><small>${statText(g)}</small><span>${m.worn[heroSlot!] === k ? 'Worn' : 'Wear'}</span></button>`).join('') : `<p class="hero-none">Nothing for this slot yet. ${(() => { const n = M.GEAR.find((g) => g.stat.slot === heroSlot); return n ? `The weaponsmith can make the ${n.name} (Your gear tab).` : 'Later: drops from raids.' })()}</p>`}${m.worn[heroSlot] >= 0 ? `<button type="button" class="up" data-off="1"><b>Take off</b><small>${M.GEAR[m.worn[heroSlot]].name}</small><span></span></button>` : ''}</div>`
-    }
-    el.innerHTML = `<div class="hero-card"><img alt="" src="${portrait()}"><div><b>${h.title}</b><small>${m.yard ? 'Spars in the training yard' : 'Build the training yard to train'}</small></div></div><h3>Combat</h3>${rows}<h3>Paths</h3><dl class="hero-paths">${paths}</dl><h3>Gear</h3><div class="picks hero-slots">${slots}</div>${choose}`
-  }
-  for (const b of $('p-hero').querySelectorAll<HTMLElement>('[data-stat]')) b.style.width = `${(M.statProgress(m, b.dataset.stat as M.Stat) * 100).toFixed(1)}%`
-}
-$('p-hero').addEventListener('click', (e) => {
-  const b = (e.target as HTMLElement).closest('button')
-  if (!b) return
-  if (b.dataset.train) m.train = b.dataset.train as M.Train
-  else if (b.dataset.slot) heroSlot = heroSlot === b.dataset.slot ? null : (b.dataset.slot as M.Slot)
-  else if (b.dataset.wear) { M.wear(m, M.GEAR, +b.dataset.wear); view.sparks(TAG.yard.x, TAG.yard.y + 60, [1, 0.8, 0.4], 14) }
-  else if (b.dataset.off && heroSlot) M.takeOff(m, heroSlot)
-  else return
-  update()
-  save()
+const trainIcon = ['gear1', 'gear14', 'gear3', 'gear7']
+const trainPicks = picks('p-train', M.TRAINS.length, (k) => url(trainIcon[k], 20), (k) => M.STAT_NAME[M.TRAINS[k]], (k) => { m.train = M.TRAINS[k] })
+$('to-hero').addEventListener('click', () => openPanel('hero'))
+const heroUi = heroPage({
+  m, url, tip: (t) => tip(t), changed: () => { update(); save() },
+  sprite: (g, name, x, y, k, tint) => {
+    const q = s[name], t = document.createElement('canvas'), c = t.getContext('2d')!
+    t.width = q.w; t.height = q.h
+    c.drawImage(view.atlas.canvas, q.x, q.y, q.w, q.h, 0, 0, q.w, q.h)
+    const im = c.getImageData(0, 0, q.w, q.h)
+    for (let i = 0; i < im.data.length; i += 4) { for (let n = 0; n < 3; n++) im.data[i + n] *= tint?.[n] ?? 1; if (im.data[i + 3]) im.data[i + 3] = 255 }
+    c.putImageData(im, 0, 0)
+    g.drawImage(t, x, y, q.w * k, q.h * k)
+  },
+  sparks: (c, n) => view.sparks(TAG.yard.x, TAG.yard.y + 60, c, n),
 })
 
 // ------------------------------------------------------------------ raids
 let run: M.Run | null = null
 let raidPageKey = ''
 let ended = false
-const lootText = (l: M.Loot) => [l.cash ? '$' + fmt(l.cash) : '', l.gems ? fmt(l.gems) + ' gems' : '', l.static ? fmt(l.static) + ' static ore' : '', l.cores ? (l.cores > 1 ? l.cores + ' boss cores' : 'a boss core') : ''].filter(Boolean).join(', ')
+const lootText = (l: M.Loot) => [l.cash ? '$' + fmt(l.cash) : '', l.gems ? fmt(l.gems) + (l.gems === 1 ? ' gem' : ' gems') : '', l.static ? fmt(l.static) + ' static ore' : '', l.cores ? (l.cores > 1 ? l.cores + ' boss cores' : 'a boss core') : '', l.items.length ? (l.items.length > 1 ? l.items.length + ' pieces of gear' : 'a piece of gear') : ''].filter(Boolean).join(', ')
 function updateRaidPage() {
   if (shown !== 'raid' || !m.yard) return
-  const h = M.hero(m, M.GEAR), z = M.ZONES[0], bars = m.bars.reduce((t, b) => t + b, 0)
+  const h = M.hero(m), z = M.ZONES[0], bars = m.bars.reduce((t, b) => t + b, 0)
   const key = JSON.stringify([h.power, m.raid, bars >= M.REPAIR_BARS])
   if (key === raidPageKey) return
   raidPageKey = key
@@ -523,7 +495,7 @@ $('p-raid').addEventListener('click', (e) => {
 })
 const actEls = [$('r-a0'), $('r-a1')]
 function startRun() {
-  const r = M.startRaid(m, M.GEAR)
+  const r = M.startRaid(m)
   if (!r) return
   run = r; ended = false
   closePanel()
@@ -545,6 +517,7 @@ function endRun() {
   $('r-end-p').innerHTML = r.phase === 'lost'
     ? 'The loot from this run is lost. Your hero needs repair before the next raid: <b>' + M.REPAIR_BARS + ' ingots</b>.'
     : (got ? 'You brought home <b>' + got + '</b>.' : 'You brought nothing home.') + (r.parries ? ' Parries: <b>' + r.parries + '</b>.' : '')
+  $('r-end-items').innerHTML = loot.items.map((i) => '<div class="found t' + i.tier + '"><img alt="" src="' + url(M.iconOf(i.base), 20) + '"><div><b>' + nameOf(i) + '</b><small>' + M.TIERS[i.tier].name + ' ' + M.SLOT_NAME[M.slotOf(i)].toLowerCase() + '. ' + quirkText(i) + '</small></div></div>').join('')
   $('r-boons').hidden = true
   $('r-end').hidden = false
   save()
@@ -598,7 +571,7 @@ function raidEvents(ev: M.RaidEvent[]) {
     else if (e.type === 'parry') { const p = view.heroSpot; rise(e.ok ? 'Parry!' : 'Too early', p.x + 10, p.y - 20, e.ok ? 'parry' : 'hurt') }
     else if (e.type === 'eat') { const p = view.heroSpot; rise('+' + e.heal, p.x, p.y - 14, 'heal'); tip('Your hero ate some meat') }
     else if (e.type === 'cast' && (e.ability === 'mend' || e.ability === 'second')) { const p = view.heroSpot; rise('Healed', p.x, p.y - 14, 'heal') }
-    else if (e.type === 'grab') { const p = view.orbSpot(e.orb); rise(e.orb.kind === 'cash' ? '$' + fmt(e.orb.n) : e.orb.kind === 'gems' ? '+' + e.orb.n + ' gems' : e.orb.kind === 'static' ? '+1 static ore' : 'Boss core', p.x, p.y - 8) }
+    else if (e.type === 'grab') { const p = view.orbSpot(e.orb); if (e.orb.item) { const i = e.orb.item; rise(M.TIERS[i.tier].name + ' ' + nameOf(i), p.x, p.y - 8, 'loot t' + i.tier); if (i.tier > 1) tip(M.TIERS[i.tier].name + ': ' + nameOf(i)) } else rise(e.orb.kind === 'cash' ? '$' + fmt(e.orb.n) : e.orb.kind === 'gems' ? '+' + e.orb.n + ' gems' : e.orb.kind === 'static' ? '+1 static ore' : 'Boss core', p.x, p.y - 8) }
     else if (e.type === 'wave') tip('Wave ' + (e.wave + 1) + ' of ' + M.ZONES[run.zone].waves.length)
     else if (e.type === 'boss') tip(M.FOE[M.ZONES[run.zone].boss].name + ' crawls out of the tear')
     else if (e.type === 'summon') tip('It calls for help')
@@ -655,7 +628,7 @@ if (DEV) {
     ['Unlocks', 'Show every building', () => { for (const b of M.BUILDINGS) m.seen[b] = true }],
     ['', 'Build every building', () => { for (const b of M.BUILDINGS) { if (!m[b]) view.raise(b); m.seen[b] = m[b] = true } }],
     ['', 'Open every vein', () => { m.veins = M.METALS.length }], ['', 'Max every upgrade', () => { for (const u of M.UPGRADES) m.up[u.id] = u.max }],
-    ['', 'All gear', () => { m.own = m.own.map((n) => Math.max(1, n)) }], ['Hero', 'Combat stats to 30', () => { for (const s of M.STATS) m.cxp[s] = Math.max(m.cxp[s], M.XP_AT[30]) }], ['', 'Combat stats to 10', () => { for (const s of M.STATS) m.cxp[s] = Math.max(m.cxp[s], M.XP_AT[10]) }], ['Raid', 'Repair hero', () => { m.raid.broken = false }], ['', 'Start a raid', () => { m.yard = true; m.raid.broken = false; startRun() }], ['', '+1 of each rare find', () => { m.finds = m.finds.map((n) => n + 1) }], ['', 'Hire the worm', () => { if (!m.worm) { m.money += M.WORM.cost; M.hireWorm(m) } }],
+    ['', 'One of each design', () => { M.GEAR.forEach((_, g) => { m.own[g]++; M.stow(m, M.craftItem(m, g, Math.random)) }) }], ['', '10 random drops', () => { for (let i = 0; i < 10; i++) M.stow(m, M.dropItem(m, 1 + Math.floor(Math.random() * 6), 2, Math.random)) }], ['', '+500 scrap', () => { m.scrap += 500 }], ['Hero', 'Combat stats to 30', () => { for (const s of M.STATS) m.cxp[s] = Math.max(m.cxp[s], M.XP_AT[30]) }], ['', 'Combat stats to 10', () => { for (const s of M.STATS) m.cxp[s] = Math.max(m.cxp[s], M.XP_AT[10]) }], ['Raid', 'Repair hero', () => { m.raid.broken = false }], ['', 'Start a raid', () => { m.yard = true; m.raid.broken = false; startRun() }], ['', '+1 of each rare find', () => { m.finds = m.finds.map((n) => n + 1) }], ['', 'Hire the worm', () => { if (!m.worm) { m.money += M.WORM.cost; M.hireWorm(m) } }],
     ['Skills', '+1 level in focus', () => { const l = M.level(m, m.focus); m.xp[m.focus] = M.XP_AT[Math.min(M.MAX_LEVEL, l + 1)] }],
     ['', '+10 levels in focus', () => { const l = M.level(m, m.focus); m.xp[m.focus] = M.XP_AT[Math.min(M.MAX_LEVEL, l + 10)] }],
     ['', 'Every skill to 50', () => { for (const p of M.PLACES) m.xp[p] = Math.max(m.xp[p], M.XP_AT[50]) }], ['', 'Skills back to 1', () => { for (const p of M.PLACES) m.xp[p] = 0 }],
@@ -942,7 +915,7 @@ function frame(t: number) {
       else if (e.type === 'seen') { view.announce(e.building, m); tip(`New building: ${INFO[e.building].name}`); update(); save() }
       else if (e.type === 'worm') collected(e.gem)
       else if (e.type === 'wood' || e.type === 'crop' || e.type === 'meat') happened([e], '')
-      else if (e.type === 'gear') { view.sparks(PLACE.armory.x + 87, -20, [0.3, 1, 0.65], 26); view.ping('armory'); if (e.keep) tip(`${M.GEAR[e.gear].name} finished. It's yours`) }
+      else if (e.type === 'gear') { view.sparks(PLACE.armory.x + 87, -20, [0.3, 1, 0.65], 26); view.ping('armory'); if (e.item) tip(`${M.TIERS[e.item.tier].name} ${M.GEAR[e.gear].name} finished${M.isWorn(m, e.item) ? '. Your hero put it on' : ''}`) }
       else if (e.type === 'sale') sold(e.x, e.paid)
       else if (e.type === 'drop') view.sparks(M.SPOT.jeweler, -8, [1, 0.7, 0.3], 8)
       else if (e.type === 'level') { const p = TAG[e.at]; view.sparks(p.x, p.y + 20, [0.5, 1, 0.85], 40); tip(`${M.SKILL[e.at]} level ${e.level}${e.level % M.PERK_EVERY === 0 && e.level <= M.PERKS[e.at].length * M.PERK_EVERY ? ': pick a perk' : unlocks(e.at, e.level)}`) }

@@ -11,7 +11,7 @@ function ready(levels = 1) {
 }
 /** Play a whole run: 'idle' leaves it on auto and never parries; 'good' casts, parries and grabs everything. */
 function play(m: M.Mine, how: 'idle' | 'good', hero?: Partial<Pick<M.Run, 'atk' | 'def' | 'max' | 'style'>>, seed = 7) {
-  const rnd = seeded(seed), r = M.startRaid(m, M.GEAR)!
+  const rnd = seeded(seed), r = M.startRaid(m)!
   Object.assign(r, hero); r.hp = r.max
   r.auto = how === 'idle'
   for (let i = 0; i < 20 * 60 * 8 && r.phase !== 'won' && r.phase !== 'lost'; i++) {
@@ -35,11 +35,11 @@ const wins = (how: 'idle' | 'good', hero: Partial<Pick<M.Run, 'atk' | 'def' | 'm
 describe('raids', () => {
   it('opens with the training yard, and a fallen hero needs repair first', () => {
     const m = M.newMine()
-    expect(M.startRaid(m, M.GEAR)).toBeNull()
+    expect(M.startRaid(m)).toBeNull()
     m.yard = true
-    expect(M.startRaid(m, M.GEAR)).not.toBeNull()
+    expect(M.startRaid(m)).not.toBeNull()
     m.raid.broken = true
-    expect(M.startRaid(m, M.GEAR)).toBeNull()
+    expect(M.startRaid(m)).toBeNull()
     expect(M.repair(m)).toBe(false)
     m.bars = [2, 1, 1, 0]
     expect(M.repair(m)).toBe(true)
@@ -69,7 +69,7 @@ describe('raids', () => {
   })
 
   it('parrying the big hit takes no damage and staggers the boss', () => {
-    const m = ready(10), r = M.startRaid(m, M.GEAR)!, rnd = seeded(3), ev: M.RaidEvent[] = []
+    const m = ready(10), r = M.startRaid(m)!, rnd = seeded(3), ev: M.RaidEvent[] = []
     r.phase = 'boss'; r.wave = 4
     r.foes.push({ id: 99, kind: 'murmur', x: r.x + 20, hp: 400, max: 400, cd: 9, stun: 0, burn: 0, burnT: 0, wind: 1.2, big: 0, summoned: true, hurt: 0 })
     expect(M.parry(r, rnd, ev)).toBe(false) // too early
@@ -82,7 +82,7 @@ describe('raids', () => {
   })
 
   it('boons are three different ones, and the magnet only once', () => {
-    const r = M.startRaid(ready(), M.GEAR)!
+    const r = M.startRaid(ready())!
     r.boons.magnet = 1
     for (let s = 1; s < 30; s++) {
       const o = M.offer(r, seeded(s))

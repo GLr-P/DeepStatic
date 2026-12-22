@@ -853,6 +853,50 @@ export function buildAtlas() {
     (p) => { arc(p, 4, 10, 9, -70, 70, 2, WOODY, null); p.line(7, 2, 7, 18, 1, [220, 214, 200], 0.9); p.line(3, 10, 18, 10, 1, STEEL, 1.2); p.px(17, 9, 2, 3, [255, 220, 140], 1.3) },
   ]
   more.forEach((draw, k) => { add('gear' + (9 + k), 20, 20, draw); outline('gear' + (9 + k)) })
+  // gear the Static drop: salvaged parts and broken signal, each with a hot or cold light in it
+  const HM: RGB = [255, 70, 200], CC: RGB = [90, 240, 255], CASE: RGB = [66, 58, 84], CORD: RGB = [44, 40, 56]
+  const drops: ((p: Pen) => void)[] = [
+    // hum cleaver: a wide slab of a blade on a taped grip, its edge humming hot
+    (p) => { p.line(2, 17, 6, 13, 2, GRIP); p.line(3, 16, 4, 15, 1, IRO); diag(p, (a, c) => (a > -3.5 && a < 11 && c > -3 && c < 4.2 - (a > 8.5 ? (a - 8.5) * 1.6 : 0) ? CASE : null), (_a, c) => (c < -2 ? 1.6 : c > 2 ? 0.8 : 1.15)); for (let i = 0; i < 9; i++) p.glow(9 + i, 14 - i, 1, 1, HM); p.px(12, 5, 2, 2, INK) },
+    // signal bow: two bent aerials on a grip, the string a line of light
+    (p) => { arc(p, 3, 10, 10, -72, 72, 2.4, IRO, null); p.px(11, 8, 3, 5, GRIP); p.line(6, 1, 6, 18, 1, CORD); for (let y = 2; y < 18; y += 2) p.glow(6, y, 1, 1, CC); p.glow(5, 1, 2, 1, HM); p.glow(5, 18, 2, 1, HM); p.line(4, 10, 17, 10, 1, STEEL, 1.4); p.glow(17, 9, 1, 3, CC) },
+    // dead antenna: a rooftop aerial, pole and crossbars, one end still live
+    (p) => { p.line(3, 18, 15, 4, 1, IRO, 1.2); p.line(4, 18, 16, 4, 1, IRO, 0.7); for (const [x, y, l] of [[8, 12, 3], [11, 9, 4], [14, 5, 5]]) p.line(x - l + 1, y - l + 1, x + l - 1, y + l - 1, 1, STEEL, 1.5); p.glow(17, 1, 2, 2, HM); p.glow(16, 2, 1, 1, HM); p.glow(18, 3, 1, 1, [255, 200, 240]) },
+    // spare cell: a battery with a charge window
+    (p) => { p.px(7, 1, 6, 3, INK); p.px(8, 2, 4, 2, IRO, 1.3); p.px(4, 4, 12, 15, INK); p.px(5, 5, 10, 13, CASE); p.px(5, 5, 2, 13, CASE, 1.5); p.px(13, 5, 2, 13, CASE, 0.7); p.px(7, 7, 6, 9, INK); p.glow(8, 13, 4, 2, CC); p.glow(8, 10, 4, 2, CC); p.px(8, 8, 4, 1, CORD, 1.6); p.px(5, 17, 10, 1, YEL, 0.9) },
+    // screen mask: a small cracked monitor worn over the face
+    (p) => { p.line(1, 9, 4, 9, 1, CORD, 1.5); p.line(16, 9, 18, 9, 1, CORD, 1.5); p.px(3, 3, 14, 13, INK); p.px(4, 4, 12, 11, CASE, 1.2); p.px(4, 4, 12, 1, CASE, 1.8); p.px(5, 6, 10, 7, [18, 10, 26]); for (let y = 6; y < 13; y++) for (let x = 5; x < 15; x++) if ((y < 7 || y > 10) && r() < 0.35) p.glow(x, y, 1, 1, r() < 0.5 ? HM : CC); p.glow(6, 8, 2, 2, [240, 236, 255]); p.glow(12, 8, 2, 2, [240, 236, 255]); p.px(6, 16, 2, 2, INK); p.px(12, 16, 2, 2, INK) },
+    // cable mail: a vest woven from thick cables
+    (p) => { shape(p, CASE, (x, y) => { const a = Math.abs(x - 9.5); return (y > 2 && y < 18 && a < 5.8 - (y > 13 ? (y - 13) * 0.3 : 0)) || (y > 1 && y < 7 && a < 8.4 && a > 3) }, 19, 19); p.px(8, 1, 4, 4, INK); for (let y = 6; y < 17; y += 3) for (let x = 5; x < 15; x++) p.px(x, y + (x % 2), 1, 1, x % 4 < 2 ? IRO : CORD, 1.3); p.glow(6, 10, 1, 1, CC); p.glow(12, 13, 1, 1, HM); p.glow(9, 7, 1, 1, CC); p.px(2, 3, 3, 2, IRO, 1.1); p.px(15, 3, 3, 2, IRO, 0.8) },
+    // wire greaves: shin plates wrapped in coils
+    (p) => { for (const o of [0, 8]) { shape(p, CASE, (x, y) => x > 2 + o && x < 8 + o && y > 2 && y < 18 - (x === 3 + o ? 1 : 0), 19, 19); for (let y = 5; y < 16; y += 2) p.px(3 + o, y, 5, 1, y % 4 === 1 ? [196, 120, 70] : [150, 88, 52], 1.1); p.glow(5 + o, 3, 1, 1, CC) } },
+    // noise veil: a cape torn into falling static at the hem
+    (p) => { shape(p, [84, 62, 110], (x, y) => y > 1 && y < 14 && Math.abs(x - 10) < 2.6 + y * 0.36, 19, 19); p.px(7, 2, 6, 2, IRO, 1.1); p.glow(9, 2, 2, 1, CC); for (let x = 4; x < 17; x++) for (let y = 12; y < 19; y++) if (r() > (y - 10) / 9) { if (r() < 0.3) p.glow(x, y, 1, 1, r() < 0.6 ? HM : CC); else p.px(x, y, 1, 1, [84, 62, 110], 0.8) } },
+    // tread boots: soles cut from a tracked machine
+    (p) => { for (const o of [0, 8]) { shape(p, CASE, (x, y) => (x > 2 + o && x < 7 + o && y > 2 && y < 14) || (x > 2 + o && x < 10 + o && y > 9 && y < 14), 19, 18); p.px(3 + o, 4, 4, 1, IRO, 1.2); p.px(2 + o, 14, 9, 3, INK); for (let x = 0; x < 4; x++) p.px(3 + o + x * 2, 15, 1, 2, STEEL, 1.3); p.glow(5 + o, 7, 1, 1, HM) } },
+    // grip coils: gauntlets ringed with copper coils
+    (p) => { for (const o of [0, 9]) { shape(p, CASE, (x, y) => x > 1 + o && x < 8 + o && y > 3 && y < 17 && !(y < 7 && (x - o) % 2 === 1), 19, 19); for (const y of [11, 13, 15]) p.px(2 + o, y, 6, 1, [206, 128, 74], 1.1); p.glow(4 + o, 8, 2, 1, CC) } },
+    // feedback loop: a ring that closes on a spark
+    (p) => { arc(p, 10, 11, 7, 0, 360, 2.6, CASE, CC); p.px(8, 2, 4, 4, INK); p.glow(9, 3, 2, 2, [255, 200, 240]); p.glow(8, 4, 1, 1, HM); p.glow(11, 3, 1, 1, HM) },
+    // broken dial: a gauge with a stuck needle, on a cord
+    (p) => { p.line(5, 1, 10, 5, 1, CORD, 1.7); p.line(15, 1, 10, 5, 1, CORD, 1.7); for (let y = 4; y < 19; y++) for (let x = 2; x < 18; x++) { const d = Math.hypot(x - 9.5, y - 11.5); if (d < 7) p.px(x, y, 1, 1, d > 5.6 ? IRO : [206, 200, 184], d > 5.6 ? (y < 9 ? 1.3 : 0.8) : 1) } for (const [x, y] of [[5, 11], [6, 8], [9, 7], [13, 8], [14, 11]]) p.px(x, y, 1, 1, INK); p.line(10, 12, 13, 9, 1, [200, 40, 50], 1.2); p.px(9, 11, 2, 2, INK); p.glow(8, 14, 3, 1, HM) },
+  ]
+  add('scrap', 16, 16, (p) => { for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283; p.px(Math.round(5 + Math.cos(a) * 4.2), Math.round(9 + Math.sin(a) * 4.2), 2, 2, STEEL, 1.2) } p.px(3, 7, 6, 6, STEEL, 0.9); p.px(5, 9, 2, 2, INK); p.line(9, 13, 14, 8, 2, RUST, 1.1); p.line(9, 3, 13, 5, 2, IRO, 1.1); p.px(12, 12, 3, 2, IRO, 0.8) }); outline('scrap')
+  add('core', 16, 16, (p) => { for (let y = 1; y < 15; y++) for (let x = 1; x < 15; x++) { const e = Math.abs(x - 7.5) + Math.abs(y - 7.5); if (e < 7) p.px(x, y, 1, 1, CASE, e > 5.4 ? 0.7 : y < 6 ? 1.6 : 1.1) } p.glow(6, 6, 4, 4, HM); p.glow(7, 7, 2, 2, [255, 230, 250]); for (const [x, y] of [[7, 2], [8, 12], [2, 8], [12, 7]]) p.glow(x, y, 1, 1, HM) }); outline('core')
+  drops.forEach((draw, k) => { add('drop' + k, 20, 20, draw); outline('drop' + k) })
+  // the same clothes and weapons as the Static make them: dark violet casing, hot and cold lights
+  for (const name of Object.keys(s).filter((n) => /^h(helmet|chest|legs|boots|cape|trinket|accessory|gloves|ring|wmelee|wranged|wmagic)\d?$/.test(n))) {
+    const q = s[name], im = g.getImageData(q.x, q.y, q.w, q.h)
+    add('x' + name, q.w, q.h, (p) => {
+      for (let y = 0; y < q.h; y++) for (let x = 0; x < q.w; x++) {
+        const i = (y * q.w + x) * 4, a = im.data[i + 3], l = (im.data[i] * 0.4 + im.data[i + 1] * 0.45 + im.data[i + 2] * 0.15) / 110
+        if (!a) continue
+        if (a < 255) p.glow(x, y, 1, 1, (x + y) % 3 ? HM : CC)
+        else if (l < 0.3) p.px(x, y, 1, 1, INK)
+        else p.px(x, y, 1, 1, [92, 76, 124], 0.45 + l * 0.7)
+      }
+    })
+  }
   add('panelyard', 40, 20, (p) => { // stencilled container steel
     p.px(0, 0, 40, 20, INK); p.px(1, 1, 38, 18, [80, 110, 118]); p.px(1, 1, 38, 1, [120, 150, 158])
     for (let x = 1; x < 39; x += 3) p.px(x, 1, 1, 18, [60, 86, 94])

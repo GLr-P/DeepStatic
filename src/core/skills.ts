@@ -2,6 +2,7 @@
 // Every building runs by itself. The one in focus runs at full speed and is the only one that gains XP;
 // the rest crawl along at SLOW. Each level makes its building a little faster.
 import type { Event, Mine, Place } from './mine'
+import { mod } from './loot'
 
 export const SKILL: Record<Place, string> = {
   drill: 'Mining', forge: 'Smithing', jeweler: 'Jewelcraft', armory: 'Weaponcraft', forester: 'Forestry', farm: 'Farming', butcher: 'Butchery', yard: 'Training',
@@ -124,7 +125,7 @@ export function seek(m: Mine, at: Place, n: number, rnd: () => number = Math.ran
 }
 
 /** How fast a building runs now: focus (or its idle perk), its level and its speed perks. */
-export const pace = (m: Mine, at: Place) => (m.focus === at ? 1 : SPEED.slow * (1 + fx(m, at, 'idle'))) * (1 + SPEED.level * (level(m, at) - 1)) * (1 + fx(m, at, 'speed'))
+export const pace = (m: Mine, at: Place) => (m.focus === at ? 1 + mod(m, 'foreman') : SPEED.slow * (1 + fx(m, at, 'idle')) * (1 + mod(m, 'crew'))) * (1 + SPEED.level * (level(m, at) - 1)) * (1 + fx(m, at, 'speed'))
 /** XP for one action is worth this much more at the building's level, and with XP perks. */
 export const xpRate = (m: Mine, at: Place) => (1 + XP_GROWTH * (level(m, at) - 1)) * (1 + fx(m, at, 'xp'))
 

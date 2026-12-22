@@ -245,7 +245,8 @@ describe('mine', () => {
     m.wareOn = false
     run(m, 500)
     expect([m.own[0], m.wait, m.job, m.goods.length]).toEqual([1, null, null, 0])
-    expect(M.gearState(m, 0)).toBe('have')
+    expect(m.bag.length).toBe(1)
+    expect(m.worn.weapon).toBe(m.bag[0].id) // the slot was empty, so it goes straight on
     expect(m.money).toBe(M.WARES[0].price)
   })
   it('makes the chosen ring from its own metals', () => {
@@ -614,12 +615,12 @@ describe('hero', () => {
   })
   it('only owned gear is worn, in its own slot, and it adds to the hero', () => {
     const m = yard()
-    const bare = M.hero(m, M.GEAR)
-    expect(M.wear(m, M.GEAR, 1)).toBe(false)
-    m.own[1] = 1; m.own[7] = 1
-    expect(M.wear(m, M.GEAR, 1) && M.wear(m, M.GEAR, 7)).toBe(true)
-    expect([m.worn.weapon, m.worn.chest]).toEqual([1, 7])
-    const h = M.hero(m, M.GEAR)
+    const bare = M.hero(m)
+    expect(M.wear(m, 1)).toBe(false)
+    m.bag = [M.newItem(m, 1, 0, 1, () => 0.5), M.newItem(m, 7, 0, 1, () => 0.5)]
+    expect(M.wear(m, 1) && M.wear(m, 2)).toBe(true)
+    expect([m.worn.weapon, m.worn.chest]).toEqual([1, 2])
+    const h = M.hero(m)
     expect(h.atk).toBeGreaterThan(bare.atk)
     expect(h.def).toBeGreaterThan(bare.def)
     expect(h.hp).toBeGreaterThan(bare.hp)
@@ -637,10 +638,11 @@ describe('hero', () => {
     expect(M.title({ ...a, precision: 4, tech: 4 })).toBe('Gunslinger')
   })
   it('saves keep the hero, and drop gear that is no longer owned', () => {
-    const m = yard(); m.own[6] = 1; M.wear(m, M.GEAR, 6); m.cxp.magic = 500; m.train = 'magic'
+    const m = yard(); m.bag = [M.newItem(m, 6, 2, 3, () => 0.7)]; M.wear(m, 1); m.cxp.magic = 500; m.train = 'magic'
     const back = M.loadMine(JSON.parse(JSON.stringify(m)))
-    expect([back.worn.helmet, back.cxp.magic, back.train, back.yard]).toEqual([6, 500, 'magic', true])
-    const lost = M.loadMine(JSON.parse(JSON.stringify({ ...m, own: m.own.map(() => 0) })))
+    expect([back.worn.helmet, back.cxp.magic, back.train, back.yard]).toEqual([1, 500, 'magic', true])
+    expect(back.bag).toEqual(m.bag)
+    const lost = M.loadMine(JSON.parse(JSON.stringify({ ...m, bag: [] })))
     expect(lost.worn.helmet).toBe(-1)
   })
 })

@@ -34,7 +34,14 @@ const MAST: Record<M.Place, [number, number]> = { drill: [-84, -41], forge: [PLA
 const rand = (a: number, b: number) => a + Math.random() * (b - a)
 /** Colours of the bits each kind of Static breaks into, and of the loot orbs. */
 const BITS: Record<M.FoeKind, number[][]> = { mote: [[1, 0.3, 0.8], [1, 0.6, 0.9]], shard: [[0.35, 0.95, 1.1], [0.32, 0.2, 0.42]], wisp: [[0.35, 0.95, 1.1], [1, 0.3, 0.8]], murmur: [[1, 0.3, 0.8], [0.35, 0.95, 1.1], [0.3, 0.18, 0.4]] }
-const ORB_C: Record<M.OrbKind, number[]> = { cash: [1, 0.82, 0.3], gems: [0.35, 0.95, 1.1], static: [0.85, 0.65, 1.2], core: [1, 0.35, 0.9] }
+const ORB_C: Record<M.OrbKind, number[]> = { cash: [1, 0.82, 0.3], gems: [0.35, 0.95, 1.1], static: [0.85, 0.65, 1.2], core: [1, 0.35, 0.9], gear: [1, 1, 1] }
+/** Colour of each loot tier (0 to 1), and how it tints the hero's gear. The Static tier flickers instead. */
+export const TIER_C: number[][] = [[0.75, 0.76, 0.8], [0.42, 0.9, 0.48], [0.32, 0.7, 1.1], [0.72, 0.5, 1.15], [1.15, 0.68, 0.2], [1.1, 0.35, 0.85]]
+/** Tint for a slot's look. The Static's own gear keeps most of its violet. */
+export const tintOf = (w: number) => (TINT[w % 10] ?? TINT[0]).map((v) => (w >= 10 ? 1 + (v - 1) * 0.3 : v))
+/** What a slot shows: its tier, plus 10 for gear salvaged from the Static, which has its own colours. */
+export const look = (i?: M.Item) => (i ? i.tier + (i.base >= M.DROP_BASE ? 10 : 0) : -1)
+const TINT: number[][] = [[1, 1, 1], [0.85, 1.12, 0.88], [0.75, 0.95, 1.25], [1.02, 0.82, 1.28], [1.28, 1.02, 0.66], [1.2, 0.8, 1.2]]
 
 export class Renderer {
   readonly atlas = buildAtlas()
@@ -579,19 +586,24 @@ export class Renderer {
   private dummyHit = 0
   /** The training yard and the hero sparring in it. */
   /** The hero and its gear, back to front. y is the sprite's top; its feet are 22 below. */
-  private hero(hx: number, y: number, f: number, style: M.Style, w: Record<M.Slot, number>, o: { glow?: number; a?: number } = {}) {
-    const lean = [0, -1, 1][f], has = (s: M.Slot) => w[s] >= 0, q = { glow: o.glow ?? 0, a: o.a ?? 1 }
-    if (has('cape')) this.spr('hcape', hx + lean, y, q)
+  /** The tier worn in each slot, -1 where there is nothing. */
+  private looks(m: M.Mine) { return Object.fromEntries(M.SLOTS.map((s) => [s, look(M.inSlot(m, s))])) as Record<M.Slot, number> }
+  private hero(hx: number, y: number, f: number, style: M.Style, w: Record<M.Slot, number>, o: { glow?: number; a?: number; dim?: number } = {}) {
+    const lean = [0, -1, 1][f], has = (s: M.Slot) => w[s] >= 0, k = o.dim ?? 1, q = { glow: o.glow ?? 0, a: o.a ?? 1, tint: [k, k, k] }
+    const g = (s: M.Slot) => ({ ...q, tint: (w[s] % 10 === 5 && Math.random() < 0.12 ? [0.5, 1.5, 1.6] : tintOf(w[s])).map((v) => v * k) })
+    const x = (s: M.Slot) => (w[s] >= 10 ? 'x' : '')
+    if (has('cape')) this.spr(x('cape') + 'hcape', hx + lean, y, g('cape'))
     this.spr('hero' + f, hx, y, q)
-    if (has('legs')) this.spr('hlegs', hx, y, q)
-    if (has('boots')) this.spr('hboots', hx, y, q)
-    if (has('chest')) this.spr('hchest', hx + lean, y, q)
-    if (has('helmet')) this.spr('hhelmet', hx + lean, y, q)
-    if (has('accessory')) this.spr('haccessory', hx + lean, y, { em: 0.4, ...q })
-    if (has('trinket')) this.spr('htrinket', hx + lean, y, { em: 0.5, ...q })
-    if (has('gloves')) this.spr('hgloves' + f, hx, y, q)
-    if (has('ring')) this.spr('hring' + f, hx, y, { em: 0.6, ...q })
-    if (has('weapon')) this.spr('hw' + style + f, hx, y, { em: 0.4, ...q })
+    if (has('legs')) this.spr(x('legs') + 'hlegs', hx, y, g('legs'))
+    if (has('boots')) this.spr(x('boots') + 'hboots', hx, y, g('boots'))
+    if (has('chest')) this.spr(x('chest') + 'hchest', hx + lean, y, g('chest'))
+    if (has('helmet')) this.spr(x('helmet') + 'hhelmet', hx + lean, y, g('helmet'))
+    if (has('accessory')) this.spr(x('accessory') + 'haccessory', hx + lean, y, { em: 0.4, ...q })
+    if (has('trinket')) this.spr(x('trinket') + 'htrinket', hx + lean, y, { em: 0.5, ...q })
+    if (has('gloves')) this.spr(x('gloves') + 'hgloves' + f, hx, y, g('gloves'))
+    if (has('ring')) this.spr(x('ring') + 'hring' + f, hx, y, { em: 0.6, ...q })
+    if (has('weapon')) this.spr(x('weapon') + 'hw' + style + f, hx, y, { em: 0.4, ...g('weapon') })
+    if (w.weapon % 10 >= M.LEGENDARY) { const c = TIER_C[w.weapon % 10]; this.light(hx + 18, y + 12, 22, c, 0.4); if (Math.random() < 0.15) this.part({ x: hx + rand(15, 23), y: y + rand(8, 18), vy: rand(-14, -4), g: 0, c, glow: 0.8, life: rand(0.3, 0.7) }) }
   }
   // ---------------------------------------------------------------- raid: the cave under the town
   /** The run being fought, if any. */
@@ -673,7 +685,7 @@ export class Renderer {
     } else if (e.type === 'wave' || e.type === 'summon') this.rv.tear = 1.5
     else if (e.type === 'boss') { this.rv.tear = 3; this.shake = 1.2 }
     else if (e.type === 'eat') for (let i = 0; i < 18; i++) this.part({ x: H.x + rand(-6, 6), y: H.y + rand(-6, 8), vx: rand(-6, 6), vy: rand(-30, -10), g: 0, c: [0.5, 1, 0.45], glow: 0.7, life: rand(0.6, 1.2) })
-    else if (e.type === 'grab') { const p = this.orbSpot(e.orb); this.ring(p.x, p.y, 2, 60, 0.3, ORB_C[e.orb.kind]); this.sparks(p.x, p.y, ORB_C[e.orb.kind], 10) }
+    else if (e.type === 'grab') { const p = this.orbSpot(e.orb); this.ring(p.x, p.y, 2, 60, 0.3, e.orb.item ? TIER_C[e.orb.item.tier] : ORB_C[e.orb.kind]); this.sparks(p.x, p.y, e.orb.item ? TIER_C[e.orb.item.tier] : ORB_C[e.orb.kind], e.orb.item ? 24 : 10) }
     else if (e.type === 'lost') { this.bits(H.x, H.y, 40, [[0.5, 0.95, 1.05], [0.6, 0.6, 0.7]], fl(r.x), 60); this.shake = 1 }
   }
   private cast(e: Extract<M.RaidEvent, { type: 'cast' }>, H: { x: number; y: number }) {
@@ -715,7 +727,7 @@ export class Renderer {
       if (Math.random() < 0.06) { const cut = 1 + Math.floor(Math.random() * (q.h - 2)); this.spr(sp, x + Math.round(rand(-3, 3)), y, { sh: cut, glow }); this.spr(sp, x, y + cut, { sy: cut, sh: q.h - cut, glow }) }
       else this.spr(sp, x, y, { glow })
       const c = f.kind === 'wisp' || f.kind === 'shard' ? [0.35, 0.95, 1.1] : [1, 0.3, 0.8]
-      this.light(RX + f.x, y + (boss ? 18 : q.h / 2), boss ? 100 : 26, c, boss ? 0.8 : 0.55)
+      this.light(RX + f.x, y + (boss ? 18 : q.h / 2), boss ? 100 : 26, c, boss ? 0.7 : 0.3)
       if (f.stun > 0) for (let k = 0; k < 3; k++) { const a = t * 6 + k * 2.1; this.spr('dot', RX + f.x + Math.cos(a) * 6, y - 3 + Math.sin(a) * 2, { tint: [1, 1, 0.6], glow: 0.8 }) }
       if (f.burnT > 0 && Math.random() < dt * 20) this.part({ x: RX + f.x + rand(-4, 4), y: y + rand(0, q.h), vy: rand(-30, -10), g: 0, c: [1, 0.55, 0.2], glow: 0.9, life: rand(0.2, 0.5) })
       if (boss) {
@@ -726,7 +738,7 @@ export class Renderer {
           for (let b = 0; b < 4; b++) this.spr('dot', x + 14, y + 12 + Math.floor(Math.random() * 16), { w: 22, h: 1, tint: [1, 0.35 + 0.65 * k, 0.4 + 0.6 * k], glow: 0.9, a: 0.4 + k * 0.6 })
           const open = f.wind <= M.BIG.window, rad = 10 + 46 * (f.wind / M.BIG.wind), cx = RX + f.x, cy = y + 22
           for (let n = 0; n < 36; n++) { const a = (n / 36) * 6.283 + t; this.spr('dot', cx + Math.cos(a) * rad, cy + Math.sin(a) * rad * 0.8, { w: open ? 2 : 1, h: open ? 2 : 1, tint: open ? [1, 1, 1] : [1, 0.25, 0.3], glow: 1 }) }
-          this.light(cx, cy, 70 + 40 * k, open ? [1, 1, 1] : [1, 0.2, 0.25], 0.6 + k)
+          this.light(cx, cy, 70 + 40 * k, open ? [1, 1, 1] : [1, 0.2, 0.25], 0.35 + k * 0.4)
         }
       }
     }
@@ -743,9 +755,9 @@ export class Renderer {
     if (moving && Math.sin(t * 14) > 0) hy -= 1
     const first = r.foes.length ? r.foes.reduce((a, b) => (a.x < b.x ? a : b)) : null
     const f = v.anim > 0 ? 2 : first && first.x - r.x <= M.STYLE[r.style].range && r.swing < 0.25 ? 1 : 0
-    if (r.phase === 'lost') { this.hero(hx, hy + 2, 0, r.style, m.worn, { a: 0.6 }); if (Math.random() < dt * 4) this.sparks(hx + 12, hy + 10, [0.5, 0.9, 1], 3) }
-    else this.hero(hx, hy, f, r.style, m.worn, { glow: r.frenzy > 0 ? 0.25 : 0 })
-    this.light(hx + 12, hy + 10, 46, [0.5, 0.95, 1.05], 0.55)
+    if (r.phase === 'lost') { this.hero(hx, hy + 2, 0, r.style, this.looks(m), { a: 0.6 }); if (Math.random() < dt * 4) this.sparks(hx + 12, hy + 10, [0.5, 0.9, 1], 3) }
+    else this.hero(hx, hy, f, r.style, this.looks(m), { glow: r.frenzy > 0 ? 0.25 : 0, dim: r.foes.some((q) => q.kind === 'murmur' && q.x - r.x < 60) ? 0.5 : 0.68 })
+    this.light(hx + 12, hy + 10, 46, [0.5, 0.95, 1.05], 0.2)
     if (r.shield > 0) for (let n = 0; n < 28; n++) { const a = (n / 28) * 6.283 + t * 2; this.spr('dot', hx + 12 + Math.cos(a) * 14, hy + 12 + Math.sin(a) * 14, { tint: [0.45, 0.75, 1.2], glow: 0.8, a: 0.6 }) }
     if (r.frenzy > 0 && Math.random() < dt * 30) this.part({ x: hx + 12 + rand(-6, 6), y: hy + rand(4, 22), vy: rand(-30, -10), g: 0, c: [1, 0.3, 0.2], glow: 0.9, life: 0.4 })
     if (r.mark > 0) this.spr('dot', hx + 11, hy - 3, { w: 3, h: 2, tint: [1, 0.85, 0.4], glow: 1 })
@@ -753,9 +765,12 @@ export class Renderer {
     // loot orbs: tap them before they fade
     for (const o of r.orbs) {
       if (o.life < 2 && Math.floor(t * 8) % 2) continue
-      const p = this.orbSpot(o), c = ORB_C[o.kind], z = o.kind === 'core' ? 5 : 3, y = p.y + Math.round(Math.sin(t * 3 + o.id) * 1.5)
-      this.spr('dot', p.x - (z >> 1), y - (z >> 1), { w: z, h: z, tint: c, glow: 1 })
-      this.spr('dot', p.x, y, { glow: 1 })
+      const p = this.orbSpot(o), c = o.item ? TIER_C[o.item.tier] : ORB_C[o.kind], z = o.kind === 'core' ? 5 : 3, y = p.y + Math.round(Math.sin(t * 3 + o.id) * 1.5)
+      if (o.item) { // gear lies there as itself, under a beam in its tier's colour
+        const b = 16 + 12 * o.item.tier
+        for (let n = 0; n < b; n++) this.spr('dot', p.x - (o.item.tier > 2 ? 1 : 0), y - 10 - n, { w: o.item.tier > 2 ? 3 : 1, tint: c, glow: 0.8, a: (1 - n / b) * 0.7 })
+        this.spr(M.iconOf(o.item.base), p.x - 10, y - 13, { em: 0.6 })
+      } else { this.spr('dot', p.x - (z >> 1), y - (z >> 1), { w: z, h: z, tint: c, glow: 1 }); this.spr('dot', p.x, y, { glow: 1 }) }
       const u = (t * 0.8 + o.id * 0.3) % 1
       for (let n = 0; n < 12; n++) { const a = (n / 12) * 6.283; this.spr('dot', p.x + Math.cos(a) * (5 + u * 7), y + Math.sin(a) * (5 + u * 7), { tint: c, glow: 0.7, a: 1 - u }) }
       this.light(p.x, y, 26, c, 0.9)
@@ -791,7 +806,7 @@ export class Renderer {
   private yard(dt: number, m: M.Mine) {
     const t = this.t
     if (!m.yard || this.risen.yard < 1) return
-    const x = PLACE.yard.x, h = M.hero(m, M.GEAR), on = m.focus === 'yard'
+    const x = PLACE.yard.x, h = M.hero(m), on = m.focus === 'yard'
     this.tube(x, 0, 120, 1, NEON.yard, 0.7 * this.dim.yard)
     this.light(x + 103, -76, 66, NEON.yard, 1.0); this.light(x + 96, -56, 46, [1, 0.9, 0.7], 0.3); this.light(x + 12, -6, 26, [1.2, 0.7, 0.3], 0.3); this.light(x + 45, -45, 22, [1.1, 0.8, 0.5], 0.25)
     this.panel('yard', m.bout / M.BOUT_SEC, NEON.yard, 'off')
@@ -819,7 +834,7 @@ export class Renderer {
       if (s.magic) { this.dummyHit = 1; for (let i = 0; i < 26; i++) { const a = rand(0, 6.283), v = rand(15, 80); this.part({ x: s.tx, y: s.ty, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 15, c: Math.random() < 0.3 ? [1, 1, 1] : [0.7, 0.45, 1], glow: 0.9, life: rand(0.25, 0.7) }) } } else this.sparks(s.tx, s.ty, [1, 0.75, 0.4], 8)
       return false
     })
-    if (!away) this.hero(hx, -22 + (broken ? 1 : 0), f, style, m.worn, { a: broken ? 0.75 : 1 })
+    if (!away) this.hero(hx, -22 + (broken ? 1 : 0), f, style, this.looks(m), { a: broken ? 0.75 : 1 })
     if (!away && broken && Math.random() < dt * 3) this.sparks(hx + 12, -14, [0.5, 0.9, 1], 4)
     this.light(hx + 12, -14, 18, [0.5, 0.95, 1.05], 0.25)
   }

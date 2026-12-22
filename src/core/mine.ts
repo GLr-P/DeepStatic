@@ -8,10 +8,12 @@ import { BASKET, baskets, CROPS, cropPrice, FUEL, type Land, loadLand, meatPrice
 export * from './land'
 import { FINDS, fx, gain, level, pace, PERKS, PLACES, roll, seek, totalLevel, XP_AT } from './skills'
 export * from './skills'
-import { loadHero, newHero, type Slot, type Stat, type Style, type Attr, type Train, workYard } from './hero'
+import { loadHero, newHero, wear, type Slot, type Stat, type Style, type Attr, type Train, workYard } from './hero'
 export * from './hero'
 import { loadRaidSave, newRaidSave, type RaidSave } from './raid'
 export * from './raid'
+import { craftItem, type Item, loadBag, stow } from './loot'
+export * from './loot'
 
 export interface Gem { id: number; x: number; y: number; kind: number; age: number }
 export type Place = 'drill' | Building
@@ -82,7 +84,7 @@ export const WARES: Ware[] = [
 ]
 /** Goods from this one on need the forester's wood. */
 export const WOOD_WARES = 6
-/** Your own gear: never sold, one of each. */
+/** Your own gear: never sold. Each one made is its own item with its own rolls (loot.ts). */
 /** What a piece does on the hero: its slot, and what it adds. */
 export interface GearStat { slot: Slot; atk?: number; def?: number; hp?: number; style?: Style; attr?: Partial<Record<Attr, number>> }
 export interface Gear extends Recipe { kind: 'Tool' | 'Weapon' | 'Head' | 'Body' | 'Feet' | 'Hands' | 'Legs' | 'Back' | 'Charm' | 'Ring'; stat: GearStat }
@@ -145,7 +147,9 @@ export interface Mine extends Land {
   smelt: number; craft: number
   /** The weaponsmith: the order in work, things on the rack for sale, and how many of each you kept. */
   job: Job | null; goods: number[]; own: number[]
-  /** The hero: gear worn in each slot (index into GEAR, -1 empty), combat XP, the stat the yard trains, seconds into a bout. */
+  /** Items held (worn ones too), the next item's number, and scrap from broken-down gear. */
+  bag: Item[]; nextItem: number; scrap: number
+  /** The hero: the item worn in each slot (its id, -1 empty), combat XP, the stat the yard trains, seconds into a bout. */
   worn: Record<Slot, number>; cxp: Record<Stat, number>; train: Train; bout: number
   /** Raids: boss cores, whether the hero needs repair, and records. */
   raid: RaidSave
@@ -153,7 +157,7 @@ export interface Mine extends Land {
   /** Upgrade levels bought. */
   up: Record<UpgradeId, number>
 }
-export type Event = { type: 'wood'; x: number; n: number } | { type: 'crop'; x: number; k: number; n: number } | { type: 'meat'; n: number } | { type: 'seen'; building: Building } | { type: 'gem'; gem: Gem } | { type: 'static' } | { type: 'worm'; gem: Gem } | { type: 'bar' } | { type: 'drop' } | { type: 'ring'; kind: number } | { type: 'gear'; gear: number; keep: boolean } | { type: 'sale'; x: number; paid: number } | { type: 'level'; at: Place; level: number } | { type: 'find'; k: number; n: number } | { type: 'stat'; stat: Stat; level: number }
+export type Event = { type: 'wood'; x: number; n: number } | { type: 'crop'; x: number; k: number; n: number } | { type: 'meat'; n: number } | { type: 'seen'; building: Building } | { type: 'gem'; gem: Gem } | { type: 'static' } | { type: 'worm'; gem: Gem } | { type: 'bar' } | { type: 'drop' } | { type: 'ring'; kind: number } | { type: 'gear'; gear: number; keep: boolean; item?: Item } | { type: 'sale'; x: number; paid: number } | { type: 'level'; at: Place; level: number } | { type: 'find'; k: number; n: number } | { type: 'stat'; stat: Stat; level: number }
 
 export const ORE_PER_SEC = 1
 /** Ore for each click on the drill. */
@@ -227,7 +231,7 @@ export const newMine = (): Mine => ({
   perks: Object.fromEntries(PLACES.map((p) => [p, PERKS[p].map(() => -1)])) as Record<Place, number[]>, finds: FINDS.map(() => 0), ring: 0, making: 0, ware: 0, wareOn: true, wait: null, worm: null,
   rings: [], smelt: -1, craft: -1,
   runner: { x: SPOT.forge, metal: 0, leg: 'load' }, customers: [], next: { jeweler: 3, armory: 3, farm: 3, butcher: 3 },
-  job: null, goods: [], own: GEAR.map(() => 0), ...newHero(), raid: newRaidSave(),
+  job: null, goods: [], own: GEAR.map(() => 0), bag: [], nextItem: 1, scrap: 0, ...newHero(), raid: newRaidSave(),
   up: { motor: 0, bit: 0, scanner: 0, sensor: 0, heat: 0, moulds: 0, rack: 0, cut: 0, hands: 0, counter: 0, anvil: 0, temper: 0, stand: 0, saw: 0, roots: 0, shed: 0, soil: 0, seed: 0, silo: 0, pen: 0, blade: 0, cold: 0 },
 })
 export const perSec = (m: Mine) => ORE_PER_SEC * 1.15 ** m.up.motor * METALS[m.vein].rate * pace(m, 'drill')
@@ -273,7 +277,7 @@ export function buyUpgrade(m: Mine, id: UpgradeId): boolean {
 export function loadMine(raw: unknown): Mine {
   const m = newMine()
   if (!raw || typeof raw !== 'object') return m
-  const r = raw as Record<string, unknown>
+  const r = { ...(raw as Record<string, unknown>) }
   const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : d)
   // one number each before there were four metals
   const each = (v: unknown, top = Infinity) => METALS.map((_, i) => Math.min(top, num(Array.isArray(v) ? v[i] : i ? 0 : v)))
@@ -309,7 +313,8 @@ export function loadMine(raw: unknown): Mine {
   }
   m.goods = (Array.isArray(r.goods) ? r.goods.slice(0, maxGoods(m)) : []).map((k) => Math.floor(num(k)) % WARES.length)
   m.own = GEAR.map((_, i) => Math.floor(num(Array.isArray(r.own) ? r.own[i] : 0)))
-  loadHero(m, r, GEAR)
+  loadBag(m, r)
+  loadHero(m, r)
   m.raid = loadRaidSave(r.raid)
   const job = r.job as Job | null | undefined
   const pick = (v: unknown, list: unknown[]) => Math.min(list.length - 1, Math.floor(num(v)))
@@ -436,9 +441,10 @@ function work(m: Mine, dt: number, rnd: () => number, ev: Event[]) {
     m.job = null
     m.st.gear++
     gain(m, 'armory', FETCH_SEC + GEAR_SEC * (pieceBars({ gear, keep, t: 0 }) ?? 2) + (keep ? 40 : WARES[gear].price / 20), ev)
-    if (keep) m.own[gear]++; else { m.goods.push(gear); if (m.goods.length < maxGoods(m) && roll(fx(m, 'armory', 'double'), rnd)) m.goods.push(gear) }
+    let item: Item | undefined
+    if (keep) { m.own[gear]++; item = craftItem(m, gear, rnd); if (!stow(m, item) && m.worn[GEAR[gear].stat.slot] < 0) wear(m, item.id) } else { m.goods.push(gear); if (m.goods.length < maxGoods(m) && roll(fx(m, 'armory', 'double'), rnd)) m.goods.push(gear) }
     if (m.wait !== null) { m.job = { gear: m.wait, keep: true, t: 0 }; m.wait = null }
-    ev.push({ type: 'gear', gear, keep })
+    ev.push({ type: 'gear', gear, keep, item })
   }
   if (m.armory && m.wareOn && wareState(m) === 'ok') { if (!roll(fx(m, 'armory', 'save'), rnd)) pay(m, WARES[m.ware]); m.job = { gear: m.ware, keep: false, t: 0 } }
   if (m.armory) serve(m, 'armory', dt, rnd, ev)
@@ -583,8 +589,7 @@ export function wareState(m: Mine): 'ok' | 'busy' | 'full' | 'need' | 'locked' {
   return affords(m, WARES[m.ware]) ? 'ok' : 'need'
 }
 /** Why you can't order this piece for yourself, or 'ok'. */
-export function gearState(m: Mine, g: number): 'ok' | 'have' | 'busy' | 'need' | 'locked' {
-  if (m.own[g] || m.wait === g || (m.job?.keep && m.job.gear === g)) return m.own[g] ? 'have' : 'busy'
+export function gearState(m: Mine, g: number): 'ok' | 'busy' | 'need' | 'locked' {
   if (!gearOpen(m, g)) return 'locked'
   if (m.wait !== null || m.job?.keep) return 'busy'
   return affords(m, GEAR[g]) ? 'ok' : 'need'

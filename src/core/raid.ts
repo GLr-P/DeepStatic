@@ -1,6 +1,7 @@
 // Raids: the hero drops down the shaft into the cave and fights the Static. Only while playing; the town keeps running.
 // A run is waves, a boon to pick after each, then a boss. Part of core/mine.ts (re-exported there).
-import type { Gear, Mine } from './mine'
+import type { Mine } from './mine'
+import { dropItem, type Item, mods, type Mods, type QuirkId, stow, takeBars } from './loot'
 import { ATTRS, hero, HEALTH_SHARE, statLevel, type Attr, type Stat, type Style } from './hero'
 import { MAX_LEVEL, XP_AT } from './skills'
 
@@ -14,9 +15,9 @@ export const FOE: Record<FoeKind, FoeDef> = {
   wisp: { name: 'Wisp', hp: 24, atk: 4, speed: 24, range: 72, rate: 2.4, xp: 10, orb: 0.4, armour: 0 },
   murmur: { name: 'The Murmur', hp: 420, atk: 6, speed: 10, range: 24, rate: 2.2, xp: 140, orb: 1, armour: 1 },
 }
-export interface Zone { name: string; text: string; power: number; waves: [FoeKind, number][][]; boss: FoeKind; scale: number }
+export interface Zone { name: string; text: string; power: number; waves: [FoeKind, number][][]; boss: FoeKind; scale: number; lv: number }
 export const ZONES: Zone[] = [{
-  name: 'The Hollow', text: 'The glowing cave under the town. Static leaks out of a tear in the rock.', power: 35, boss: 'murmur', scale: 1,
+  name: 'The Hollow', text: 'The glowing cave under the town. Static leaks out of a tear in the rock.', power: 35, boss: 'murmur', scale: 1, lv: 1,
   waves: [[['mote', 4]], [['mote', 5], ['shard', 1]], [['mote', 3], ['wisp', 2], ['shard', 1]], [['mote', 4], ['shard', 2], ['wisp', 2]]],
 }]
 /** The boss's big hit: every few seconds it winds up; tap in the last part of the wind-up to parry. */
@@ -62,16 +63,18 @@ export const BOON: Record<BoonId, { name: string; text: string; attr?: Attr; onc
   over: { name: 'Overcharge', text: 'Abilities 40% stronger' },
 }
 
-export type OrbKind = 'cash' | 'gems' | 'static' | 'core'
+export type OrbKind = 'cash' | 'gems' | 'static' | 'core' | 'gear'
+/** Chance that a fallen foe drops gear, that the boss drops a second piece, and how much better boss drops are. */
+export const GEAR_DROP = { foe: 0.045, second: 0.4, bossLuck: 0.8 }
 export interface Foe { id: number; kind: FoeKind; x: number; hp: number; max: number; cd: number; stun: number; burn: number; burnT: number; wind: number; big: number; summoned: boolean; hurt: number }
-export interface Orb { id: number; x: number; kind: OrbKind; n: number; life: number }
+export interface Orb { id: number; x: number; kind: OrbKind; n: number; life: number; item?: Item }
 interface Fly { t: number; to: number; dmg: number; crit: boolean; splash: boolean }
-export interface Loot { cash: number; gems: number; static: number; cores: number }
+export interface Loot { cash: number; gems: number; static: number; cores: number; items: Item[] }
 export type Phase = 'drop' | 'fight' | 'boon' | 'boss' | 'won' | 'lost'
 
 export interface Run {
   zone: number; phase: Phase; t: number; wave: number; queue: FoeKind[]; spawnT: number; clearT: number; endT: number
-  atk: number; def: number; max: number; hp: number; style: Style; attr: Record<Attr, number>; title: string
+  atk: number; def: number; max: number; hp: number; style: Style; attr: Record<Attr, number>; title: string; mods: Mods
   x: number; swing: number; acts: [Ability, Ability]; charge: [number, number]; auto: boolean; parryLock: number
   shield: number; frenzy: number; mark: number; turret: number; turretT: number
   foes: Foe[]; orbs: Orb[]; flies: Fly[]; boons: Partial<Record<BoonId, number>>; offer: BoonId[]
@@ -103,7 +106,7 @@ export const REPAIR_BARS = 4
 export const canRepair = (m: Mine) => m.raid.broken && m.bars.reduce((s, b) => s + b, 0) >= REPAIR_BARS
 export function repair(m: Mine): boolean {
   if (!canRepair(m)) return false
-  for (let left = REPAIR_BARS; left > 0; left--) { const i = m.bars.indexOf(Math.max(...m.bars)); m.bars[i]-- }
+  takeBars(m, REPAIR_BARS)
   m.raid.broken = false
   return true
 }
@@ -115,26 +118,28 @@ export function abilities(style: Style, attr: Record<Attr, number>): [Ability, A
   const top = [...ATTRS].sort((a, b) => attr[b] - attr[a] || ATTRS.indexOf(a) - ATTRS.indexOf(b))[0]
   return [STYLE_ABILITY[style], attr[top] >= 2 ? PATH_ABILITY[top] : 'second']
 }
-export function startRaid(m: Mine, gear: readonly Gear[], zone = 0): Run | null {
+export function startRaid(m: Mine, zone = 0): Run | null {
   if (!canRaid(m)) return null
-  const h = hero(m, gear)
+  const h = hero(m)
   return {
     zone, phase: 'drop', t: 0, wave: 0, queue: [], spawnT: 0, clearT: -1, endT: -1,
-    atk: h.atk, def: h.def, max: h.hp, hp: h.hp, style: h.style, attr: h.attr, title: h.title,
+    atk: h.atk, def: h.def, max: h.hp, hp: h.hp, style: h.style, attr: h.attr, title: h.title, mods: { ...mods(m) },
     x: ARENA.hero, swing: 0.5, acts: abilities(h.style, h.attr), charge: [0.5, 0.3], auto: false, parryLock: 0,
     shield: 0, frenzy: 0, mark: 0, turret: 0, turretT: 0,
-    foes: [], orbs: [], flies: [], boons: {}, offer: [], pot: { cash: 0, gems: 0, static: 0, cores: 0 }, kills: 0, parries: 0, nextId: 1, ate: 0,
+    foes: [], orbs: [], flies: [], boons: {}, offer: [], pot: { cash: 0, gems: 0, static: 0, cores: 0, items: [] }, kills: 0, parries: 0, nextId: 1, ate: 0,
   }
 }
 const boon = (r: Run, b: BoonId) => r.boons[b] ?? 0
-export const critChance = (r: Run) => Math.min(0.75, 0.05 + 0.01 * r.attr.precision + 0.12 * boon(r, 'keen'))
-const blockChance = (r: Run) => Math.min(0.3, 0.01 * r.attr.guard)
+const quirk = (r: Run, q: QuirkId) => r.mods[q] ?? 0
+export const critChance = (r: Run) => Math.min(0.75, 0.05 + 0.01 * r.attr.precision + 0.12 * boon(r, 'keen') + quirk(r, 'crit'))
+const blockChance = (r: Run) => Math.min(0.4, 0.01 * r.attr.guard + quirk(r, 'block'))
 const near = (r: Run) => [...r.foes].sort((a, b) => a.x - b.x)
 /** Waves in the zone, plus the boss. */
 export const rounds = (r: Run) => ZONES[r.zone].waves.length + 1
 
 function startWave(r: Run, w: number, ev: RaidEvent[]) {
   r.wave = w; r.phase = 'fight'; r.spawnT = 0.4; r.clearT = -1
+  r.shield = Math.max(r.shield, r.max * quirk(r, 'ward'))
   r.queue = ZONES[r.zone].waves[w].flatMap(([k, n]) => Array<FoeKind>(n).fill(k))
   // shuffle-free but mixed: alternate kinds so a wave doesn't arrive as one clump of the same thing
   r.queue.sort((a, b) => FOE[a].hp - FOE[b].hp).reverse()
@@ -151,10 +156,12 @@ function roll(r: Run, mult: number, rnd: () => number, force = false) {
 }
 function hit(r: Run, f: Foe, dmg: number, crit: boolean, ev: RaidEvent[]) {
   if (f.hp <= 0) return
-  const d = Math.max(1, dmg - FOE[f.kind].armour)
+  const more = 1 + (f.hp >= f.max ? quirk(r, 'opener') : 0) + (f.kind === ZONES[r.zone].boss ? quirk(r, 'bane') : 0) + (f.hp < f.max / 3 ? quirk(r, 'execute') : 0)
+  const d = Math.max(1, Math.round(dmg * more) - FOE[f.kind].armour)
   f.hp -= d; f.hurt = 1
-  if (boon(r, 'burn')) { f.burn += d * 0.3 * boon(r, 'burn'); f.burnT = 3 }
-  const steal = d * (0.006 * r.attr.might + 0.06 * boon(r, 'leech'))
+  const burn = 0.3 * boon(r, 'burn') + quirk(r, 'burn')
+  if (burn) { f.burn += d * burn; f.burnT = 3 }
+  const steal = d * (0.006 * r.attr.might + 0.06 * boon(r, 'leech') + quirk(r, 'leech'))
   r.hp = Math.min(r.max, r.hp + steal)
   ev.push({ type: 'hit', id: f.id, x: f.x, dmg: d, crit, kind: f.kind })
 }
@@ -165,16 +172,18 @@ function strike(r: Run, mult: number, rnd: () => number) {
   return roll(r, mult, rnd, force)
 }
 function hurt(r: Run, base: number, rnd: () => number, ev: RaidEvent[], from: number, f?: Foe) {
-  if (rnd() < 0.1 * Math.min(3, boon(r, 'dodge'))) { ev.push({ type: 'hurt', dmg: 0, blocked: false, dodged: true, from }); return }
+  if (rnd() < Math.min(0.5, 0.1 * Math.min(3, boon(r, 'dodge')) + quirk(r, 'dodge'))) { ev.push({ type: 'hurt', dmg: 0, blocked: false, dodged: true, from }); return }
   if (rnd() < blockChance(r)) { ev.push({ type: 'hurt', dmg: 0, blocked: true, dodged: false, from }); return }
   let dmg = Math.max(1, Math.round(base * STYLE[r.style].taken * (30 / (30 + r.def)) * (0.9 + rnd() * 0.2)))
   const soak = Math.min(r.shield, dmg)
   r.shield -= soak; dmg -= soak
   r.hp -= dmg
-  if (f && boon(r, 'thorns')) { f.hp -= 3 + Math.round(r.def / 2) * boon(r, 'thorns'); f.hurt = 1 }
+  const spikes = (boon(r, 'thorns') ? 3 + Math.round(r.def / 2) * boon(r, 'thorns') : 0) + Math.round(r.def * quirk(r, 'thorns'))
+  if (f && spikes) { f.hp -= spikes; f.hurt = 1 }
   ev.push({ type: 'hurt', dmg: dmg + soak, blocked: false, dodged: false, from })
 }
 function award(r: Run, m: Mine, xp: number, ev: RaidEvent[]) {
+  xp *= 1 + quirk(r, 'scholar')
   for (const [s, n] of [[r.style, xp], ['defence', xp * 0.4], ['health', xp * HEALTH_SHARE]] as [Stat, number][]) {
     const before = statLevel(m, s)
     m.cxp[s] = Math.min(XP_AT[MAX_LEVEL], m.cxp[s] + n)
@@ -182,8 +191,8 @@ function award(r: Run, m: Mine, xp: number, ev: RaidEvent[]) {
     if (now > before) ev.push({ type: 'stat', stat: s, level: now })
   }
 }
-function drop(r: Run, x: number, kind: OrbKind, n: number, ev: RaidEvent[]) {
-  const o: Orb = { id: r.nextId++, x: Math.max(r.x + 8, Math.min(ARENA.spawn - 8, x)), kind, n, life: kind === 'core' ? 99 : 8 }
+function drop(r: Run, x: number, kind: OrbKind, n: number, ev: RaidEvent[], item?: Item) {
+  const o: Orb = { id: r.nextId++, x: Math.max(r.x + 8, Math.min(ARENA.spawn - 8, x)), kind, n, life: kind === 'core' || kind === 'gear' ? 999 : 8, item }
   r.orbs.push(o); ev.push({ type: 'orb', orb: o })
 }
 function orbFor(r: Run, x: number, rnd: () => number, ev: RaidEvent[]) {
@@ -197,9 +206,9 @@ export function grab(r: Run, id: number, ev: RaidEvent[] = []): boolean {
   const o = r.orbs.find((q) => q.id === id)
   if (!o || r.phase === 'lost') return false
   r.orbs = r.orbs.filter((q) => q !== o)
-  const more = o.kind === 'cash' || o.kind === 'gems' ? 1 + 0.5 * boon(r, 'greed') : 1
-  const k = o.kind === 'cash' ? 'cash' : o.kind === 'gems' ? 'gems' : o.kind === 'static' ? 'static' : 'cores'
-  r.pot[k] += Math.round(o.n * more)
+  const more = o.kind === 'cash' || o.kind === 'gems' ? 1 + 0.5 * boon(r, 'greed') + quirk(r, 'greed') : 1
+  if (o.item) r.pot.items.push(o.item)
+  else r.pot[o.kind === 'cash' ? 'cash' : o.kind === 'gems' ? 'gems' : o.kind === 'static' ? 'static' : 'cores'] += Math.round(o.n * more)
   ev.push({ type: 'grab', orb: o })
   return true
 }
@@ -233,6 +242,7 @@ export function parry(r: Run, rnd: () => number, ev: RaidEvent[]): boolean {
   const s = strike(r, 4, rnd)
   hit(r, b, s.dmg, true, ev)
   r.parries++
+  r.hp = Math.min(r.max, r.hp + r.max * quirk(r, 'riposte'))
   ev.push({ type: 'parry', ok: true, x: b.x })
   return true
 }
@@ -272,16 +282,16 @@ export function stepRaid(r: Run, m: Mine, dt: number, rnd: () => number, ev: Rai
   r.spawnT -= dt
   if (r.queue.length && r.spawnT <= 0) { spawn(r, r.queue.shift()!); r.spawnT = r.phase === 'boss' ? 0.5 : 1.1 }
   // the hero: regen, buffs, charging abilities
-  r.hp = Math.min(r.max, r.hp + 0.15 * r.attr.vigour * dt)
+  r.hp = Math.min(r.max, r.hp + (0.15 * r.attr.vigour + r.max * quirk(r, 'regen')) * dt)
   r.frenzy = Math.max(0, r.frenzy - dt); r.parryLock = Math.max(0, r.parryLock - dt)
-  for (const i of [0, 1] as const) r.charge[i] = Math.min(1, r.charge[i] + (dt / ABILITY[r.acts[i]].cd) * (1 + 0.35 * boon(r, 'focus')))
+  for (const i of [0, 1] as const) r.charge[i] = Math.min(1, r.charge[i] + (dt / ABILITY[r.acts[i]].cd) * (1 + 0.35 * boon(r, 'focus') + quirk(r, 'haste')))
   if (r.auto) for (const i of [0, 1] as const) {
     const a = r.acts[i], heal = a === 'mend' || a === 'second'
     if (r.charge[i] >= 1 && r.foes.length && (!heal || r.hp < r.max * 0.6)) cast(r, i, rnd, ev, AUTO_POWER)
   }
   const list = near(r), first = list[0], reach = STYLE[r.style].range
   if (first && first.x - r.x > reach && r.x < ARENA.far) r.x = Math.min(ARENA.far, r.x + HERO_SPEED * dt)
-  r.swing -= dt * 1.2 ** boon(r, 'quick') * (r.frenzy > 0 ? 2 : 1)
+  r.swing -= dt * 1.2 ** boon(r, 'quick') * (1 + quirk(r, 'swift')) * (r.frenzy > 0 ? 2 : 1)
   if (first && first.x - r.x <= reach && r.swing <= 0) {
     r.swing = STYLE[r.style].rate
     const s = strike(r, 1, rnd), travel = r.style === 'melee' ? 0 : (first.x - r.x) / (r.style === 'ranged' ? 280 : 190)
@@ -334,7 +344,10 @@ export function stepRaid(r: Run, m: Mine, dt: number, rnd: () => number, ev: Rai
     if (f.kind === ZONES[r.zone].boss) {
       for (let k = 0; k < 6; k++) orbFor(r, f.x - 30 + k * 10, rnd, ev)
       drop(r, f.x, 'core', 1, ev)
-    } else if (rnd() < FOE[f.kind].orb) orbFor(r, f.x, rnd, ev)
+      const luck = GEAR_DROP.bossLuck + quirk(r, 'luck')
+      for (let k = rnd() < GEAR_DROP.second ? 2 : 1; k > 0; k--) drop(r, f.x - 12 * k, 'gear', 1, ev, dropItem(m, ZONES[r.zone].lv, luck, rnd))
+    } else if (rnd() < GEAR_DROP.foe) drop(r, f.x, 'gear', 1, ev, dropItem(m, ZONES[r.zone].lv, quirk(r, 'luck'), rnd))
+    else if (rnd() < FOE[f.kind].orb) orbFor(r, f.x, rnd, ev)
   }
   r.foes = r.foes.filter((q) => q.hp > 0)
   // orbs: they fade unless grabbed (the magnet pulls them in)
@@ -349,7 +362,7 @@ export function stepRaid(r: Run, m: Mine, dt: number, rnd: () => number, ev: Rai
   // a wave is clear: the hero eats if hurt, walks back, then picks a boon
   if (r.clearT < 0) {
     r.clearT = 0
-    if (m.meat > 0 && r.hp < r.max * 0.9) { m.meat--; r.ate++; const heal = Math.round(r.max * 0.3); r.hp = Math.min(r.max, r.hp + heal); ev.push({ type: 'eat', heal }) }
+    if (m.meat > 0 && r.hp < r.max * 0.9) { m.meat--; r.ate++; const heal = Math.round(r.max * 0.3 * (1 + quirk(r, 'feast'))); r.hp = Math.min(r.max, r.hp + heal); ev.push({ type: 'eat', heal }) }
   }
   r.clearT += dt
   if (r.x > ARENA.hero) r.x = Math.max(ARENA.hero, r.x - HERO_SPEED * dt)
@@ -362,9 +375,10 @@ export function finish(r: Run, m: Mine): Loot {
   m.raid.runs++
   // rounds reached: 1 for the first wave, rounds(r) for the boss
   m.raid.best = Math.max(m.raid.best, r.phase === 'drop' ? 0 : r.wave + 1)
-  if (lost) { m.raid.broken = true; return { cash: 0, gems: 0, static: 0, cores: 0 } }
+  if (lost) { m.raid.broken = true; return { cash: 0, gems: 0, static: 0, cores: 0, items: [] } }
   for (const o of [...r.orbs]) grab(r, o.id)
   m.money += r.pot.cash; m.gems += r.pot.gems; m.rare += r.pot.static; m.raid.cores += r.pot.cores
+  for (const i of r.pot.items) stow(m, i)
   if (won) m.raid.clears++
   return r.pot
 }
