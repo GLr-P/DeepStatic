@@ -35,6 +35,7 @@ const FX_ICON: Partial<Record<M.FxId, string>> = {
   might: 'axe', arcana: 'gem', tech: 'gear', precision: 'eye', vigour: 'leaf', guard: 'shield', atk: 'sword', def: 'shield', hp: 'heart', hpp: 'heart', crush: 'hammer', leech: 'drop', find: 'star', swift: 'sword',
   execute: 'skull', haste: 'bolt', burn: 'flame', echo: 'up', gems: 'gem', static: 'bolt', dodge: 'boot', foreman: 'clock', sentry: 'turret', crit: 'eye', cruel: 'skull', bane: 'skull', feast: 'meat', luck: 'star', opener: 'arrow',
   regen: 'heart', xp: 'up', offline: 'clock', overheal: 'heart', block: 'shield', thorns: 'spikes', ward: 'shield', bulk: 'shield', crew: 'house', price: 'coin', arc: 'bolt', over: 'up', ricochet: 'arrow', bark: 'tree', counter: 'spikes',
+  spree: 'skull', primed: 'bolt', calm: 'eye', sturdy: 'shield', stay: 'flame', blaze: 'flame', tap: 'drill', store: 'house', sale: 'coin', lab: 'star', smith: 'anvil', scrap: 'gear', slots: 'house', greed: 'coin', soft: 'shield',
   'at-forester': 'tree', 'at-jeweler': 'ring', 'at-drill': 'drill', 'at-butcher': 'meat', 'at-farm': 'leaf', 'at-forge': 'anvil', 'at-armory': 'hammer',
 }
 const R: Record<M.NodeKind, number> = { core: 13, small: 8, notable: 11, hybrid: 11, key: 15 }
@@ -60,7 +61,7 @@ export function treePage(d: Deps) {
     threads.push({ a, b, pts })
   }))
   // ---------------------------------------------------------------- the still part: rock, hairs, threads, buds
-  const HALF = 250, still = document.createElement('canvas'), sg = still.getContext('2d')!, rock = document.createElement('canvas'), rg = rock.getContext('2d')!
+  const HALF = 385, still = document.createElement('canvas'), sg = still.getContext('2d')!, rock = document.createElement('canvas'), rg = rock.getContext('2d')!
   still.width = still.height = rock.width = rock.height = HALF * 2
   {
     const im = rg.createImageData(HALF * 2, HALF * 2)
@@ -70,7 +71,7 @@ export function treePage(d: Deps) {
       let turn = (Math.atan2(wy, wx) * 180) / Math.PI + 90
       turn = ((turn % 360) + 360) % 360
       const k = Math.round(turn / 60) % 6, off = Math.abs(((turn + 30) % 60) - 30) / 30, c = PATH_C[M.RING[k]]
-      const lit = Math.max(0, 1 - Math.abs(r - 135) / 130) * (1 - off * 0.75) * 0.17, bay = ((x & 1) * 2 + (y & 1) * 3 - (x & 1) * (y & 1) * 4) / 4 - 0.5
+      const lit = Math.max(0, 1 - Math.abs(r - 200) / 200) * (1 - off * 0.75) * 0.17, bay = ((x & 1) * 2 + (y & 1) * 3 - (x & 1) * (y & 1) * 4) / 4 - 0.5
       const q = Math.max(0, Math.round((lit * 60 + bay * 0.9)) / 60), grain = 0.9 + hash(Math.floor(x / 3) * 57 + Math.floor(y / 2) * 131) * 0.2, edge = Math.max(0, Math.min(1, (HALF - r) / 50))
       im.data[i] = (17 + c[0] * q) * grain; im.data[i + 1] = (15 + c[1] * q) * grain; im.data[i + 2] = (24 + c[2] * q) * grain; im.data[i + 3] = 255
       if (edge < 1 && hash(x * 13 + y * 7) > edge) { im.data[i] = 17; im.data[i + 1] = 15; im.data[i + 2] = 24 }
@@ -128,13 +129,13 @@ export function treePage(d: Deps) {
       if (have) { const r = R[n.kind] + 9, h = sg.createRadialGradient(X, Y, 4, X, Y, r); h.addColorStop(0, css(colour(n), 1, 0.5)); h.addColorStop(1, css(colour(n), 1, 0)); sg.fillStyle = h; sg.fillRect(X - r, Y - r, r * 2, r * 2) }
       bud(sg, n, X, Y, have, near)
     }
-    M.RING.forEach((p, k) => { const a = ((k * 60 - 90) * Math.PI) / 180, r = k % 3 === 0 ? 229 : 226; text(sg, M.ATTR[p].name, HALF + Math.cos(a) * r, HALF + Math.sin(a) * r - 4 + (k === 1 || k === 5 ? -10 : k === 2 || k === 4 ? 10 : 0), css(PATH_C[p], 0.9)) })
+    M.RING.forEach((p, k) => { const a = ((k * 60 - 90) * Math.PI) / 180, r = k % 3 === 0 ? 347 : 352; text(sg, M.ATTR[p].name, HALF + Math.cos(a) * r, HALF + Math.sin(a) * r - 4 + (k === 1 || k === 5 ? -10 : k === 2 || k === 4 ? 10 : 0), css(PATH_C[p], 0.9)) })
   }
   // ---------------------------------------------------------------- the view
   let px = 2, cam = { x: 0, y: 0 }, pick: string | null = null, on = false, key = '', burst: { n: M.TreeNode; t: number } | null = null
   const W = () => cv.width, H = () => cv.height
   function size() { cv.width = Math.ceil(box.clientWidth / px); cv.height = Math.ceil(box.clientHeight / px); cv.style.width = `${cv.width * px}px`; cv.style.height = `${cv.height * px}px` }
-  const clamp = () => { cam.x = Math.max(-215, Math.min(215, cam.x)); cam.y = Math.max(-215, Math.min(215, cam.y)) }
+  const clamp = () => { cam.x = Math.max(-340, Math.min(340, cam.x)); cam.y = Math.max(-340, Math.min(340, cam.y)) }
   function zoom(to: number, cx = box.clientWidth / 2, cy = box.clientHeight / 2) {
     to = Math.max(1, Math.min(4, to))
     if (to === px) return
@@ -184,7 +185,7 @@ export function treePage(d: Deps) {
     const c = M.NODE_COST[n.kind], st = M.nodeState(m, n.id), fs = M.forgetState(m, n.id)
     const where = n.kind === 'core' ? '' : n.kind === 'hybrid' ? M.mixOf(n).map((p) => M.ATTR[p].name).join(' and ') : n.path ? M.ATTR[n.path].name : 'Town'
     if (n.kind === 'core') {
-      card.innerHTML = `<b>${n.name}</b><p>Everything grows from here. Every ${M.LEVELS_PER_TREE_POINT} skill levels, all buildings together, give a point.</p><dl><dt>Points</dt><dd>${left} of ${M.treePoints(m)} left</dd><dt>Static ore</dt><dd>${fmt(m.rare)}</dd><dt>Boss cores</dt><dd>${fmt(m.raid.cores)}</dd></dl>${m.tree.length ? `<button type="button" class="up sell" data-do="all" ${m.money < M.forgetAllCost(m) ? 'disabled' : ''}><b>Forget everything</b><small>$${fmt(M.forgetAllCost(m))}, gives back all points, ore and cores</small></button>` : ''}`
+      card.innerHTML = `<b>${n.name}</b><p>Everything grows from here. Every ${M.LEVELS_PER_TREE_POINT} skill levels, all buildings together, give a point. A boss beaten for the first time gives ${M.BOSS_POINTS}, and every ${M.FLOORS_PER_POINT} floors of the descent give one more.</p><dl><dt>Points</dt><dd>${left} of ${M.treePoints(m)} left</dd><dt>Static ore</dt><dd>${fmt(m.rare)}</dd><dt>Boss cores</dt><dd>${fmt(m.raid.cores)}</dd></dl>${m.tree.length ? `<button type="button" class="up sell" data-do="all" ${m.money < M.forgetAllCost(m) ? 'disabled' : ''}><b>Forget everything</b><small>$${fmt(M.forgetAllCost(m))}, gives back all points, ore and cores</small></button>` : ''}`
       return
     }
     const bit = (n: number, have: number, one: string, many = one) => (n ? `<i class="${st !== 'have' && have < n ? 'short' : ''}">${n} ${n === 1 ? one : many}</i>` : '')

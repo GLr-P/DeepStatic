@@ -46,7 +46,7 @@ export function heroPage(d: HeroDeps) {
       <div class="ibtns"><button type="button" class="up" data-do="${on ? 'off' : 'wear'}"><b>${on ? 'Take off' : 'Wear'}</b></button><button type="button" class="up sell" data-do="keep" aria-pressed="${i.keep}"><b>${i.keep ? 'Kept' : 'Keep'}</b></button></div>
       ${m.armory ? `<button type="button" class="up sell" data-do="plus" ${M.canPlus(m, i) ? '' : 'disabled'}><b>${i.plus >= M.MAX_PLUS ? 'Fully upgraded' : `Upgrade to +${i.plus + 1}`}</b><em>${i.plus >= M.MAX_PLUS || odds >= 1 ? '' : `${Math.round(odds * 100)}% chance`}</em><small>${i.plus >= M.MAX_PLUS ? 'As good as it gets' : price([['scrap', m.scrap, up.scrap], [up.bars > 1 ? 'ingots' : 'ingot', bars, up.bars], ['$', m.money, up.cash]])}</small></button>
       <button type="button" class="up sell" data-do="reroll" ${M.canReroll(m, i) ? '' : 'disabled'}><b>New quirk</b><small>${price([['scrap', m.scrap, re.scrap], ['static ore', m.rare, re.rare]])}</small></button>` : ''}
-      <button type="button" class="up sell" data-do="break" ${on || i.keep ? 'disabled' : ''}><b>Break down</b><small>${on ? 'Take it off first' : i.keep ? 'Marked to keep' : `Gives ${fmt(M.scrapFor(i))} scrap`}</small></button></div>`
+      <button type="button" class="up sell" data-do="break" ${on || i.keep ? 'disabled' : ''}><b>Break down</b><small>${on ? 'Take it off first' : i.keep ? 'Marked to keep' : `Gives ${fmt(M.scrapOf(m, i))} scrap`}</small></button></div>`
   }
   /** The set a piece belongs to, and which of its bonuses are on. */
   function setText(i: M.Item): string {

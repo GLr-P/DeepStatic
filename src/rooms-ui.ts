@@ -16,20 +16,20 @@ export function roomPages(d: Deps) {
   const { m } = d, lab = document.getElementById('p-lab')!, shop = document.getElementById('p-trade')!, town = document.getElementById('p-town')!
   let labKey = '', shopKey = '', townKey = ''
   const effects = (p: { fx: M.Project['fx'] }) => Object.entries(p.fx).map(([f, n]) => M.fxText(f as M.FxId, n)).join('. ')
-  const mins = (n: number) => (n < 60 ? `${n} min` : `${n / 60} h`)
+  const mins = (n: number) => (n < 60 ? `${n} min` : `${+(n / 60).toFixed(1)} h`)
   function updateLab() {
-    const now = JSON.stringify([m.done, m.project?.id, M.PROJECTS.map((p) => M.projectState(m, p) + priceText(m, p.cost))])
+    const now = JSON.stringify([m.done, M.mod(m, 'lab'), m.project?.id, M.PROJECTS.map((p) => M.projectState(m, p) + priceText(m, p.cost))])
     if (now !== labKey) {
       labKey = now
       const open = M.PROJECTS.filter((p) => ['ok', 'need', 'wait'].includes(M.projectState(m, p))), locked = M.PROJECTS.filter((p) => M.projectState(m, p) === 'locked'), done = M.PROJECTS.filter((p) => m.done.includes(p.id)), on = m.project && M.projectOf(m.project.id)!
       lab.innerHTML = (on ? `<h3>Working on</h3><div class="up skill busy"><b>${on.name}</b><em></em><small>${effects(on)}</small><i class="xpbar"><i></i></i></div>` : '<p class="hero-none">The lab is idle. Pick a project.</p>') +
-        (open.length ? `<h3>Projects</h3>${open.map((p) => `<button type="button" class="up proj" data-id="${p.id}" ${M.projectState(m, p) === 'ok' ? '' : 'disabled'}><b>${p.name}</b><em>${mins(p.minutes)}</em><small>${effects(p)}</small><small class="cost">${priceText(m, p.cost)}</small></button>`).join('')}` : '') +
+        (open.length ? `<h3>Projects</h3>${open.map((p) => `<button type="button" class="up proj" data-id="${p.id}" ${M.projectState(m, p) === 'ok' ? '' : 'disabled'}><b>${p.name}</b><em>${mins(Math.ceil(p.minutes / (1 + M.mod(m, 'lab'))))}</em><small>${effects(p)}</small><small class="cost">${priceText(m, p.cost)}</small></button>`).join('')}` : '') +
         (locked.length ? `<h3>Later</h3><ul class="sums">${locked.map((p) => `<li>${p.name}, after ${M.projectOf(p.after!)!.name}</li>`).join('')}</ul>` : '') +
         (done.length ? `<h3>Done</h3><ul class="sums">${done.map((p) => `<li><b>${p.name}</b> ${effects(p)}</li>`).join('')}</ul>` : '')
     }
     if (m.project) {
       const whole = M.projectOf(m.project.id)!.minutes * 60
-      lab.querySelector('.busy em')!.textContent = `${fmtTime(Math.ceil(m.project.left))} left`
+      lab.querySelector('.busy em')!.textContent = `${fmtTime(Math.ceil(m.project.left / (1 + M.mod(m, 'lab'))))} left`
       lab.querySelector<HTMLElement>('.busy .xpbar i')!.style.width = `${((1 - m.project.left / whole) * 100).toFixed(1)}%`
     }
   }

@@ -1,7 +1,7 @@
 // The town below: rooms carved beside the shaft (crew quarters, research lab, deep traders) and the Static beacon up on
 // the surface. Part of core/mine.ts (re-exported there).
 import type { Mine, Place } from './mine'
-import { craftLevel, type Item, newItem, refit, rollTier, stow, takeBars } from './loot'
+import { craftLevel, mod, type Item, newItem, refit, rollTier, stow, takeBars } from './loot'
 import { FINDS, totalLevel } from './skills'
 import { type FxId } from './tree'
 
@@ -135,7 +135,7 @@ export function tradeScrap(m: Mine): number { const paid = m.scrap * SCRAP_PRICE
 /** Real seconds passing below; returns the project that finished, if one did. */
 export function workRooms(m: Mine, dt: number, rnd: () => number = Math.random): string | null {
   if (m.dug.trade && (m.restock -= dt) <= 0) restock(m, rnd)
-  if (!m.project || (m.project.left -= dt) > 0) return null
+  if (!m.project || (m.project.left -= dt * (1 + mod(m, 'lab'))) > 0) return null
   const { id } = m.project
   m.done.push(id)
   m.project = null

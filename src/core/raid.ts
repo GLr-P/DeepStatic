@@ -173,7 +173,7 @@ export function startRaid(m: Mine, zone = 0): Run | null {
   return {
     zone, area: endless ? floorArea(1) : ZONES[zone], endless, phase: 'drop', t: 0, wave: 0, queue: [], spawnT: 0, clearT: -1, endT: -1,
     atk: h.atk, def: h.def, max: h.hp, hp: h.hp, style: h.style, attr: h.attr, title: h.title, mods: mix,
-    x: ARENA.hero, swing: 0.5, acts: abilities(h.style, h.attr), charge: [0.5, 0.3], auto: false, parryLock: 0,
+    x: ARENA.hero, swing: 0.5, acts: abilities(h.style, h.attr), charge: mix.primed ? [1, 1] : [0.5, 0.3], auto: false, parryLock: 0,
     shield: 0, frenzy: 0, mark: 0, turret: 0, turretT: 0,
     foes: [], orbs: [], flies: [], boons: {}, offer: [], pot: { cash: 0, gems: 0, static: 0, cores: 0, items: [], trophies: ZONES.map(() => 0) }, kills: 0, parries: 0, nextId: 1, ate: 0, blows: 0, risen: false,
   }
@@ -209,8 +209,10 @@ function roll(r: Run, mult: number, rnd: () => number, force = false) {
   const crit = force || rnd() < critChance(r)
   return { dmg: Math.max(1, Math.round(r.atk * STYLE[r.style].mult * (1 + 0.25 * boon(r, 'sharp') + quirk(r, 'crush')) * mult * (0.85 + rnd() * 0.3) * (crit ? 2 + quirk(r, 'cruel') : 1 - quirk(r, 'soft')))), crit }
 }
+const charge = (r: Run, n: number) => { if (n) for (const i of [0, 1] as const) r.charge[i] = Math.min(1, r.charge[i] + n) }
 function hit(r: Run, f: Foe, dmg: number, crit: boolean, ev: RaidEvent[]) {
   if (f.hp <= 0) return
+  if (crit) charge(r, quirk(r, 'calm'))
   const more = 1 + (f.hp >= f.max ? quirk(r, 'opener') : 0) + (f.kind === r.area.boss ? quirk(r, 'bane') : 0) + (f.hp < f.max / 3 ? quirk(r, 'execute') : 0)
   // the Lattice's shell soaks most of it until it cracks
   const shut = f.shell > 0 ? SHELL.take : 1
@@ -247,7 +249,7 @@ function hurt(r: Run, base: number, rnd: () => number, ev: RaidEvent[], from: nu
     if (quirk(r, 'l-wall')) { ev.push({ type: 'burst', x: r.x }); for (const o of r.foes) if (o.x - r.x < 45) hit(r, o, r.def * 2, false, ev) }
     return
   }
-  let dmg = Math.max(1, Math.round(base * STYLE[r.style].taken * (1 + quirk(r, 'frail')) * (30 / (30 + r.def)) * (0.9 + rnd() * 0.2)))
+  let dmg = Math.max(1, Math.round(base * STYLE[r.style].taken * (1 + quirk(r, 'frail')) * (1 - Math.min(0.5, quirk(r, 'sturdy'))) * (30 / (30 + r.def)) * (0.9 + rnd() * 0.2)))
   const soak = Math.min(r.shield, dmg)
   r.shield -= soak; dmg -= soak
   r.hp -= dmg
@@ -441,6 +443,7 @@ export function stepRaid(r: Run, m: Mine, dt: number, rnd: () => number, ev: Rai
   // the fallen
   for (const f of r.foes.filter((q) => q.hp <= 0)) {
     r.kills++
+    charge(r, quirk(r, 'spree'))
     if (quirk(r, 'l-heart')) heal(r, r.max * 0.05)
     award(r, m, FOE[f.kind].xp * pay(r), ev)
     ev.push({ type: 'die', id: f.id, kind: f.kind, x: f.x })

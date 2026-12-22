@@ -107,7 +107,7 @@ export function newItem(m: Mine, base: number, tier: number, lv: number, rnd: ()
 }
 /** What the weaponsmith makes gets better with Weaponcraft: its level, and the odds of a better tier (epic at most). */
 export const craftLevel = (m: Mine) => 1 + Math.floor(level(m, 'armory') / 12)
-export const craftItem = (m: Mine, g: number, rnd: () => number) => newItem(m, g, rollTier(rnd, level(m, 'armory') / 60, 3), craftLevel(m), rnd)
+export const craftItem = (m: Mine, g: number, rnd: () => number) => newItem(m, g, rollTier(rnd, level(m, 'armory') / 60 + mod(m, 'smith'), 3), craftLevel(m), rnd)
 export const dropItem = (m: Mine, lv: number, luck: number, rnd: () => number) => newItem(m, DROP_BASE + Math.floor(rnd() * DROPS.length), rollTier(rnd, luck), lv, rnd)
 
 export const find = (m: Mine, id: number) => m.bag.find((i) => i.id === id)
@@ -122,11 +122,13 @@ export function stow(m: Mine, i: Item): number {
 
 // ------------------------------------------------------------------ the workbench: upgrade, reroll, salvage
 export const scrapFor = (i: Item) => Math.round(TIERS[i.tier].scrap * (1 + 0.25 * (i.lv - 1)) * (1 + 0.3 * i.plus))
+/** What breaking it down gives, skill tree included. */
+export const scrapOf = (m: Mine, i: Item) => Math.round(scrapFor(i) * (1 + mod(m, 'scrap')))
 export function salvage(m: Mine, id: number): number {
   const i = find(m, id)
   if (!i || i.keep || isWorn(m, i)) return 0
   m.bag.splice(m.bag.indexOf(i), 1)
-  const n = scrapFor(i)
+  const n = scrapOf(m, i)
   m.scrap += n
   return n
 }

@@ -58,15 +58,15 @@ export const newLand = (): Land => ({
 export const growSec = (m: Mine) => GROW_SEC * 0.87 ** m.up.roots / pace(m, 'forester')
 export const chopSec = (m: Mine) => CHOP_SEC * 0.87 ** m.up.saw / pace(m, 'forester')
 /** Room for wood: grows with the shed and with Forestry, so the big builds can be paid for. */
-export const maxWood = (m: Mine) => 30 + 15 * m.up.shed + 3 * (level(m, 'forester') - 1)
+export const maxWood = (m: Mine) => Math.floor((30 + 15 * m.up.shed + 3 * (level(m, 'forester') - 1)) * (1 + mod(m, 'store')))
 export const ripeSec = (m: Mine, k: number) => CROPS[k].sec * 0.87 ** m.up.soil / pace(m, 'farm')
 export const cropGet = (m: Mine, k: number) => CROPS[k].get + m.up.seed
-export const maxCrops = (m: Mine) => 25 + 15 * m.up.silo
+export const maxCrops = (m: Mine) => Math.floor((25 + 15 * m.up.silo) * (1 + mod(m, 'store')))
 export const maxPen = (m: Mine) => 2 + m.up.pen
 export const carveSec = (m: Mine) => CARVE_SEC * 0.87 ** m.up.blade / pace(m, 'butcher')
-export const maxMeat = (m: Mine) => 12 + 6 * m.up.cold
+export const maxMeat = (m: Mine) => Math.floor((12 + 6 * m.up.cold) * (1 + mod(m, 'store')))
 /** Room for hide, and for bone. */
-export const maxHide = (m: Mine) => 20 + 10 * m.up.cold
+export const maxHide = (m: Mine) => Math.floor((20 + 10 * m.up.cold) * (1 + mod(m, 'store')))
 /** Farming level opens each crop. */
 export const cropOpen = (m: Mine, k: number) => level(m, 'farm') >= CROPS[k].lv
 export const cropPrice = (m: Mine, k: number) => Math.round(CROPS[k].price * (1 + fx(m, 'farm', 'price') + mod(m, 'price')))

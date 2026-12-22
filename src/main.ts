@@ -499,7 +499,7 @@ function updateStoke() {
   if (!at) return
   el.disabled = !M.working(m, at)
   el.querySelector('b')!.textContent = STOKE[at]
-  el.querySelector('small')!.textContent = m.heat[at] > 0 ? 'Cools down by itself' : 'Tap to work up to 3x faster'
+  el.querySelector('small')!.textContent = m.heat[at] > 0 ? `Hot for ${fmtTime(Math.ceil(m.heat[at] * M.coolSec(m)))} more` : `Tap to work up to ${+M.topHeat(m).toFixed(2)}x faster`
   el.querySelector('span')!.textContent = `${M.heatSpeed(m, at).toFixed(1)}x`
   ;(el.querySelector('.xpbar i') as HTMLElement).style.width = `${m.heat[at] * 100}%`
 }

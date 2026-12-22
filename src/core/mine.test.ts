@@ -204,6 +204,7 @@ describe('mine', () => {
     expect(M.heatSpeed(m, 'forge')).toBe(1 + M.HEAT.more)
     run(m, M.SMELT_SEC / 2)
     expect(m.bars[0]).toBe(1)
+    expect(M.loadMine(JSON.parse(JSON.stringify(m))).heat.forge).toBeCloseTo(m.heat.forge)
     run(m, M.HEAT.cool)
     expect(M.heatSpeed(m, 'forge')).toBe(1)
   })

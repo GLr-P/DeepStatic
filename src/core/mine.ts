@@ -257,7 +257,7 @@ export function chances(m: Mine): number[] {
 export const perSec = (m: Mine) => (ORE_PER_SEC * 1.15 ** m.up.motor * pace(m, 'drill')) / chances(m).reduce((a, p, k) => a + p / METALS[k].rate, 0)
 /** Metals join in as Mining goes up. */
 export function openVeins(m: Mine) { while (m.veins < METALS.length && veinOpen(m, m.veins)) m.veins++ }
-export const perTap = (m: Mine) => ORE_PER_TAP + m.up.bit
+export const perTap = (m: Mine) => Math.round((ORE_PER_TAP + m.up.bit) * (1 + mod(m, 'tap')))
 /** Gems turn up this many times faster. */
 export const gemSpeed = (m: Mine) => (1 + 0.15 * m.up.scanner) * (1 + fx(m, 'drill', 'gems') + mod(m, 'gems'))
 export const staticChance = (m: Mine) => (STATIC_CHANCE + 0.005 * m.up.sensor) * (1 + fx(m, 'drill', 'static') + mod(m, 'static'))
@@ -265,7 +265,7 @@ export const barOre = (m: Mine) => BAR_ORE - 2 * m.up.moulds
 /** Seconds for one bar: of the metal in the furnace, or the one chosen next. */
 export const smeltSec = (m: Mine) => SMELT_SEC * METALS[m.smelt < 0 ? m.melt : m.hot].smelt * 0.87 ** m.up.heat * ((m.smelt < 0 ? m.fuelOn && m.wood > 0 : m.fueled) ? FUEL : 1) / pace(m, 'forge')
 /** Room for each metal's ingots: grows with the rack and with Smithing, so the big builds can be paid for. */
-export const maxBars = (m: Mine) => MAX_BARS + 2 * m.up.rack + Math.floor(level(m, 'forge') / 3)
+export const maxBars = (m: Mine) => Math.floor((MAX_BARS + 2 * m.up.rack + Math.floor(level(m, 'forge') / 3)) * (1 + mod(m, 'store')))
 export const craftSec = (m: Mine) => CRAFT_SEC * 0.87 ** m.up.hands / pace(m, 'jeweler')
 export const ringPrice = (m: Mine, k = m.ring) => Math.round(RINGS[k].price * (1 + 0.2 * m.up.cut) * (1 + fx(m, 'jeweler', 'price') + mod(m, 'price')))
 export const maxRings = (m: Mine) => MAX_RINGS + 2 * m.up.counter
@@ -311,6 +311,7 @@ export function loadMine(raw: unknown): Mine {
   m.hot = Math.min(m.veins - 1, Math.floor(num(r.hot)))
   m.gems = Math.floor(num(r.gems))
   for (const k of COUNTS) m.st[k] = num((r.st as Record<string, unknown> | undefined)?.[k])
+  for (const h of HOT) m.heat[h] = Math.min(1, num((r.heat as Record<string, unknown> | undefined)?.[h]))
   m.gemsFound = Math.floor(num(r.gemsFound))
   m.nextGem = Math.min(GEM_EVERY[1], num(r.nextGem, FIRST_GEM))
   m.rare = Math.floor(num(r.rare))
@@ -476,8 +477,12 @@ function walk(o: { x: number }, to: number, step: number) {
 export type Hot = 'forge' | 'jeweler' | 'armory'
 export const HOT: Hot[] = ['forge', 'jeweler', 'armory']
 /** What one tap adds, seconds from full heat to cold, and how much faster it runs at full heat. */
-export const HEAT = { tap: 0.2, cool: 20, more: 2 }
-export const heatSpeed = (m: Mine, at: Hot) => 1 + HEAT.more * m.heat[at]
+export const HEAT = { tap: 0.2, cool: 300, more: 2 }
+/** Speed at full heat; the skill tree raises it, and how long the heat stays. */
+export const topHeat = (m: Mine) => 1 + HEAT.more + mod(m, 'blaze')
+/** Seconds from full heat to cold. */
+export const coolSec = (m: Mine) => HEAT.cool * (1 + mod(m, 'stay'))
+export const heatSpeed = (m: Mine, at: Hot) => 1 + (topHeat(m) - 1) * m.heat[at]
 /** Is there a piece in the work that heat would speed up? */
 export const working = (m: Mine, at: Hot) => m[at] && (at === 'forge' ? m.smelt >= 0 : at === 'jeweler' ? m.craft >= 0 : !!m.job && m.job.t >= FETCH_SEC)
 /** A tap on the workplace. Does nothing while there is no work in it. */
@@ -489,7 +494,7 @@ export function stoke(m: Mine, at: Hot): boolean {
 }
 
 function work(m: Mine, dt: number, rnd: () => number, ev: Event[]) {
-  for (const h of HOT) m.heat[h] = Math.max(0, m.heat[h] - dt / HEAT.cool)
+  for (const h of HOT) m.heat[h] = Math.max(0, m.heat[h] - dt / coolSec(m))
   if (m.forge) {
     if (m.smelt < 0 && m.smeltAutoOn) m.melt = autoMetal(m)
     const k = m.melt
@@ -592,7 +597,7 @@ function serve(m: Mine, shop: Shop, dt: number, rnd: () => number, ev: Event[]) 
   // One customer per finished thing, so nobody waits for something that isn't there.
   const line = m.customers.filter((c) => c.shop === shop && c.state !== 'out')
   if (line.length < Math.min(items.length, spots.length)) {
-    m.next[shop] -= dt
+    m.next[shop] -= dt * (1 + mod(m, 'sale'))
     if (m.next[shop] <= 0) {
       m.next[shop] = CUSTOMER_EVERY[0] + rnd() * (CUSTOMER_EVERY[1] - CUSTOMER_EVERY[0])
       const c: Customer = { id: m.nextId++, x: edge(shop), look: Math.floor(rnd() * LOOKS), shop, item: items[line.length], state: 'in', t: 0 }

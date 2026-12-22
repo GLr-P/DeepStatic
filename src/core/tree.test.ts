@@ -7,7 +7,7 @@ const all = (m: M.Mine) => { for (let more = true; more;) { more = false; for (c
 describe('skill tree', () => {
   it('holds together: links both ways, everything reachable, nothing on top of anything', () => {
     for (const n of M.NODES) for (const l of n.links) expect(M.nodeOf(l)!.links).toContain(n.id)
-    const m = rich(99); all(m)
+    const m = rich(99); m.raid.won = [1, 1, 1, 1]; m.raid.depth = 100; all(m)
     const cost = M.NODES.reduce((a, n) => a + M.NODE_COST[n.kind].pts, 0)
     expect(M.treePoints(m)).toBeGreaterThan(cost) // a maxed town can have it all
     expect(m.tree.length).toBe(M.NODES.length - 1)
@@ -17,10 +17,13 @@ describe('skill tree', () => {
     for (const n of M.NODES.slice(1)) for (const [f, v] of Object.entries(n.fx)) expect(M.fxText(f as M.FxId, v)).toMatch(/\w{3}/)
     expect(new Set(M.NODES.map((n) => n.name)).size).toBeGreaterThan(M.NODES.length - 3)
   })
-  it('gives a point every five levels, from none', () => {
+  it('gives a point every four levels, from none, and some for raids', () => {
     const m = M.newMine()
     expect(M.treePoints(m)).toBe(0)
-    m.xp.drill = M.XP_AT[6]
+    m.raid.won = [3, 0, 0, 0]; m.raid.depth = 11
+    expect(M.treePoints(m)).toBe(M.BOSS_POINTS + 2)
+    m.raid.won = [0, 0, 0, 0]; m.raid.depth = 0
+    m.xp.drill = M.XP_AT[5]
     expect(M.treePoints(m)).toBe(1)
     expect(M.nodeState(m, 'might.1')).toBe('far')
     expect(M.learn(m, 'might.0')).toBe(true)
@@ -54,6 +57,18 @@ describe('skill tree', () => {
     expect(M.loadMine(raw).tree.sort()).toEqual(['guard.0', 'guard.1', 'guard.4'])
     raw.tree = ['guard.0', 'guard.4', 'nonsense', 7]
     expect(M.loadMine(raw).tree).toEqual(['guard.0'])
+  })
+  it('the outer ring works: stores, heat, taps, research, and in raids', () => {
+    const m = rich(), was = [M.maxBars(m), M.maxWood(m), M.perTap(m), M.topHeat(m)]
+    m.tree = ['guard.20', 'tech.15', 'arcana.15', 'tech.17']; M.refit(m)
+    const now = [M.maxBars(m), M.maxWood(m), M.perTap(m), M.topHeat(m)]
+    now.forEach((n, i) => expect(n).toBeGreaterThan(was[i]))
+    m.dug.lab = true; m.project = { id: 'samples', left: 100 }
+    M.workRooms(m, 40)
+    expect(m.project.left).toBeCloseTo(50)
+    m.tree = ['arcana.20', 'might.20']; M.refit(m)
+    const r = M.startRaid(m)!
+    expect(r.charge).toEqual([1, 1])
   })
   it('keystones change a raid', () => {
     const run = (tree: string[], f: (r: M.Run) => void) => { const m = rich(); m.tree = tree; M.refit(m); const r = M.startRaid(m)!; f(r); return { r, m } }
