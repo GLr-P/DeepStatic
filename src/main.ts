@@ -416,7 +416,7 @@ function focusOn(at: M.Place | null) {
   save()
 }
 focusEl.addEventListener('click', () => focusOn(focusAt))
-// perks: two to pick from at levels 10, 20 and 30
+// perks: two to pick from every 10 levels; of the locked ones only the next shows
 let perkEls: { tier: number; head: HTMLElement; opts: HTMLButtonElement[] }[] = []
 function fillPerks(at: M.Place) {
   $('p-perks').replaceChildren()
@@ -429,7 +429,7 @@ function fillPerks(at: M.Place) {
       el.className = 'perk'
       el.innerHTML = '<b></b><small></small>'
       el.querySelector('b')!.textContent = q.name
-      el.querySelector('small')!.textContent = q.text
+      el.querySelector('small')!.textContent = M.perkText(at, q)
       el.addEventListener('click', () => {
         if (!M.pickPerk(m, at, tier, pick)) return
         const p = TAG[at]
@@ -449,6 +449,9 @@ function updatePerks(at: M.Place) {
     head.textContent = !open ? `Perk at level ${lv}` : pick < 0 ? `Level ${lv}: pick one` : `Level ${lv}`
     if (open && pick >= 0) head.append(Object.assign(document.createElement('span'), { textContent: `Switch: $${M.repickCost(tier)}` }))
     head.classList.toggle('due', open && pick < 0)
+    const far = !open && tier > 0 && !M.perkOpen(m, at, tier - 1)
+    head.hidden = far
+    for (const el of opts) el.hidden = far
     opts.forEach((el, i) => { el.disabled = !open || (pick >= 0 && pick !== i && m.money < M.repickCost(tier)); el.setAttribute('aria-pressed', String(pick === i)) })
   }
 }

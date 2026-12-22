@@ -2,7 +2,8 @@
 // Every building runs by itself. The one in focus runs at full speed and is the only one that gains XP;
 // the rest crawl along at SLOW. Each level makes its building a little faster.
 import type { Event, Mine, Place } from './mine'
-import { mod } from './loot'
+import { type Mods, mod, refit } from './loot'
+import { type FxId, fxText } from './tree'
 
 export const SKILL: Record<Place, string> = {
   drill: 'Mining', forge: 'Smithing', jeweler: 'Jewelcraft', armory: 'Weaponcraft', forester: 'Forestry', farm: 'Farming', butcher: 'Butchery', yard: 'Training',
@@ -39,10 +40,12 @@ export const totalLevel = (m: Mine) => PLACES.reduce((a, p) => a + level(m, p), 
 /** What a perk changes at its building. speed, xp, price: +share. double: chance of two. save: chance the inputs
  *  aren't used. idle: out-of-focus speed times (1 + n). find: rare finds (1 + n) times as often. gems, static: the drill's. */
 export type Effect = 'speed' | 'xp' | 'price' | 'double' | 'save' | 'idle' | 'find' | 'gems' | 'static'
-export interface Perk { name: string; text: string; fx: Effect; n: number }
-/** Every PERK_EVERY levels one pick of two. Tiers 10, 20 and 30 for now. */
+/** From level 40 on, some reach past their building (mods): the hero, the building next door, the whole town. */
+export interface Perk { name: string; text: string; fx: Effect | null; n: number; mods?: Mods }
+/** Every PERK_EVERY levels one pick of two, up to level 90. */
 export const PERK_EVERY = 10
 const p = (name: string, text: string, fx: Effect, n: number): Perk => ({ name, text, fx, n })
+const t = (name: string, mods: Mods): Perk => ({ name, text: '', fx: null, n: 0, mods })
 export const PERKS: Record<Place, [Perk, Perk][]> = {
   drill: [
     [p('Bigger gears', 'Digs 20% faster', 'speed', 0.2), p('Gem nose', 'Gems turn up 30% more often', 'gems', 0.3)],
@@ -85,6 +88,92 @@ export const PERKS: Record<Place, [Perk, Perk][]> = {
     [p('Iron routine', 'Bouts 25% faster', 'speed', 0.25), p('Second wind', '20% more chance a bout counts twice', 'double', 0.2)],
   ],
 }
+/** 40: the hero. 50: this building. 60: its neighbours. 70: the hero again. 80: the town. 90: the big one. */
+const HIGH: Record<Place, [Perk, Perk][]> = {
+  drill: [
+    [t('Quick hands', { swift: 0.08 }), t('Rock skin', { def: 6, hp: 15 })],
+    [p('Core tap', '', 'speed', 0.3), p('Crystal seams', '', 'gems', 0.5)],
+    [t('Ore chute', { 'at-forge': 0.3 }), t('Gem chute', { 'at-jeweler': 0.3 })],
+    [t('Rock breaker', { bane: 0.15 }), t('Motor arm', { sentry: 1 })],
+    [t('Deep crew', { crew: 0.4 }), p('Rich seams', '', 'static', 1)],
+    [t('Heart of the drill', { foreman: 0.25 }), t('Live wire', { arc: 0.2, tech: 5 })],
+  ],
+  forge: [
+    [t('Tempered', { thorns: 0.4 }), t('Fire breath', { burn: 0.15 })],
+    [p('White heat', '', 'speed', 0.3), p('Triple mould', '', 'double', 0.2)],
+    [t('Standing order', { 'at-armory': 0.3 }), t('Hot tools', { 'at-drill': 0.3 })],
+    [t('Banded iron', { block: 0.08 }), t('Slag armour', { bulk: 0.1 })],
+    [t('Slow burn', { offline: 0.3 }), p('Nothing wasted', '', 'save', 0.25)],
+    [t('Molten core', { burn: 0.35, crush: 0.1 }), t('Unbroken', { ward: 0.25, guard: 5 })],
+  ],
+  jeweler: [
+    [t('Focus stone', { haste: 0.12 }), t('Lucky charm', { luck: 0.3 })],
+    [p('Fast setting', '', 'speed', 0.3), p('Private buyers', '', 'price', 0.35)],
+    [t('Gem call', { gems: 0.4 }), t('Fine fittings', { 'at-armory': 0.3 })],
+    [t('Prism', { over: 0.15 }), t('Bright cut', { crit: 0.08 })],
+    [t('Good name', { price: 0.12 }), p('Triplets', '', 'double', 0.2)],
+    [t('Resonance', { echo: 0.2, arcana: 5 }), t('Star of the shop', { price: 0.2, greed: 0.5 })],
+  ],
+  armory: [
+    [t('Own steel', { atk: 5 }), t('Fitted plates', { def: 7 })],
+    [p('Assembly line', '', 'speed', 0.3), p('Maker\'s mark', '', 'price', 0.35)],
+    [t('Better picks', { 'at-drill': 0.3 }), t('Better saws', { 'at-forester': 0.3 })],
+    [t('Sharpened', { crush: 0.1 }), t('Sight glass', { opener: 0.4 })],
+    [t('Long shifts', { awaycap: 4 }), p('Two by two', '', 'double', 0.2)],
+    [t('Master smith', { crush: 0.18, atk: 10 }), t('Quartermaster', { luck: 0.6, greed: 0.4 })],
+  ],
+  forester: [
+    [t('Bark coat', { bark: 0.05 }), t('Sap drinker', { leech: 0.025 })],
+    [p('Fast growth', '', 'speed', 0.3), p('Split trunks', '', 'double', 0.25)],
+    [t('Fence posts', { 'at-farm': 0.3 }), t('Dry fuel', { 'at-forge': 0.3 })],
+    [t('Felling blow', { execute: 0.35 }), t('Deep roots', { regen: 0.005 })],
+    [t('Warm houses', { crew: 0.4 }), p('Heart of the wood', '', 'find', 1.5)],
+    [t('Bloodwood grove', { leech: 0.05, might: 5 }), t('Old giant', { hpp: 0.2, bark: 0.08 })],
+  ],
+  farm: [
+    [t('Good meals', { hp: 30 }), t('Packed lunch', { feast: 0.5 })],
+    [p('Two seasons', '', 'speed', 0.3), p('Heavy heads', '', 'double', 0.25)],
+    [t('Fat feed', { 'at-butcher': 0.3 }), t('Pollen', { 'at-forester': 0.3 })],
+    [t('Overgrowth', { overheal: 1 }), t('Herb garden', { regen: 0.005 })],
+    [t('Full stores', { offline: 0.3 }), p('Farm shop', '', 'price', 0.4)],
+    [t('Endless summer', { offline: 0.3, awaycap: 6 }), t('Life in bloom', { hpp: 0.18, vigour: 5 })],
+  ],
+  butcher: [
+    [t('Clean strike', { crit: 0.06 }), t('Thick hide', { def: 7 })],
+    [p('Second table', '', 'speed', 0.3), p('Whole beast', '', 'double', 0.25)],
+    [t('Manure', { 'at-farm': 0.3 }), t('Leather straps', { 'at-yard': 0.3 })],
+    [t('Weak spots', { execute: 0.35 }), t('Bone spurs', { thorns: 0.5 })],
+    [t('Feast day', { crew: 0.4 }), p('Horn collector', '', 'find', 1.5)],
+    [t('The hunt', { crit: 0.12, precision: 5 }), t('Iron stomach', { feast: 0.8, riposte: 0.15 })],
+  ],
+  yard: [
+    [t('Footwork', { dodge: 0.05 }), t('Reading foes', { riposte: 0.12 })],
+    [p('Long bouts', '', 'speed', 0.3), p('Notebook', '', 'xp', 0.35)],
+    [t('Morning run', { 'at-drill': 0.2, 'at-forge': 0.2 }), t('Shared drills', { 'at-forester': 0.2, 'at-farm': 0.2 })],
+    [t('Heavy hitter', { crush: 0.1 }), t('Counterblow', { counter: 0.4 })],
+    [t('Veteran', { scholar: 0.35 }), p('Perfect form', '', 'double', 0.25)],
+    [t('Champion', { crush: 0.15, hpp: 0.1 }), t('Untouchable', { dodge: 0.08, counter: 0.4 })],
+  ],
+}
+for (const at of PLACES) PERKS[at].push(...HIGH[at])
+const THING: Record<Place, string> = { drill: 'ore', forge: 'ingots', jeweler: 'rings', armory: 'goods', forester: 'wood', farm: 'crops', butcher: 'meat', yard: 'training' }
+export function perkText(at: Place, q: Perk): string {
+  if (q.text) return q.text
+  if (q.mods) return (Object.entries(q.mods) as [FxId, number][]).map(([f, n]) => fxText(f, n)).join('. ')
+  const pc = `${Math.round(q.n * 100)}%`
+  switch (q.fx) {
+    case 'speed': return `Works ${pc} faster`
+    case 'double': return `${pc} more chance of double ${THING[at]}`
+    case 'save': return `${pc} more chance the ore isn't used`
+    case 'price': return `${THING[at][0].toUpperCase() + THING[at].slice(1)} sell${at === 'butcher' ? 's' : ''} for ${pc} more`
+    case 'xp': return `${pc} more XP`
+    case 'gems': return `Gems turn up ${pc} more often`
+    case 'static': return `${pc} more static ore`
+    default: return `Rare finds ${pc} more often`
+  }
+}
+/** Everything the picked perks give beyond their own buildings. */
+export const perkMods = (m: Mine): Mods[] => PLACES.flatMap((at) => m.perks[at].flatMap((pick, tier) => (pick >= 0 ? PERKS[at][tier][pick].mods ?? [] : [])))
 /** Picking again costs this much cash per tier (a cheap change of mind). */
 export const REPICK_COST = 100
 export const perkOpen = (m: Mine, at: Place, tier: number) => level(m, at) >= (tier + 1) * PERK_EVERY
@@ -99,6 +188,7 @@ export function pickPerk(m: Mine, at: Place, tier: number, pick: number): boolea
   if (had && m.money < repickCost(tier)) return false
   if (had) m.money -= repickCost(tier)
   m.perks[at][tier] = pick
+  refit(m)
   return true
 }
 /** True with this chance. */

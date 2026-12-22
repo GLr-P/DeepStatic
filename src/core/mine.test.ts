@@ -528,7 +528,23 @@ describe('level unlocks, perks and finds', () => {
     expect([m.money, M.perSec(m)]).toEqual([0, before])
     expect(M.pickPerk(m, 'drill', 1, 0)).toBe(false) // tier 2 needs level 20
     const again = M.loadMine(JSON.parse(JSON.stringify(m)))
-    expect(again.perks.drill).toEqual([1, -1, -1])
+    expect(again.perks.drill).toEqual([1, ...Array(8).fill(-1)])
+  })
+  it('reaches past its building from level 40 on', () => {
+    const m = M.newMine()
+    for (const at of M.PLACES) {
+      expect(M.PERKS[at]).toHaveLength(9)
+      for (const q of M.PERKS[at].flat()) expect(M.perkText(at, q), q.name).toMatch(/^[^N][^]{6,}$/)
+    }
+    expect(M.pickPerk(m, 'forester', 3, 1)).toBe(false)
+    m.xp.forester = M.XP_AT[60]
+    expect(M.mod(m, 'leech')).toBe(0)
+    expect(M.pickPerk(m, 'forester', 3, 1)).toBe(true)
+    expect(M.mod(m, 'leech')).toBeCloseTo(0.025)
+    const slow = M.smeltSec(m)
+    M.pickPerk(m, 'forester', 5, 1)
+    expect(M.smeltSec(m)).toBeCloseTo(slow / 1.3, 5)
+    expect(M.mod(M.loadMine(JSON.parse(JSON.stringify(m))), 'leech')).toBeCloseTo(0.025)
   })
   it('runs faster out of focus with an idle perk', () => {
     const m = M.newMine()

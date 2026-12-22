@@ -3,7 +3,7 @@
 import { GEAR, type Gear, type Mine } from './mine'
 import type { GearStat } from './mine'
 import type { Attr, Slot } from './hero'
-import { level } from './skills'
+import { level, perkMods } from './skills'
 import { LEGEND_BASE, LEGENDS, legendOf, setCount, SETS } from './legends'
 import { HOUSES, projectOf } from './rooms'
 import { type FxId, nodeOf } from './tree'
@@ -185,6 +185,7 @@ export function mods(m: Mine): Mods {
     for (const id of m.tree) add(nodeOf(id)!.fx)
     for (const id of m.done) add(projectOf(id)!.fx)
     for (const h of HOUSES.slice(0, m.houses)) add(h.fx)
+    for (const q of perkMods(m)) add(q)
     totals.set(m, t)
   }
   return t
