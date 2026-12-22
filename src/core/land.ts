@@ -1,6 +1,7 @@
 // The land left of the drill. Forester: trees -> wood. Farm: plots -> crops. Slaughterer: crops feed beasts -> meat, hide, bone.
 // Everything runs by itself, slowly; clicking a tree, a ripe plot or a hungry beast helps along. Part of core/mine.ts.
 import type { Event, Mine } from './mine'
+import { gain, pace } from './skills'
 
 /** cut is how far through the trunk is, 0 to 1. */
 export interface Tree { grow: number; cut: number }
@@ -52,14 +53,14 @@ export const newLand = (): Land => ({
   crops: CROPS.map(() => 0), sow: 0, cropSell: true, plots: PLOT_X.map(() => ({ k: 0, t: 0 })), farmer: { x: HOME.farmer, at: -1, t: 0 },
   meat: 0, hide: 0, bone: 0, meatSell: true, pen: [], nextBeast: 1, carve: -1,
 })
-export const growSec = (m: Mine) => GROW_SEC * 0.87 ** m.up.roots
-export const chopSec = (m: Mine) => CHOP_SEC * 0.87 ** m.up.saw
+export const growSec = (m: Mine) => GROW_SEC * 0.87 ** m.up.roots / pace(m, 'forester')
+export const chopSec = (m: Mine) => CHOP_SEC * 0.87 ** m.up.saw / pace(m, 'forester')
 export const maxWood = (m: Mine) => 30 + 15 * m.up.shed
-export const ripeSec = (m: Mine, k: number) => CROPS[k].sec * 0.87 ** m.up.soil
+export const ripeSec = (m: Mine, k: number) => CROPS[k].sec * 0.87 ** m.up.soil / pace(m, 'farm')
 export const cropGet = (m: Mine, k: number) => CROPS[k].get + m.up.seed
 export const maxCrops = (m: Mine) => 25 + 15 * m.up.silo
 export const maxPen = (m: Mine) => 2 + m.up.pen
-export const carveSec = (m: Mine) => CARVE_SEC * 0.87 ** m.up.blade
+export const carveSec = (m: Mine) => CARVE_SEC * 0.87 ** m.up.blade / pace(m, 'butcher')
 export const maxMeat = (m: Mine) => 12 + 6 * m.up.cold
 /** Room for hide, and for bone. */
 export const maxHide = (m: Mine) => 20 + 10 * m.up.cold
@@ -100,6 +101,7 @@ function hack(m: Mine, i: number, k: number, ev: Event[]) {
   t.cut = t.grow = 0
   const n = Math.min(WOOD_PER_TREE, maxWood(m) - m.wood)
   m.wood += n; m.st.wood += n
+  gain(m, 'forester', n * 5, ev)
   ev.push({ type: 'wood', x: TREE_X[i], n })
 }
 /** A click on a tree. */
@@ -116,7 +118,9 @@ export function reap(m: Mine, i: number): Event[] | null {
   const n = Math.min(cropGet(m, p.k), maxCrops(m) - m.crops[p.k]), k = p.k
   m.crops[k] += n; m.st.crops += n
   m.plots[i] = { k: m.sow, t: 0 }
-  return [{ type: 'crop', x: PLOT_X[i], k, n }]
+  const ev: Event[] = [{ type: 'crop', x: PLOT_X[i], k, n }]
+  gain(m, 'farm', (n * CROPS[k].sec) / (CROPS[k].get * 2), ev)
+  return ev
 }
 /** Give a beast a bite of the plainest crop there is. */
 export function feed(m: Mine, b: Beast): boolean {
@@ -144,10 +148,11 @@ export function workLand(m: Mine, dt: number, rnd: () => number, ev: Event[]) {
     const f = m.farmer, can = (i: number) => ripe(m, i) && m.crops[m.plots[i].k] < maxCrops(m)
     if (f.at < 0 || !can(f.at)) { f.at = nearest(f.x, PLOT_X, can); f.t = 0 }
     if (f.at < 0) walk(f, HOME.farmer, 22 * dt)
-    else if (walk(f, PLOT_X[f.at] - 9, 22 * dt) && (f.t += dt) >= REAP_SEC) { ev.push(...(reap(m, f.at) ?? [])); f.at = -1 }
+    else if (walk(f, PLOT_X[f.at] - 9, 22 * dt) && (f.t += dt * pace(m, 'farm')) >= REAP_SEC) { ev.push(...(reap(m, f.at) ?? [])); f.at = -1 }
   }
   if (m.butcher) {
-    if (m.pen.length < maxPen(m) && (m.nextBeast -= dt) <= 0) {
+    const sp = pace(m, 'butcher')
+    if (m.pen.length < maxPen(m) && (m.nextBeast -= dt * sp) <= 0) {
       m.nextBeast = BEAST_SEC
       m.pen.push({ id: m.nextId++, x: PEN.r, to: PEN.r - 20, fed: 0, eat: 2 })
     }
@@ -155,13 +160,14 @@ export function workLand(m: Mine, dt: number, rnd: () => number, ev: Event[]) {
     for (const b of m.pen) {
       if (b === next) continue
       if (walk(b, b.to, 7 * dt) && rnd() < dt * 0.4) b.to = PEN.l + 6 + rnd() * (PEN.r - PEN.l - 6)
-      if (b.fed < 1 && (b.eat -= dt) <= 0) feed(m, b)
+      if (b.fed < 1 && (b.eat -= dt * sp) <= 0) feed(m, b)
     }
     if (next && walk(next, PEN.l, 14 * dt)) { m.pen.splice(m.pen.indexOf(next), 1); m.carve = 0 }
     if (m.carve >= 0 && (m.carve += dt) >= carveSec(m)) {
       m.carve = -1
       const n = Math.min(CUT.meat, maxMeat(m) - m.meat)
       m.meat += n; m.st.meat += n; m.st.beasts++
+      gain(m, 'butcher', 15, ev)
       m.hide = Math.min(maxHide(m), m.hide + CUT.hide)
       m.bone = Math.min(maxHide(m), m.bone + CUT.bone)
       ev.push({ type: 'meat', n })

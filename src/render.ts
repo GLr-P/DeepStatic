@@ -32,6 +32,8 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a)
 export class Renderer {
   readonly atlas = buildAtlas()
   cam = { x: 0, y: 40, zoom: 2 }
+  /** Neon strength by building: full in focus, dimmed when it runs slowly. Eased so a switch fades over. */
+  private dim: Record<M.Place, number> = { drill: 1, forge: 1, jeweler: 1, armory: 1, forester: 1, farm: 1, butcher: 1 }
   private want = { x: 0, y: 40, zoom: 2 }
   private gl: WebGL2RenderingContext
   private prog: Record<string, { p: WebGLProgram; u: (n: string) => WebGLUniformLocation | null }> = {}
@@ -377,6 +379,7 @@ export class Renderer {
   can = { drill: false, forge: false, jeweler: false, armory: false, forester: false, farm: false, butcher: false }
   /** A neon tube and the light it throws. */
   private tube(x: number, y: number, w: number, h: number, c: number[], k = 1) {
+    k *= this.dim[M.BUILDINGS.find((b) => x >= PLACE[b].x - 2 && x <= PLACE[b].x + PLACE[b].w + 2) ?? 'drill']
     this.spr('dot', x, y, { w, h, tint: c.map((v) => v * (0.35 + 0.55 * k) + 0.08), glow: 0.3 * k })
     const n = Math.max(1, Math.round(Math.max(w, h) / 32))
     for (let i = 0; i < n; i++) this.light(x + (w * (i + 0.5)) / n, y + (h * (i + 0.5)) / n, 44, c, (y === 0 ? 0.5 : 0.3) * k) // softer on the pale walls than on the ground
@@ -491,7 +494,6 @@ export class Renderer {
       this.lamp(x + 21, -36, M.RINGS[m.ring].bars.some((n, k) => m.stock[k] < n) ? 'red' : 'off')
       this.lamp(x + 73, -9, m.rings.length >= M.maxRings(m) ? 'amber' : 'off')
       // the big gem flashes when it's waiting for a click
-      if (!m.autoOn && M.jewelerState(m) === 'ready') this.light(x + 46, -62, 40, [1.2, 0.35, 0.95], 0.3 + 0.3 * Math.sin(t * 2.5))
     }
     if (m.armory && this.risen.armory >= 1) {
       const x = PLACE.armory.x, j = m.job, done = j ? (j.t - M.FETCH_SEC) / M.gearSec(m) : -1, on = done >= 0
@@ -733,6 +735,7 @@ export class Renderer {
     c.zoom += (o.zoom - c.zoom) * e
     const k = Math.abs(o.zoom - z0) > 1e-4 ? (1 / c.zoom - 1 / z0) / (1 / o.zoom - 1 / z0) : e
     c.x += (o.x - c.x) * k; c.y += (o.y - c.y) * k
+    for (const p of M.PLACES) this.dim[p] += ((m.focus === p ? 1 : 0.45) - this.dim[p]) * (1 - Math.exp(-dt * 3))
     this.build(dt, m)
     this.shake *= Math.exp(-dt * 12)
     const cx = c.x + rand(-1, 1) * this.shake * 1.5, cy = c.y + rand(-1, 1) * this.shake * 1.5

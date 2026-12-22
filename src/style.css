@@ -111,12 +111,22 @@ button:focus-visible { outline: 2px solid #6eecff; outline-offset: 2px; }
 #p-sell h3 { margin-bottom: 2px; }
 .sell:not(:disabled) { border-image-source: var(--slab); }
 .sell:not(:disabled) em, .sell:not(:disabled) small { color: #c3c5cc; }
-#p-auto { margin-top: 10px; }
-#p-auto .up { width: 100%; }
+/* skills: a row per building with its level, an XP bar and the focus button */
+#p-focus { margin-top: 10px; }
+#p-skills, #p-dev { display: grid; gap: 6px; }
+#p-dev { grid-template-columns: 1fr 1fr; }
+#p-dev h4 { grid-column: 1 / 3; font-weight: 400; color: var(--dim); margin: 6px 0 0; }
+#p-dev .up { display: block; text-align: center; border-image-source: var(--slab); }
+.up.skill { width: 100%; grid-template-rows: auto auto auto; border-image-source: var(--slab); }
+.up.skill[aria-pressed='true'] { border-image-source: var(--slab-green); }
+.up.skill[aria-pressed='true'] span { color: #a5ffb0; }
+.up.skill span { color: #c3c5cc; }
+.up.skill em { color: #e9e9ef; }
+.up.skill:disabled { opacity: 0.45; }
+.xpbar { grid-row: 3; grid-column: 1 / 4; display: block; height: 6px; margin: 4px 0 2px; border: 2px solid #000; background: #121318; box-sizing: content-box; }
+.xpbar i { display: block; height: 100%; width: 0; background: #7cffd8; box-shadow: 0 0 6px #7cffd880; }
 .up span:has(img) { display: flex; align-items: center; gap: 4px; }
 .up span img { width: 24px; height: 24px; }
-#auto-buy span { color: #8cf0ff; }
-#auto-buy:disabled span { color: var(--dim); }
 /* pixel switch: a dark slot with a block that slides */
 .switch { width: 44px; height: 22px; border: 2px solid #000; background: #17181d; position: relative; }
 .switch::after { content: ''; position: absolute; left: 0; top: 0; width: 18px; height: 18px; background: #8b8d96; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35), inset 0 -4px 0 rgba(0, 0, 0, 0.3); transition: transform 0.12s steps(3); }

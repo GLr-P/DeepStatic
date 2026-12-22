@@ -6,6 +6,8 @@
 // The forester, farm and slaughterer live in land.ts.
 import { BASKET, baskets, CROPS, FUEL, type Land, loadLand, MEAT_PRICE, newLand, workLand } from './land'
 export * from './land'
+import { gain, pace, PLACES, totalLevel } from './skills'
+export * from './skills'
 
 export interface Gem { id: number; x: number; y: number; kind: number; age: number }
 export type Place = 'drill' | Building
@@ -109,8 +111,10 @@ export interface Mine extends Land {
   money: number; sold: number; forge: boolean; jeweler: boolean; armory: boolean; forester: boolean; farm: boolean; butcher: boolean
   /** Bars waiting at the forge, by metal, and at the jeweler. */
   bars: number[]; stock: number[]
-  /** The forge picks its own metal, filling every rack: bought, and switched on. */
-  smeltAuto: boolean; smeltAutoOn: boolean
+  /** The forge picks its own metal, filling every rack (off once you pick one by hand). */
+  smeltAutoOn: boolean
+  /** The building in focus (full speed, gains XP), and XP for each skill. */
+  focus: Place; xp: Record<Place, number>
   /** The ring to make next, the one in work, and what the weaponsmith makes to sell (when switched on). */
   ring: number; making: number; ware: number; wareOn: boolean
   /** Your own piece, paid for and waiting for the bench. */
@@ -123,15 +127,13 @@ export interface Mine extends Land {
   rings: number[]
   /** Seconds worked on the current bar / ring, or -1 when idle. */
   smelt: number; craft: number
-  /** The jeweler makes rings by itself: bought, and switched on. */
-  auto: boolean; autoOn: boolean
   /** The weaponsmith: the order in work, things on the rack for sale, and how many of each you kept. */
   job: Job | null; goods: number[]; own: number[]
   runner: Runner; customers: Customer[]; next: Record<Shop, number>
   /** Upgrade levels bought. */
   up: Record<UpgradeId, number>
 }
-export type Event = { type: 'wood'; x: number; n: number } | { type: 'crop'; x: number; k: number; n: number } | { type: 'meat'; n: number } | { type: 'seen'; building: Building } | { type: 'gem'; gem: Gem } | { type: 'static' } | { type: 'worm'; gem: Gem } | { type: 'bar' } | { type: 'drop' } | { type: 'ring'; kind: number } | { type: 'gear'; gear: number; keep: boolean } | { type: 'sale'; x: number; paid: number }
+export type Event = { type: 'wood'; x: number; n: number } | { type: 'crop'; x: number; k: number; n: number } | { type: 'meat'; n: number } | { type: 'seen'; building: Building } | { type: 'gem'; gem: Gem } | { type: 'static' } | { type: 'worm'; gem: Gem } | { type: 'bar' } | { type: 'drop' } | { type: 'ring'; kind: number } | { type: 'gear'; gear: number; keep: boolean } | { type: 'sale'; x: number; paid: number } | { type: 'level'; at: Place; level: number }
 
 export const ORE_PER_SEC = 1
 /** Ore for each click on the drill. */
@@ -163,7 +165,7 @@ export const BUILD_COST: Record<Building, { gems: number; bars: number; wood: nu
 }
 /** What makes each building show up. */
 export const SHOWS_AT = { dug: 20, smelted: 5, gems: 5, money: 500, gearSold: 5, wood: 20, crops: 20 }
-/** Gems for a jeweler that works by itself. */
+/** What the old paid auto upgrades cost; saves from before everything ran by itself get it back. */
 export const AUTO_COST = 50
 export const BAR_ORE = 10
 export const SMELT_SEC = 8
@@ -195,26 +197,27 @@ export const newMine = (): Mine => ({
   seen: { forge: false, jeweler: false, armory: false, forester: false, farm: false, butcher: false },
   ore: [0, 0, 0, 0], vein: 0, veins: 1, gems: 0, gemsFound: 0, field: [], nextGem: FIRST_GEM, nextId: 1,
   rare: 0, rareFound: 0, money: 0, sold: 0, forge: false, jeweler: false, armory: false, forester: false, farm: false, butcher: false, bars: [0, 0, 0, 0], melt: 0, hot: 0, stock: [0, 0, 0, 0],
-  smeltAuto: false, smeltAutoOn: false, ring: 0, making: 0, ware: 0, wareOn: true, wait: null, worm: null,
+  smeltAutoOn: true, focus: 'drill', xp: { drill: 0, forge: 0, jeweler: 0, armory: 0, forester: 0, farm: 0, butcher: 0 }, ring: 0, making: 0, ware: 0, wareOn: true, wait: null, worm: null,
   rings: [], smelt: -1, craft: -1,
-  auto: false, autoOn: false,
   runner: { x: SPOT.forge, metal: 0, leg: 'load' }, customers: [], next: { jeweler: 3, armory: 3, farm: 3, butcher: 3 },
   job: null, goods: [], own: GEAR.map(() => 0),
   up: { motor: 0, bit: 0, scanner: 0, sensor: 0, heat: 0, moulds: 0, rack: 0, cut: 0, hands: 0, counter: 0, anvil: 0, temper: 0, stand: 0, saw: 0, roots: 0, shed: 0, soil: 0, seed: 0, silo: 0, pen: 0, blade: 0, cold: 0 },
 })
-export const perSec = (m: Mine) => (ORE_PER_SEC + m.up.motor) * METALS[m.vein].rate
+export const perSec = (m: Mine) => (ORE_PER_SEC + m.up.motor) * METALS[m.vein].rate * pace(m, 'drill')
 export const perTap = (m: Mine) => ORE_PER_TAP + m.up.bit
 /** Gems turn up this many times faster. */
 export const gemSpeed = (m: Mine) => 1 + 0.15 * m.up.scanner
 export const staticChance = (m: Mine) => STATIC_CHANCE + 0.005 * m.up.sensor
 export const barOre = (m: Mine) => BAR_ORE - m.up.moulds
 /** Seconds for one bar: of the metal in the furnace, or the one chosen next. */
-export const smeltSec = (m: Mine) => SMELT_SEC * METALS[m.smelt < 0 ? m.melt : m.hot].smelt * 0.87 ** m.up.heat * ((m.smelt < 0 ? m.fuelOn && m.wood > 0 : m.fueled) ? FUEL : 1)
+export const smeltSec = (m: Mine) => SMELT_SEC * METALS[m.smelt < 0 ? m.melt : m.hot].smelt * 0.87 ** m.up.heat * ((m.smelt < 0 ? m.fuelOn && m.wood > 0 : m.fueled) ? FUEL : 1) / pace(m, 'forge')
 export const maxBars = (m: Mine) => MAX_BARS + 2 * m.up.rack
-export const craftSec = (m: Mine) => CRAFT_SEC * 0.87 ** m.up.hands
+export const craftSec = (m: Mine) => CRAFT_SEC * 0.87 ** m.up.hands / pace(m, 'jeweler')
 export const ringPrice = (m: Mine, k = m.ring) => Math.round(RINGS[k].price * (1 + 0.2 * m.up.cut))
 export const maxRings = (m: Mine) => MAX_RINGS + 2 * m.up.counter
 export const gearSec = (m: Mine) => GEAR_SEC * 0.87 ** m.up.anvil
+/** Real seconds for a whole piece (the fetch and the making both slow down out of focus). */
+export const pieceSec = (m: Mine) => (FETCH_SEC + gearSec(m)) / pace(m, 'armory')
 export const warePrice = (m: Mine, k = m.ware) => Math.round(WARES[k].price * (1 + 0.1 * m.up.temper))
 export const maxGoods = (m: Mine) => MAX_GOODS + m.up.stand
 
@@ -254,8 +257,11 @@ export function loadMine(raw: unknown): Mine {
   m.sold = Math.floor(num(r.sold))
   for (const b of BUILDINGS) m[b] = r[b] === true
   for (const b of BUILDINGS) m.seen[b] = m[b] || (r.seen as Record<string, unknown> | undefined)?.[b] === true
-  m.auto = r.auto === true
-  m.autoOn = m.auto && r.autoOn === true
+  const old = !r.xp // from before skills: the paid auto upgrades are paid back
+  if (old && r.auto === true) m.gems += AUTO_COST
+  const xp = (r.xp ?? {}) as Record<string, unknown>
+  for (const p of PLACES) m.xp[p] = num(xp[p])
+  if (typeof r.focus === 'string' && (PLACES as string[]).includes(r.focus) && (r.focus === 'drill' || m[r.focus as Building])) m.focus = r.focus as Place
   const up = (r.up ?? {}) as Record<string, unknown>
   for (const u of UPGRADES) {
     const had = Math.min(50, Math.floor(num(up[u.id])))
@@ -267,8 +273,7 @@ export function loadMine(raw: unknown): Mine {
   m.own = GEAR.map((_, i) => Math.floor(num(Array.isArray(r.own) ? r.own[i] : 0)))
   const job = r.job as Job | null | undefined
   const pick = (v: unknown, list: unknown[]) => Math.min(list.length - 1, Math.floor(num(v)))
-  m.smeltAuto = r.smeltAuto === true
-  m.smeltAutoOn = m.smeltAuto && r.smeltAutoOn === true
+  m.smeltAutoOn = old || r.smeltAutoOn !== false
   m.ring = pick(r.ring, RINGS); m.making = pick(r.making, RINGS); m.ware = pick(r.ware, WARES)
   m.wareOn = r.wareOn !== false
   if (typeof r.wait === 'number' && GEAR[r.wait]) m.wait = r.wait
@@ -276,6 +281,7 @@ export function loadMine(raw: unknown): Mine {
   if (w && Number.isFinite(w.x) && Number.isFinite(w.y)) m.worm = { x: w.x, y: w.y, a: Number.isFinite(w.a) ? w.a : 0, eat: 0 }
   if (m.armory && job && (job.keep === true ? GEAR : WARES)[job.gear]) m.job = { gear: job.gear, keep: job.keep === true, t: num(job.t) }
   m.bars = each(r.bars, maxBars(m)).map(Math.floor)
+  if (old && r.smeltAuto === true) m.bars = m.bars.map((n) => n + SMELT_AUTO_BARS)
   if (!r.st) { m.st.dug = m.ore.reduce((a, n) => a + n, 0); m.st.smelted = m.bars.reduce((a, n) => a + n, 0) + m.sold } // saves from before the counts
   // a bar in the runner's hands arrives while the game is closed
   const run = r.runner as Runner | undefined, carried = run?.leg === 'go' ? Math.floor(num(run.metal)) : -1
@@ -303,7 +309,8 @@ function placeGem(m: Mine, rnd: () => number, solid: Solid): Gem | null {
 
 /** Advance the game. Returns what happened, for effects. */
 /** Add ore, and now and then static ore with it. Returns how many pieces of static ore came up. */
-function dig(m: Mine, ore: number, rnd: () => number): number {
+function dig(m: Mine, ore: number, rnd: () => number, ev?: Event[]): number {
+  gain(m, 'drill', ore / METALS[m.vein].rate, ev)
   const due = ore * staticChance(m), n = Math.floor(due) + (rnd() < due % 1 ? 1 : 0)
   m.st.dug += ore
   m.ore[m.vein] += ore; m.rare += n; m.rareFound += n
@@ -312,7 +319,7 @@ function dig(m: Mine, ore: number, rnd: () => number): number {
 export function tick(m: Mine, dt: number, rnd: () => number = Math.random, solid: Solid = () => true): Event[] {
   const ev: Event[] = []
   m.st.time += dt
-  if (dig(m, perSec(m) * dt, rnd)) ev.push({ type: 'static' })
+  if (dig(m, perSec(m) * dt, rnd, ev)) ev.push({ type: 'static' })
   work(m, dt, rnd, ev)
   reveal(m, ev)
   crawl(m, dt, ev)
@@ -364,7 +371,7 @@ function work(m: Mine, dt: number, rnd: () => number, ev: Event[]) {
     if (m.smelt < 0 && m.smeltAutoOn) m.melt = autoMetal(m)
     const k = m.melt
     if (m.smelt < 0 && m.bars[k] < maxBars(m) && m.ore[k] >= barOre(m)) { m.ore[k] -= barOre(m); m.hot = k; m.fueled = m.fuelOn && m.wood > 0; if (m.fueled) m.wood--; m.smelt = 0 }
-    if (m.smelt >= 0 && (m.smelt += dt) >= smeltSec(m)) { m.smelt = -1; m.bars[m.hot]++; m.st.smelted++; ev.push({ type: 'bar' }) }
+    if (m.smelt >= 0 && (m.smelt += dt) >= smeltSec(m)) { m.smelt = -1; m.bars[m.hot]++; m.st.smelted++; gain(m, 'forge', SMELT_SEC * METALS[m.hot].smelt, ev); ev.push({ type: 'bar' }) }
   }
   if (m.forge && m.jeweler) {
     const r = m.runner
@@ -372,10 +379,11 @@ function work(m: Mine, dt: number, rnd: () => number, ev: Event[]) {
     else if (r.leg === 'go') { if (walk(r, SPOT.jeweler, WALK.runner * dt)) { m.stock[r.metal]++; r.leg = 'back'; ev.push({ type: 'drop' }) } }
     else if (walk(r, SPOT.forge, WALK.runner * dt)) r.leg = 'load'
   }
-  if (m.job && (m.job.t += dt) >= FETCH_SEC + gearSec(m)) {
+  if (m.job && (m.job.t += dt * pace(m, 'armory')) >= FETCH_SEC + gearSec(m)) {
     const { gear, keep } = m.job
     m.job = null
     m.st.gear++
+    gain(m, 'armory', FETCH_SEC + GEAR_SEC + (keep ? 40 : WARES[gear].price / 20), ev)
     if (keep) m.own[gear]++; else m.goods.push(gear)
     if (m.wait !== null) { m.job = { gear: m.wait, keep: true, t: 0 }; m.wait = null }
     ev.push({ type: 'gear', gear, keep })
@@ -442,9 +450,10 @@ function jewel(m: Mine, dt: number, ev: Event[]) {
     const kind = m.making
     m.rings.push(kind)
     m.st.rings++
+    gain(m, 'jeweler', CRAFT_SEC + RINGS[kind].price / 10, ev)
     ev.push({ type: 'ring', kind })
   }
-  if (m.autoOn) makeRing(m)
+  makeRing(m)
 }
 
 /** What a shop has for sale, one entry for each customer. */
@@ -488,19 +497,6 @@ export function makeRing(m: Mine): boolean {
   return true
 }
 
-export const canSmeltAuto = (m: Mine) => m.forge && !m.smeltAuto && m.bars.every((n) => n >= SMELT_AUTO_BARS)
-export function buySmeltAuto(m: Mine): boolean {
-  if (!canSmeltAuto(m)) return false
-  m.bars = m.bars.map((n) => n - SMELT_AUTO_BARS)
-  m.smeltAuto = m.smeltAutoOn = true
-  return true
-}
-export function buyAuto(m: Mine): boolean {
-  if (m.auto || !m.jeweler || m.gems < AUTO_COST) return false
-  m.gems -= AUTO_COST
-  m.auto = m.autoOn = true
-  return true
-}
 
 export function tapDrill(m: Mine, rnd: () => number = Math.random) {
   const ore = perTap(m)
@@ -585,12 +581,19 @@ export function collect(m: Mine, id: number): Gem | null {
   return m.field.splice(i, 1)[0]
 }
 
-/** Time away: the drill keeps working for up to 8 hours, and the shops finish and sell what they had going. */
-export function offline(m: Mine, seconds: number) {
-  const s = Math.min(Math.max(0, seconds), OFFLINE_CAP)
-  const ore = perSec(m) * s
-  const before = m.money
-  const rare = dig(m, ore, Math.random)
-  if (m.forge) for (let t = 0; t < Math.min(s, 180); t += 0.25) work(m, 0.25, Math.random, [])
-  return { seconds: s, ore, rare, money: m.money - before }
+/** Time away (up to 8 hours): everything keeps working at half speed, focus and XP included. */
+export const OFFLINE_SPEED = 0.5
+export const offline = (m: Mine, seconds: number, rnd: () => number = Math.random) => run(m, Math.min(Math.max(0, seconds), OFFLINE_CAP), OFFLINE_SPEED, rnd)
+/** Play s seconds in one go, at a share of full speed. */
+export function run(m: Mine, s: number, speed = 1, rnd: () => number = Math.random) {
+  const before = { money: m.money, dug: m.st.dug, rare: m.rareFound, lv: totalLevel(m) }
+  const step = 1, ev: Event[] = []
+  for (let t = 0; t < s; t += step) {
+    const dt = Math.min(step, s - t) * speed
+    dig(m, perSec(m) * dt, rnd, ev)
+    work(m, dt, rnd, ev)
+    reveal(m, ev)
+    ev.length = 0
+  }
+  return { seconds: s, ore: m.st.dug - before.dug, rare: m.rareFound - before.rare, money: m.money - before.money, levels: totalLevel(m) - before.lv }
 }

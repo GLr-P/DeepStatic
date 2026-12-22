@@ -1,12 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import * as M from './mine'
 
 const run = (m: M.Mine, sec: number) => { for (let i = 0; i < sec * 10; i++) M.tick(m, 0.1) }
 
-/** Same, clicking the jeweler whenever a ring can be made. */
-const runRings = (m: M.Mine, sec: number) => { for (let i = 0; i < sec * 10; i++) { M.tick(m, 0.1); M.makeRing(m) } }
 
 describe('mine', () => {
+  // these check one building at a time, so every building runs at full speed here; focus has its own tests
+  beforeAll(() => { M.SPEED.slow = 1; M.SPEED.level = 0 })
+  afterAll(() => { M.SPEED.slow = 0.1; M.SPEED.level = 0.01 })
   it('drills ore over time', () => {
     const m = M.newMine()
     run(m, 60)
@@ -110,12 +111,8 @@ describe('mine', () => {
     expect(M.build(m, 'forge') && M.build(m, 'jeweler')).toBe(true)
     expect(M.build(m, 'forge')).toBe(false)
     expect(m.gems).toBe(3)
-    run(m, 60)
-    expect([m.gems, m.rings.length, m.craft]).toEqual([3, 0, -1]) // nothing without a click
-    expect(M.jewelerState(m)).toBe('ready')
-    runRings(m, 80)
-    expect(m.gems).toBe(0) // three gems became three rings
-    run(m, 90)
+    run(m, 240)
+    expect(m.gems).toBe(0) // three gems became three rings, by themselves
     expect(m.money).toBe(3 * M.RINGS[0].price) // customers buy without a click
     expect([m.sold, m.rings.length]).toEqual([3, 0])
     expect(m.customers.length).toBe(0)
@@ -126,32 +123,35 @@ describe('mine', () => {
     Object.assign(m.seen, { forge: true, jeweler: true, armory: true })
     m.bars[0] = 5
     M.build(m, 'forge'); M.build(m, 'jeweler')
-    run(m, 900)
-    m.rings = Array(M.MAX_RINGS).fill(0)
+    for (let i = 0; i < 9000; i++) {
+      M.tick(m, 0.1)
+      expect(m.stock[0]).toBeLessThanOrEqual(M.MAX_STOCK)
+      expect(m.rings.length).toBeLessThanOrEqual(M.maxRings(m))
+      expect(m.bars[0]).toBeLessThanOrEqual(M.maxBars(m))
+    }
+    expect(m.gems).toBe(90 - m.st.rings - (m.craft >= 0 ? 1 : 0)) // one gem a ring, never more
+    m.rings = Array(M.MAX_RINGS).fill(0); m.craft = -1
     expect(M.makeRing(m)).toBe(false)
-    expect(m.gems).toBe(90)
-    expect(m.stock).toEqual([M.MAX_STOCK, 0, 0, 0])
-    expect(m.bars[0]).toBe(M.MAX_BARS)
-    expect(m.ore[0]).toBeGreaterThan(500)
   })
-  it('makes rings by itself once bought, only while switched on', () => {
+  it('makes rings by itself', () => {
     const m = M.newMine()
     m.forge = m.jeweler = true
-    m.gems = 49
-    expect(M.buyAuto(m)).toBe(false)
-    m.gems = 60
-    expect(M.buyAuto(m)).toBe(true)
-    expect(M.buyAuto(m)).toBe(false)
-    expect(m.gems).toBe(10)
+    m.gems = 10
     run(m, 120)
     expect(m.sold).toBeGreaterThan(2)
-    m.autoOn = false
-    run(m, 60)
-    const left = m.gems
-    run(m, 60)
-    expect(m.gems).toBe(left)
+    expect(m.gems).toBeLessThan(10)
+  })
+  it('pays back the old auto upgrades once, for saves from before skills', () => {
+    const old = { ...JSON.parse(JSON.stringify(M.newMine())), auto: true, smeltAuto: true, smeltAutoOn: false, gems: 3, bars: [1, 0, 0, 0], forge: true, jeweler: true }
+    delete old.xp
+    delete old.focus
+    const m = M.loadMine(old)
+    expect(m.gems).toBe(3 + M.AUTO_COST)
+    expect(m.bars).toEqual([1, 0, 0, 0].map((n) => n + M.SMELT_AUTO_BARS))
+    expect(m.smeltAutoOn).toBe(true)
     const again = M.loadMine(JSON.parse(JSON.stringify(m)))
-    expect([again.auto, again.autoOn]).toEqual([true, false])
+    expect(again.gems).toBe(m.gems)
+    expect(again.bars).toEqual(m.bars.map((n) => Math.min(n, M.maxBars(m))))
   })
   it('serves a line of customers one at a time', () => {
     const m = M.newMine()
@@ -210,6 +210,7 @@ describe('mine', () => {
     m.bars = [3, 4, 0, 0]
     expect(M.build(m, 'armory')).toBe(true)
     expect([m.gems, m.bars]).toEqual([20, [0, 2, 0, 0]]) // gold goes first
+    m.gems = 0 // so the jeweler sells nothing
     m.wareOn = false
     run(m, 5)
     expect(m.job).toBeNull()
@@ -246,28 +247,21 @@ describe('mine', () => {
     run(m, 1)
     expect(M.jewelerState(m)).toBe('bar')
     run(m, 9)
-    expect([m.stock[0], m.stock[1]].every((n) => n >= 1)).toBe(true)
-    expect(M.makeRing(m)).toBe(true)
+    expect(m.craft >= 0 || m.st.rings > 0).toBe(true) // started by itself
     m.ring = 0 // the one in work stays what it was
     run(m, 7)
     expect(m.rings).toEqual([4])
     run(m, 60)
     expect([m.gems, m.money]).toEqual([0, M.RINGS[4].price])
   })
-  it('smelts every metal by itself once bought with 11 of each', () => {
+  it('smelts every metal by itself until a metal is picked by hand', () => {
     const m = M.newMine()
     m.forge = true; m.veins = 4; m.up.rack = 3
-    expect(M.maxBars(m)).toBe(M.SMELT_AUTO_BARS)
-    m.bars = [11, 11, 11, 10]
-    expect(M.buySmeltAuto(m)).toBe(false)
-    m.bars[3] = 11
-    expect(M.buySmeltAuto(m)).toBe(true)
-    expect(m.bars).toEqual([0, 0, 0, 0])
     m.ore = [900, 900, 900, 900]
     run(m, 700)
     expect(m.bars).toEqual([11, 11, 11, 11])
     M.smeltNext(m, 2)
-    expect([m.smeltAuto, m.smeltAutoOn]).toEqual([true, false])
+    expect(m.smeltAutoOn).toBe(false)
   })
   it('sends the hired worm to fetch gems, slowly', () => {
     const m = M.newMine()
@@ -430,10 +424,51 @@ describe('mine', () => {
   })
   it('caps time away and survives bad saves', () => {
     const m = M.newMine()
-    expect(M.offline(m, 1e9).ore).toBe(M.OFFLINE_CAP * M.ORE_PER_SEC)
+    expect(M.offline(m, 1e9).ore).toBeCloseTo(M.OFFLINE_CAP * M.ORE_PER_SEC * M.OFFLINE_SPEED, 3)
     expect(M.offline(m, -5).ore).toBe(0)
     expect(M.loadMine({ ore: 'x', gems: NaN, field: [null, { x: 40 }] })).toEqual(M.newMine())
     const again = M.loadMine(JSON.parse(JSON.stringify(m)))
     expect(again.ore).toEqual(m.ore)
+  })
+})
+
+describe('skills and focus', () => {
+  it('runs the focused building at full speed and the rest slowly', () => {
+    const m = M.newMine()
+    m.forge = true; m.ore = [1000, 0, 0, 0]
+    run(m, 80)
+    const slow = m.st.smelted
+    expect(m.xp.forge).toBe(0) // out of focus: no XP
+    expect(M.setFocus(m, 'forge')).toBe(true)
+    run(m, 80)
+    expect(m.st.smelted - slow).toBeGreaterThan(slow * 5)
+    expect(m.xp.forge).toBeGreaterThan(0)
+    expect(M.setFocus(m, 'farm')).toBe(false) // not built
+  })
+  it('levels up along the usual curve and gets a little faster', () => {
+    expect([M.XP_AT[2], M.XP_AT[50], M.XP_AT[99]]).toEqual([83, 101333, 13034431])
+    expect([M.levelOf(0), M.levelOf(83), M.levelOf(13034431 * 2)]).toEqual([1, 2, 99])
+    const m = M.newMine()
+    const ev: M.Event[] = []
+    for (let i = 0; i < 1200; i++) ev.push(...M.tick(m, 0.1))
+    expect(M.level(m, 'drill')).toBe(2) // first level in a couple of minutes
+    expect(ev.some((e) => e.type === 'level' && e.at === 'drill' && e.level === 2)).toBe(true)
+    const before = M.perSec(m)
+    m.xp.drill = M.XP_AT[51]
+    expect(M.perSec(m)).toBeCloseTo(before * 1.5 / 1.01, 5)
+  })
+  it('keeps focus and XP in the save, and refuses a focus on a building not built', () => {
+    const m = M.newMine()
+    m.farm = true; m.focus = 'farm'; m.xp.farm = 500
+    const again = M.loadMine(JSON.parse(JSON.stringify(m)))
+    expect([again.focus, again.xp.farm]).toEqual(['farm', 500])
+    expect(M.loadMine({ ...JSON.parse(JSON.stringify(m)), farm: false }).focus).toBe('drill')
+  })
+  it('works at half speed while away', () => {
+    const m = M.newMine()
+    const r = M.offline(m, 3600)
+    expect(r.ore).toBeGreaterThan(1800)
+    expect(r.ore).toBeLessThan(1800 * 1.15) // a few drill levels on the way
+    expect(m.xp.drill).toBeGreaterThan(1000)
   })
 })
