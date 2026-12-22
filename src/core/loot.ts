@@ -4,6 +4,7 @@ import { GEAR, type Gear, type Mine } from './mine'
 import type { GearStat } from './mine'
 import type { Attr, Slot } from './hero'
 import { level } from './skills'
+import { type FxId, nodeOf } from './tree'
 
 export interface Tier { name: string; mult: number; scrap: number; weight: number }
 export const TIERS: Tier[] = [
@@ -166,21 +167,22 @@ export function reroll(m: Mine, id: number, rnd: () => number = Math.random): bo
   return true
 }
 
-// ------------------------------------------------------------------ what the worn quirks add up to
-export type Mods = Partial<Record<QuirkId, number>>
+// ------------------------------------------------------------------ what worn quirks and the skill tree add up to
+export type Mods = Partial<Record<FxId, number>>
 const totals = new WeakMap<Mine, Mods>()
-/** Call after anything that changes what is worn or its quirks. */
+/** Call after anything that changes what is worn or its quirks, or the skill tree. */
 export const refit = (m: Mine) => { totals.delete(m) }
 export function mods(m: Mine): Mods {
   let t = totals.get(m)
   if (!t) {
     t = {}
     for (const i of m.bag) if (isWorn(m, i)) t[i.quirk] = (t[i.quirk] ?? 0) + quirkSize(i)
+    for (const id of m.tree) for (const [f, n] of Object.entries(nodeOf(id)!.fx) as [FxId, number][]) t[f] = (t[f] ?? 0) + n
     totals.set(m, t)
   }
   return t
 }
-export const mod = (m: Mine, q: QuirkId) => mods(m)[q] ?? 0
+export const mod = (m: Mine, q: FxId) => mods(m)[q] ?? 0
 
 // ------------------------------------------------------------------ saves
 export function loadBag(m: Mine, r: Record<string, unknown>) {

@@ -1,6 +1,7 @@
 // The land left of the drill. Forester: trees -> wood. Farm: plots -> crops. Slaughterer: crops feed beasts -> meat, hide, bone.
 // Everything runs by itself, slowly; clicking a tree, a ripe plot or a hungry beast helps along. Part of core/mine.ts.
 import type { Event, Mine } from './mine'
+import { mod } from './loot'
 import { fx, gain, level, pace, roll, seek } from './skills'
 
 /** cut is how far through the trunk is, 0 to 1. */
@@ -67,8 +68,8 @@ export const maxMeat = (m: Mine) => 12 + 6 * m.up.cold
 export const maxHide = (m: Mine) => 20 + 10 * m.up.cold
 /** Farming level opens each crop. */
 export const cropOpen = (m: Mine, k: number) => level(m, 'farm') >= CROPS[k].lv
-export const cropPrice = (m: Mine, k: number) => Math.round(CROPS[k].price * (1 + fx(m, 'farm', 'price')))
-export const meatPrice = (m: Mine) => Math.round(MEAT_PRICE * (1 + fx(m, 'butcher', 'price')))
+export const cropPrice = (m: Mine, k: number) => Math.round(CROPS[k].price * (1 + fx(m, 'farm', 'price') + mod(m, 'price')))
+export const meatPrice = (m: Mine) => Math.round(MEAT_PRICE * (1 + fx(m, 'butcher', 'price') + mod(m, 'price')))
 export const ripe = (m: Mine, i: number) => m.plots[i].t >= ripeSec(m, m.plots[i].k)
 
 export function loadLand(m: Mine, r: Record<string, unknown>) {

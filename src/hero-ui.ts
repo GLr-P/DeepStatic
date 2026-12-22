@@ -63,9 +63,9 @@ export function heroPage(d: HeroDeps) {
     const h = M.hero(m)
     const rows = M.STATS.map((s) => `<button type="button" class="up skill" ${s === 'health' ? 'disabled' : `data-train="${s}"`} aria-pressed="${m.train === s}"><b>${M.STAT_NAME[s]}</b><em>Level ${M.statLevel(m, s)}</em><small>${s === 'health' ? 'Grows with every stat' : m.train === s ? 'Training at the yard' : 'Tap to train this'}</small><span>${s === 'health' ? '' : m.train === s ? 'Training' : 'Train'}</span><i class="xpbar"><i data-stat="${s}"></i></i></button>`).join('')
     const paths = M.ATTRS.map((a) => `<dt>${M.ATTR[a].name} ${h.attr[a]}</dt><dd>${M.ATTR[a].from.map((p) => M.SKILL[p]).join(' + ')}: ${M.ATTR[a].text}</dd>`).join('')
-    const sums = Object.entries(M.mods(m)) as [M.QuirkId, number][]
+    const sums = (Object.entries(M.mods(m)) as [M.FxId, number][]).filter(([q]) => !['atk', 'def', 'hp', 'hpp', ...M.ATTRS].includes(q))
     return `<div class="cols half"><div><dl class="hsum"><dt>Class</dt><dd>${h.title}</dd><dt>Power</dt><dd>${fmt(h.power)}</dd><dt>Combat level</dt><dd>${fmt(M.combatLevel(m))}</dd><dt>Attack</dt><dd>${h.atk} (${M.STAT_NAME[h.style]})</dd><dt>Defence</dt><dd>${h.def}</dd><dt>Health</dt><dd>${h.hp}</dd></dl>
-      <h3>Combat</h3>${rows}</div><div><h3>Paths</h3><dl class="hero-paths">${paths}</dl>${sums.length ? `<h3>From your gear</h3><ul class="sums">${sums.map(([q, n]) => `<li>${M.QUIRK[q].text(pc(n))}</li>`).join('')}</ul>` : ''}</div></div>`
+      <h3>Combat</h3>${rows}</div><div><h3>Paths</h3><dl class="hero-paths">${paths}</dl>${sums.length ? `<h3>From gear and the skill tree</h3><ul class="sums">${sums.map(([q, n]) => `<li>${M.fxText(q, n)}</li>`).join('')}</ul>` : ''}</div></div>`
   }
   const body = () => {
     if (picked !== null && !M.find(m, picked)) picked = null
@@ -95,7 +95,7 @@ export function heroPage(d: HeroDeps) {
   return {
     /** Rebuilt when something on it changes; the XP bars move in place. */
     update() {
-      const now = JSON.stringify([M.STATS.map((s) => M.statLevel(m, s)), M.PLACES.map((p) => M.level(m, p)), m.worn, m.bag, m.train, m.scrap, m.rare, M.allBars(m), m.armory, picked !== null && M.find(m, picked) ? M.canPlus(m, M.find(m, picked)!) : 0])
+      const now = JSON.stringify([M.STATS.map((s) => M.statLevel(m, s)), M.PLACES.map((p) => M.level(m, p)), m.worn, m.bag, m.train, m.tree, m.scrap, m.rare, M.allBars(m), m.armory, picked !== null && M.find(m, picked) ? M.canPlus(m, M.find(m, picked)!) : 0])
       if (now !== key) { key = now; body() }
       for (const b of el.querySelectorAll<HTMLElement>('[data-stat]')) b.style.width = `${(M.statProgress(m, b.dataset.stat as M.Stat) * 100).toFixed(1)}%`
     },

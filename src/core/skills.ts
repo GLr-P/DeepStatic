@@ -118,16 +118,16 @@ export function seek(m: Mine, at: Place, n: number, rnd: () => number = Math.ran
   if (m.focus !== at || n <= 0) return
   const k = FINDS.findIndex((q) => q.at === at)
   if (k < 0) return
-  const due = n * FINDS[k].chance * (1 + fx(m, at, 'find')), got = Math.floor(due) + (rnd() < due % 1 ? 1 : 0)
+  const due = n * FINDS[k].chance * (1 + fx(m, at, 'find') + mod(m, 'find')), got = Math.floor(due) + (rnd() < due % 1 ? 1 : 0)
   if (!got) return
   m.finds[k] += got
   ev?.push({ type: 'find', k, n: got })
 }
 
 /** How fast a building runs now: focus (or its idle perk), its level and its speed perks. */
-export const pace = (m: Mine, at: Place) => (m.focus === at ? 1 + mod(m, 'foreman') : SPEED.slow * (1 + fx(m, at, 'idle')) * (1 + mod(m, 'crew'))) * (1 + SPEED.level * (level(m, at) - 1)) * (1 + fx(m, at, 'speed'))
+export const pace = (m: Mine, at: Place) => (m.focus === at ? 1 + mod(m, 'foreman') : SPEED.slow * (1 + fx(m, at, 'idle')) * (1 + mod(m, 'crew'))) * (1 + SPEED.level * (level(m, at) - 1)) * (1 + fx(m, at, 'speed') + mod(m, `at-${at}`))
 /** XP for one action is worth this much more at the building's level, and with XP perks. */
-export const xpRate = (m: Mine, at: Place) => (1 + XP_GROWTH * (level(m, at) - 1)) * (1 + fx(m, at, 'xp'))
+export const xpRate = (m: Mine, at: Place) => (1 + XP_GROWTH * (level(m, at) - 1)) * (1 + fx(m, at, 'xp') + mod(m, 'xp'))
 
 /** Add XP for work done at a building; only the focused one learns. */
 export function gain(m: Mine, at: Place, xp: number, ev?: Event[]) {

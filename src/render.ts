@@ -670,6 +670,7 @@ export class Renderer {
       if (e.style === 'melee') this.sparks(H.x + 14, H.y - 2, [1, 0.85, 0.5], 6)
       else this.rv.shots.push({ x0: H.x + 8, y0: H.y - 2, x1: this.RX + e.to, y1: this.foeSpot(r.foes.find((f) => f.id === e.id)?.kind ?? 'mote', e.to).y, t: 0, dur: Math.max(0.05, e.travel), kind: e.style === 'ranged' ? 'arrow' : 'bolt' })
     } else if (e.type === 'shot') this.rv.shots.push({ x0: this.RX + e.from, y0: fl(e.from) - 24, x1: H.x + 2, y1: H.y - 2, t: 0, dur: e.travel, kind: 'wisp' })
+    else if (e.type === 'arc') { const y = H.y + 2; this.rv.arcs.push({ pts: [[this.RX + e.from, y], [this.RX + (e.from + e.to) / 2, y - 14], [this.RX + e.to, y]], life: 0.25 }); this.sparks(this.RX + e.to, y, [0.8, 0.6, 1.2], 8) }
     else if (e.type === 'turret') this.rv.shots.push({ x0: H.x + 16, y0: H.y - 4, x1: this.RX + e.to, y1: H.y - 2, t: 0, dur: e.travel, kind: 'turret' })
     else if (e.type === 'hurt') {
       if (e.dodged) { for (let i = 0; i < 8; i++) this.part({ x: H.x + rand(-6, 6), y: H.y + rand(-10, 8), vx: rand(-20, 20), vy: rand(-20, 0), g: 0, c: [0.4, 1, 1], glow: 0.7, life: 0.4 }) }
@@ -761,7 +762,7 @@ export class Renderer {
     if (r.shield > 0) for (let n = 0; n < 28; n++) { const a = (n / 28) * 6.283 + t * 2; this.spr('dot', hx + 12 + Math.cos(a) * 14, hy + 12 + Math.sin(a) * 14, { tint: [0.45, 0.75, 1.2], glow: 0.8, a: 0.6 }) }
     if (r.frenzy > 0 && Math.random() < dt * 30) this.part({ x: hx + 12 + rand(-6, 6), y: hy + rand(4, 22), vy: rand(-30, -10), g: 0, c: [1, 0.3, 0.2], glow: 0.9, life: 0.4 })
     if (r.mark > 0) this.spr('dot', hx + 11, hy - 3, { w: 3, h: 2, tint: [1, 0.85, 0.4], glow: 1 })
-    if (r.turret > 0) { const x = hx + 24, y = fy(r.x + 14) - 11; this.spr('turret', x, y); this.light(x + 11, y + 3, 16, [0.4, 1, 1.1], 0.6) }
+    if (r.turret > 0 || r.mods.sentry) { const x = hx + 24, y = fy(r.x + 14) - 11; this.spr('turret', x, y); this.light(x + 11, y + 3, 16, [0.4, 1, 1.1], 0.6) }
     // loot orbs: tap them before they fade
     for (const o of r.orbs) {
       if (o.life < 2 && Math.floor(t * 8) % 2) continue

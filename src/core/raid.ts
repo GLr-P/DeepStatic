@@ -1,7 +1,8 @@
 // Raids: the hero drops down the shaft into the cave and fights the Static. Only while playing; the town keeps running.
 // A run is waves, a boon to pick after each, then a boss. Part of core/mine.ts (re-exported there).
 import type { Mine } from './mine'
-import { dropItem, type Item, mods, type Mods, type QuirkId, stow, takeBars } from './loot'
+import { dropItem, type Item, mods, type Mods, stow, takeBars } from './loot'
+import type { FxId } from './tree'
 import { ATTRS, hero, HEALTH_SHARE, statLevel, type Attr, type Stat, type Style } from './hero'
 import { MAX_LEVEL, XP_AT } from './skills'
 
@@ -88,6 +89,7 @@ export type RaidEvent =
   | { type: 'orb'; orb: Orb } | { type: 'grab'; orb: Orb }
   | { type: 'shot'; from: number; travel: number }
   | { type: 'turret'; to: number; travel: number }
+  | { type: 'arc'; from: number; to: number }
   | { type: 'cast'; ability: Ability; power: number; to: number[] }
   | { type: 'parry'; ok: boolean; x: number }
   | { type: 'wind'; id: number } | { type: 'slam'; dmg: number; x: number }
@@ -130,7 +132,7 @@ export function startRaid(m: Mine, zone = 0): Run | null {
   }
 }
 const boon = (r: Run, b: BoonId) => r.boons[b] ?? 0
-const quirk = (r: Run, q: QuirkId) => r.mods[q] ?? 0
+const quirk = (r: Run, q: FxId) => r.mods[q] ?? 0
 export const critChance = (r: Run) => Math.min(0.75, 0.05 + 0.01 * r.attr.precision + 0.12 * boon(r, 'keen') + quirk(r, 'crit'))
 const blockChance = (r: Run) => Math.min(0.4, 0.01 * r.attr.guard + quirk(r, 'block'))
 const near = (r: Run) => [...r.foes].sort((a, b) => a.x - b.x)
@@ -150,9 +152,15 @@ function spawn(r: Run, kind: FoeKind, x = ARENA.spawn) {
   const d = FOE[kind], s = ZONES[r.zone].scale, hp = Math.round(d.hp * s)
   r.foes.push({ id: r.nextId++, kind, x, hp, max: hp, cd: d.rate * 0.6, stun: 0, burn: 0, burnT: 0, wind: -1, big: BIG.every * 0.6, summoned: false, hurt: 0 })
 }
+/** Heal. With Overgrowth what doesn't fit becomes a shield. */
+function heal(r: Run, n: number) {
+  const over = r.hp + n - r.max
+  r.hp = Math.min(r.max, r.hp + n)
+  if (over > 0 && quirk(r, 'overheal')) r.shield = Math.max(r.shield, Math.min(r.max * 0.4, r.shield + over))
+}
 function roll(r: Run, mult: number, rnd: () => number, force = false) {
   const crit = force || rnd() < critChance(r)
-  return { dmg: Math.max(1, Math.round(r.atk * STYLE[r.style].mult * (1 + 0.25 * boon(r, 'sharp')) * mult * (0.85 + rnd() * 0.3) * (crit ? 2 : 1))), crit }
+  return { dmg: Math.max(1, Math.round(r.atk * STYLE[r.style].mult * (1 + 0.25 * boon(r, 'sharp') + quirk(r, 'crush')) * mult * (0.85 + rnd() * 0.3) * (crit ? 2 + quirk(r, 'cruel') : 1 - quirk(r, 'soft')))), crit }
 }
 function hit(r: Run, f: Foe, dmg: number, crit: boolean, ev: RaidEvent[]) {
   if (f.hp <= 0) return
@@ -162,8 +170,18 @@ function hit(r: Run, f: Foe, dmg: number, crit: boolean, ev: RaidEvent[]) {
   const burn = 0.3 * boon(r, 'burn') + quirk(r, 'burn')
   if (burn) { f.burn += d * burn; f.burnT = 3 }
   const steal = d * (0.006 * r.attr.might + 0.06 * boon(r, 'leech') + quirk(r, 'leech'))
-  r.hp = Math.min(r.max, r.hp + steal)
+  heal(r, steal)
   ev.push({ type: 'hit', id: f.id, x: f.x, dmg: d, crit, kind: f.kind })
+}
+/** Some hits go on to another foe: arcs at full damage, ricochets at half. */
+function jump(r: Run, from: Foe, dmg: number, rnd: () => number, ev: RaidEvent[]) {
+  if (!quirk(r, 'arc') && !quirk(r, 'ricochet')) return
+  const q = rnd(), full = q < quirk(r, 'arc')
+  if (!full && q >= quirk(r, 'arc') + quirk(r, 'ricochet')) return
+  const to = near(r).find((f) => f !== from && f.hp > 0)
+  if (!to) return
+  ev.push({ type: 'arc', from: from.x, to: to.x })
+  hit(r, to, Math.round(dmg * (full ? 1 : 0.5)), false, ev)
 }
 /** The hero's attack lands: a mark makes it critical, magic splashes, arcana sometimes arcs to another foe. */
 function strike(r: Run, mult: number, rnd: () => number) {
@@ -174,7 +192,7 @@ function strike(r: Run, mult: number, rnd: () => number) {
 function hurt(r: Run, base: number, rnd: () => number, ev: RaidEvent[], from: number, f?: Foe) {
   if (rnd() < Math.min(0.5, 0.1 * Math.min(3, boon(r, 'dodge')) + quirk(r, 'dodge'))) { ev.push({ type: 'hurt', dmg: 0, blocked: false, dodged: true, from }); return }
   if (rnd() < blockChance(r)) { ev.push({ type: 'hurt', dmg: 0, blocked: true, dodged: false, from }); return }
-  let dmg = Math.max(1, Math.round(base * STYLE[r.style].taken * (30 / (30 + r.def)) * (0.9 + rnd() * 0.2)))
+  let dmg = Math.max(1, Math.round(base * STYLE[r.style].taken * (1 + quirk(r, 'frail')) * (30 / (30 + r.def)) * (0.9 + rnd() * 0.2)))
   const soak = Math.min(r.shield, dmg)
   r.shield -= soak; dmg -= soak
   r.hp -= dmg
@@ -216,7 +234,7 @@ export function grab(r: Run, id: number, ev: RaidEvent[] = []): boolean {
 /** Fire ability 0 (from the weapon) or 1 (from the strongest path). Power is lower when it fired by itself. */
 export function cast(r: Run, i: 0 | 1, rnd: () => number, ev: RaidEvent[], power = 1): boolean {
   if ((r.phase !== 'fight' && r.phase !== 'boss') || r.charge[i] < 1) return false
-  const a = r.acts[i], p = power * (1 + 0.4 * boon(r, 'over')), list = near(r), reach = STYLE[r.style].range
+  const a = r.acts[i], p = power * (1 + 0.4 * boon(r, 'over') + quirk(r, 'over')), list = near(r), reach = STYLE[r.style].range
   r.charge[i] = 0
   const to: number[] = []
   const dmgTo = (f: Foe, mult: number) => { const s = strike(r, mult * p, rnd); hit(r, f, s.dmg, s.crit, ev); to.push(f.id) }
@@ -226,10 +244,11 @@ export function cast(r: Run, i: 0 | 1, rnd: () => number, ev: RaidEvent[], power
   else if (a === 'chain') list.slice(0, 4).forEach((f) => dmgTo(f, 1.8))
   else if (a === 'frenzy') r.frenzy = 5 * p
   else if (a === 'bulwark') r.shield += r.max * 0.33 * p
-  else if (a === 'mend') r.hp = Math.min(r.max, r.hp + r.max * 0.33 * p)
+  else if (a === 'mend') heal(r, r.max * 0.33 * p)
   else if (a === 'mark') r.mark += Math.round(5 * p)
   else if (a === 'turret') { r.turret = 8 * p; r.turretT = 0 }
-  else if (a === 'second') r.hp = Math.min(r.max, r.hp + r.max * 0.2 * p)
+  else if (a === 'second') heal(r, r.max * 0.2 * p)
+  if (rnd() < quirk(r, 'echo')) r.charge[i] = 1
   ev.push({ type: 'cast', ability: a, power: p, to })
   return true
 }
@@ -239,10 +258,10 @@ export function parry(r: Run, rnd: () => number, ev: RaidEvent[]): boolean {
   if (!b || r.parryLock > 0) return false
   if (b.wind > BIG.window) { r.parryLock = 0.6; ev.push({ type: 'parry', ok: false, x: b.x }); return false }
   b.wind = -1; b.big = b.hp < b.max * 0.25 ? BIG.enraged : BIG.every; b.stun = 2
-  const s = strike(r, 4, rnd)
+  const s = strike(r, 4 * (1 + quirk(r, 'counter')), rnd)
   hit(r, b, s.dmg, true, ev)
   r.parries++
-  r.hp = Math.min(r.max, r.hp + r.max * quirk(r, 'riposte'))
+  heal(r, r.max * quirk(r, 'riposte'))
   ev.push({ type: 'parry', ok: true, x: b.x })
   return true
 }
@@ -282,12 +301,12 @@ export function stepRaid(r: Run, m: Mine, dt: number, rnd: () => number, ev: Rai
   r.spawnT -= dt
   if (r.queue.length && r.spawnT <= 0) { spawn(r, r.queue.shift()!); r.spawnT = r.phase === 'boss' ? 0.5 : 1.1 }
   // the hero: regen, buffs, charging abilities
-  r.hp = Math.min(r.max, r.hp + (0.15 * r.attr.vigour + r.max * quirk(r, 'regen')) * dt)
-  r.frenzy = Math.max(0, r.frenzy - dt); r.parryLock = Math.max(0, r.parryLock - dt)
+  heal(r, (0.15 * r.attr.vigour + r.max * quirk(r, 'regen')) * dt)
+  r.turret = Math.max(0, r.turret - dt); r.frenzy = Math.max(0, r.frenzy - dt); r.parryLock = Math.max(0, r.parryLock - dt)
   for (const i of [0, 1] as const) r.charge[i] = Math.min(1, r.charge[i] + (dt / ABILITY[r.acts[i]].cd) * (1 + 0.35 * boon(r, 'focus') + quirk(r, 'haste')))
   if (r.auto) for (const i of [0, 1] as const) {
-    const a = r.acts[i], heal = a === 'mend' || a === 'second'
-    if (r.charge[i] >= 1 && r.foes.length && (!heal || r.hp < r.max * 0.6)) cast(r, i, rnd, ev, AUTO_POWER)
+    const a = r.acts[i], heals = a === 'mend' || a === 'second'
+    if (r.charge[i] >= 1 && r.foes.length && (!heals || r.hp < r.max * 0.6)) cast(r, i, rnd, ev, AUTO_POWER)
   }
   const list = near(r), first = list[0], reach = STYLE[r.style].range
   if (first && first.x - r.x > reach && r.x < ARENA.far) r.x = Math.min(ARENA.far, r.x + HERO_SPEED * dt)
@@ -297,11 +316,11 @@ export function stepRaid(r: Run, m: Mine, dt: number, rnd: () => number, ev: Rai
     const s = strike(r, 1, rnd), travel = r.style === 'melee' ? 0 : (first.x - r.x) / (r.style === 'ranged' ? 280 : 190)
     ev.push({ type: 'swing', style: r.style, to: first.x, id: first.id, travel })
     if (travel) r.flies.push({ t: travel, to: first.id, dmg: s.dmg, crit: s.crit, splash: r.style === 'magic' })
-    else hit(r, first, s.dmg, s.crit, ev)
+    else { hit(r, first, s.dmg, s.crit, ev); jump(r, first, s.dmg, rnd, ev) }
   }
-  if (r.turret > 0) {
-    r.turret -= dt; r.turretT -= dt
-    if (first && r.turretT <= 0) { r.turretT = 0.6; const travel = (first.x - r.x) / 320; r.flies.push({ t: travel, to: first.id, dmg: Math.max(1, Math.round(r.atk * 0.5)), crit: false, splash: false }); ev.push({ type: 'turret', to: first.x, travel }) }
+  if (r.turret > 0 || quirk(r, 'sentry')) { // the standing one shoots half as often as one that was called
+    r.turretT -= dt
+    if (first && r.turretT <= 0) { r.turretT = r.turret > 0 ? 0.6 : 1.2; const travel = (first.x - r.x) / 320; r.flies.push({ t: travel, to: first.id, dmg: Math.max(1, Math.round(r.atk * 0.5)), crit: false, splash: false }); ev.push({ type: 'turret', to: first.x, travel }) }
   }
   // shots in the air
   r.flies = r.flies.filter((f) => {
@@ -310,6 +329,7 @@ export function stepRaid(r: Run, m: Mine, dt: number, rnd: () => number, ev: Rai
     const t = r.foes.find((q) => q.id === f.to)
     if (!t) return false
     hit(r, t, f.dmg, f.crit, ev)
+    jump(r, t, f.dmg, rnd, ev)
     if (f.splash) for (const o of r.foes) if (o !== t && Math.abs(o.x - t.x) < 16) hit(r, o, Math.round(f.dmg * 0.5), false, ev)
     if (r.style === 'magic' && rnd() < 0.02 * r.attr.arcana) { const o = r.foes.find((q) => q !== t && q.hp > 0); if (o) hit(r, o, f.dmg, false, ev) }
     return false
@@ -362,7 +382,7 @@ export function stepRaid(r: Run, m: Mine, dt: number, rnd: () => number, ev: Rai
   // a wave is clear: the hero eats if hurt, walks back, then picks a boon
   if (r.clearT < 0) {
     r.clearT = 0
-    if (m.meat > 0 && r.hp < r.max * 0.9) { m.meat--; r.ate++; const heal = Math.round(r.max * 0.3 * (1 + quirk(r, 'feast'))); r.hp = Math.min(r.max, r.hp + heal); ev.push({ type: 'eat', heal }) }
+    if (m.meat > 0 && r.hp < r.max * 0.9) { m.meat--; r.ate++; const food = Math.round(r.max * 0.3 * (1 + quirk(r, 'feast'))); heal(r, food); ev.push({ type: 'eat', heal: food }) }
   }
   r.clearT += dt
   if (r.x > ARENA.hero) r.x = Math.max(ARENA.hero, r.x - HERO_SPEED * dt)

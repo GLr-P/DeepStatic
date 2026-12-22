@@ -1,7 +1,7 @@
 // The hero: one creature, ten gear slots, combat stats trained at the yard, and paths from the building skills.
 // Part of core/mine.ts (re-exported there).
 import type { Event, Mine, Place } from './mine'
-import { baseOf, find, isWorn, type Item, refit, slotOf, statsOf } from './loot'
+import { baseOf, find, isWorn, type Item, mod, refit, slotOf, statsOf } from './loot'
 import { gain, level, levelOf, MAX_LEVEL, pace, roll, fx, XP_AT, xpRate } from './skills'
 
 export type Slot = 'weapon' | 'accessory' | 'helmet' | 'chest' | 'legs' | 'cape' | 'boots' | 'gloves' | 'ring' | 'trinket'
@@ -60,14 +60,15 @@ export function hero(m: Mine): Hero {
   const on = worn(m).map(statsOf)
   const attr = Object.fromEntries(ATTRS.map((a) => {
     const from = ATTR[a].from, lv = from.reduce((s, p) => s + level(m, p), 0) / from.length
-    return [a, Math.floor(lv / LEVELS_PER_POINT) + on.reduce((s, g) => s + (g.attr[a] ?? 0), 0)]
+    return [a, Math.floor(lv / LEVELS_PER_POINT) + on.reduce((s, g) => s + (g.attr[a] ?? 0), 0) + mod(m, a)]
   })) as Record<Attr, number>
   const weapon = inSlot(m, 'weapon')
   const style: Style = (weapon && baseOf(weapon.base)!.stat.style) ?? 'melee'
   const boost = { melee: attr.might, ranged: attr.precision, magic: attr.arcana }[style]
-  const atk = statLevel(m, style) + on.reduce((s, g) => s + g.atk, 0) + boost + Math.floor(attr.tech / 2)
-  const def = statLevel(m, 'defence') + on.reduce((s, g) => s + g.def, 0) + attr.guard + Math.floor(attr.tech / 2)
-  const hp = 20 + 5 * statLevel(m, 'health') + on.reduce((s, g) => s + g.hp, 0) + 3 * attr.vigour
+  const strong = statLevel(m, style) + mod(m, 'atk') + on.reduce((s, g) => s + g.atk, 0) + boost + Math.floor(attr.tech / 2)
+  const tough = statLevel(m, 'defence') + mod(m, 'def') + on.reduce((s, g) => s + g.def, 0) + attr.guard + Math.floor(attr.tech / 2)
+  const hp = Math.round((20 + 5 * statLevel(m, 'health') + mod(m, 'hp') + on.reduce((s, g) => s + g.hp, 0) + 3 * attr.vigour) * (1 + mod(m, 'hpp')))
+  const def = tough + Math.round(hp * mod(m, 'bark')), atk = strong + Math.round(def * mod(m, 'bulk'))
   const power = Math.round(atk * 1.5 + def + hp / 5)
   return { atk, def, hp, style, attr, power, title: title(attr) }
 }

@@ -3,6 +3,7 @@ import { GEM_RGB, METAL_RGB, RING_RGB, spriteUrl } from './art'
 import * as M from './core/mine'
 import { frameStep } from './core/time'
 import { fmt, fmtTime } from './format'
+import { treePage } from './tree-ui'
 import { heroPage, nameOf, quirkText } from './hero-ui'
 import { MARK, PLACE, Renderer, TAG } from './render'
 import { dressUi } from './ui'
@@ -79,7 +80,7 @@ const DEV = (() => {
 const isPage = (b: Shown | null): b is Page => b !== null && b in PAGES
 /** Pages that aren't made yet. */
 const SOON: Partial<Record<Page, string>> = {
-  skills: "The skill tree isn't built yet.", research: "Research isn't built yet.", raid: 'Raids open with the training yard. Build it, train your hero there and gear them up on the Hero page.',
+  research: "Research isn't built yet.", raid: 'Raids open with the training yard. Build it, train your hero there and gear them up on the Hero page.',
 }
 type Part = 'ups' | 'focus' | 'smeltauto' | 'worm' | 'dig' | 'smelt' | 'rings' | 'wares' | 'gear' | 'sell' | 'fuel' | 'sow' | 'crops' | 'meat'
 const PARTS: Partial<Record<Page, Part[]>> = { all: ['ups', 'smeltauto', 'worm', 'dig', 'smelt', 'rings', 'wares', 'gear', 'sell', 'fuel', 'sow', 'crops', 'meat'], upgrades: ['ups', 'worm'], resources: ['sell', 'crops', 'meat'] }
@@ -265,6 +266,7 @@ function openPanel(b: Shown) {
   $('p-train').hidden = b !== 'yard'
   $('p-hero').hidden = b !== 'hero'
   if (b === 'hero') heroUi.open(); else heroUi.close()
+  if (b === 'skills') treeUi.open(); else treeUi.close()
   $('p-dev').hidden = b !== 'dev'
   $('p-up-head').hidden = !rows.length || b === 'upgrades'
   const soon = isPage(b) && !(b === 'raid' && m.yard) ? SOON[b] : undefined
@@ -285,7 +287,7 @@ function openPanel(b: Shown) {
     return [head, r.el]
   }))
   $('panel').scrollTop = 0
-  $('panel').hidden = false
+  $('panel').hidden = b === 'skills'
   document.body.classList.add('paneled')
   updatePanel()
 }
@@ -322,6 +324,7 @@ function fillCells(b: Shown) {
   }
 }
 function closePanel() {
+  treeUi.close()
   shown = null
   for (const q of navs) q.el.setAttribute('aria-pressed', 'false')
   $('panel').hidden = true
@@ -345,6 +348,8 @@ function updatePanel() {
   if (focusAt) { skillRow(focusEl, focusAt); updatePerks(focusAt) }
   if (shown === 'yard') trainPicks.forEach((q, k) => { q.note.textContent = `Level ${M.statLevel(m, M.TRAINS[k])}`; q.el.setAttribute('aria-pressed', String(m.train === M.TRAINS[k])) })
   navs.find((q) => q.b === 'hero')?.el.classList.toggle('due', heroUi.fresh())
+  navs.find((q) => q.b === 'skills')?.el.classList.toggle('due', treeUi.due())
+  if (shown === 'skills') treeUi.update()
   if (shown === 'hero') heroUi.update()
   updateRaidPage()
   if (shown === 'levels') for (const r of skillRows) { r.el.hidden = !M.canFocus(m, r.at) && r.at !== 'drill' && !m.seen[r.at as M.Building]; skillRow(r.el, r.at) }
@@ -452,6 +457,7 @@ function statText(g: M.Gear) {
 const trainIcon = ['gear1', 'gear14', 'gear3', 'gear7']
 const trainPicks = picks('p-train', M.TRAINS.length, (k) => url(trainIcon[k], 20), (k) => M.STAT_NAME[M.TRAINS[k]], (k) => { m.train = M.TRAINS[k] })
 $('to-hero').addEventListener('click', () => openPanel('hero'))
+const treeUi = treePage({ m, tip: (t) => tip(t), changed: () => { update(); save() }, close: () => closePanel() })
 const heroUi = heroPage({
   m, url, tip: (t) => tip(t), changed: () => { update(); save() },
   sprite: (g, name, x, y, k, tint) => {
@@ -628,7 +634,7 @@ if (DEV) {
     ['Unlocks', 'Show every building', () => { for (const b of M.BUILDINGS) m.seen[b] = true }],
     ['', 'Build every building', () => { for (const b of M.BUILDINGS) { if (!m[b]) view.raise(b); m.seen[b] = m[b] = true } }],
     ['', 'Open every vein', () => { m.veins = M.METALS.length }], ['', 'Max every upgrade', () => { for (const u of M.UPGRADES) m.up[u.id] = u.max }],
-    ['', 'One of each design', () => { M.GEAR.forEach((_, g) => { m.own[g]++; M.stow(m, M.craftItem(m, g, Math.random)) }) }], ['', '10 random drops', () => { for (let i = 0; i < 10; i++) M.stow(m, M.dropItem(m, 1 + Math.floor(Math.random() * 6), 2, Math.random)) }], ['', '+500 scrap', () => { m.scrap += 500 }], ['Hero', 'Combat stats to 30', () => { for (const s of M.STATS) m.cxp[s] = Math.max(m.cxp[s], M.XP_AT[30]) }], ['', 'Combat stats to 10', () => { for (const s of M.STATS) m.cxp[s] = Math.max(m.cxp[s], M.XP_AT[10]) }], ['Raid', 'Repair hero', () => { m.raid.broken = false }], ['', 'Start a raid', () => { m.yard = true; m.raid.broken = false; startRun() }], ['', '+1 of each rare find', () => { m.finds = m.finds.map((n) => n + 1) }], ['', 'Hire the worm', () => { if (!m.worm) { m.money += M.WORM.cost; M.hireWorm(m) } }],
+    ['', 'One of each design', () => { M.GEAR.forEach((_, g) => { m.own[g]++; M.stow(m, M.craftItem(m, g, Math.random)) }) }], ['', '10 random drops', () => { for (let i = 0; i < 10; i++) M.stow(m, M.dropItem(m, 1 + Math.floor(Math.random() * 6), 2, Math.random)) }], ['', '+500 scrap', () => { m.scrap += 500 }], ['', '+5 boss cores', () => { m.raid.cores += 5 }], ['Hero', 'Combat stats to 30', () => { for (const s of M.STATS) m.cxp[s] = Math.max(m.cxp[s], M.XP_AT[30]) }], ['', 'Combat stats to 10', () => { for (const s of M.STATS) m.cxp[s] = Math.max(m.cxp[s], M.XP_AT[10]) }], ['Raid', 'Repair hero', () => { m.raid.broken = false }], ['', 'Start a raid', () => { m.yard = true; m.raid.broken = false; startRun() }], ['', '+1 of each rare find', () => { m.finds = m.finds.map((n) => n + 1) }], ['', 'Hire the worm', () => { if (!m.worm) { m.money += M.WORM.cost; M.hireWorm(m) } }],
     ['Skills', '+1 level in focus', () => { const l = M.level(m, m.focus); m.xp[m.focus] = M.XP_AT[Math.min(M.MAX_LEVEL, l + 1)] }],
     ['', '+10 levels in focus', () => { const l = M.level(m, m.focus); m.xp[m.focus] = M.XP_AT[Math.min(M.MAX_LEVEL, l + 10)] }],
     ['', 'Every skill to 50', () => { for (const p of M.PLACES) m.xp[p] = Math.max(m.xp[p], M.XP_AT[50]) }], ['', 'Skills back to 1', () => { for (const p of M.PLACES) m.xp[p] = 0 }],

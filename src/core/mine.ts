@@ -12,8 +12,10 @@ import { loadHero, newHero, wear, type Slot, type Stat, type Style, type Attr, t
 export * from './hero'
 import { loadRaidSave, newRaidSave, type RaidSave } from './raid'
 export * from './raid'
-import { craftItem, type Item, loadBag, stow } from './loot'
+import { craftItem, type Item, loadBag, mod, stow } from './loot'
 export * from './loot'
+import { loadTree } from './tree'
+export * from './tree'
 
 export interface Gem { id: number; x: number; y: number; kind: number; age: number }
 export type Place = 'drill' | Building
@@ -149,6 +151,8 @@ export interface Mine extends Land {
   job: Job | null; goods: number[]; own: number[]
   /** Items held (worn ones too), the next item's number, and scrap from broken-down gear. */
   bag: Item[]; nextItem: number; scrap: number
+  /** Learned skill tree nodes, by id. */
+  tree: string[]
   /** The hero: the item worn in each slot (its id, -1 empty), combat XP, the stat the yard trains, seconds into a bout. */
   worn: Record<Slot, number>; cxp: Record<Stat, number>; train: Train; bout: number
   /** Raids: boss cores, whether the hero needs repair, and records. */
@@ -231,27 +235,27 @@ export const newMine = (): Mine => ({
   perks: Object.fromEntries(PLACES.map((p) => [p, PERKS[p].map(() => -1)])) as Record<Place, number[]>, finds: FINDS.map(() => 0), ring: 0, making: 0, ware: 0, wareOn: true, wait: null, worm: null,
   rings: [], smelt: -1, craft: -1,
   runner: { x: SPOT.forge, metal: 0, leg: 'load' }, customers: [], next: { jeweler: 3, armory: 3, farm: 3, butcher: 3 },
-  job: null, goods: [], own: GEAR.map(() => 0), bag: [], nextItem: 1, scrap: 0, ...newHero(), raid: newRaidSave(),
+  job: null, goods: [], own: GEAR.map(() => 0), bag: [], nextItem: 1, scrap: 0, tree: [], ...newHero(), raid: newRaidSave(),
   up: { motor: 0, bit: 0, scanner: 0, sensor: 0, heat: 0, moulds: 0, rack: 0, cut: 0, hands: 0, counter: 0, anvil: 0, temper: 0, stand: 0, saw: 0, roots: 0, shed: 0, soil: 0, seed: 0, silo: 0, pen: 0, blade: 0, cold: 0 },
 })
 export const perSec = (m: Mine) => ORE_PER_SEC * 1.15 ** m.up.motor * METALS[m.vein].rate * pace(m, 'drill')
 export const perTap = (m: Mine) => ORE_PER_TAP + m.up.bit
 /** Gems turn up this many times faster. */
-export const gemSpeed = (m: Mine) => (1 + 0.15 * m.up.scanner) * (1 + fx(m, 'drill', 'gems'))
-export const staticChance = (m: Mine) => (STATIC_CHANCE + 0.005 * m.up.sensor) * (1 + fx(m, 'drill', 'static'))
+export const gemSpeed = (m: Mine) => (1 + 0.15 * m.up.scanner) * (1 + fx(m, 'drill', 'gems') + mod(m, 'gems'))
+export const staticChance = (m: Mine) => (STATIC_CHANCE + 0.005 * m.up.sensor) * (1 + fx(m, 'drill', 'static') + mod(m, 'static'))
 export const barOre = (m: Mine) => BAR_ORE - 2 * m.up.moulds
 /** Seconds for one bar: of the metal in the furnace, or the one chosen next. */
 export const smeltSec = (m: Mine) => SMELT_SEC * METALS[m.smelt < 0 ? m.melt : m.hot].smelt * 0.87 ** m.up.heat * ((m.smelt < 0 ? m.fuelOn && m.wood > 0 : m.fueled) ? FUEL : 1) / pace(m, 'forge')
 export const maxBars = (m: Mine) => MAX_BARS + 2 * m.up.rack
 export const craftSec = (m: Mine) => CRAFT_SEC * 0.87 ** m.up.hands / pace(m, 'jeweler')
-export const ringPrice = (m: Mine, k = m.ring) => Math.round(RINGS[k].price * (1 + 0.2 * m.up.cut) * (1 + fx(m, 'jeweler', 'price')))
+export const ringPrice = (m: Mine, k = m.ring) => Math.round(RINGS[k].price * (1 + 0.2 * m.up.cut) * (1 + fx(m, 'jeweler', 'price') + mod(m, 'price')))
 export const maxRings = (m: Mine) => MAX_RINGS + 2 * m.up.counter
 /** Ingots in a piece of work (the one in work, else the goods picked). */
 const pieceBars = (j: Job | null) => (j ? (j.keep ? GEAR : WARES)[j.gear] : null)?.bars.reduce((a, n) => a + n, 0)
 export const gearSec = (m: Mine, j: Job | null = m.job) => GEAR_SEC * (pieceBars(j) ?? WARES[m.ware].bars.reduce((a, n) => a + n, 0)) * 0.87 ** m.up.anvil
 /** Real seconds for a whole piece: the fetch at full speed, the making slower out of focus. */
 export const pieceSec = (m: Mine) => FETCH_SEC + gearSec(m) / pace(m, 'armory')
-export const warePrice = (m: Mine, k = m.ware) => Math.round(WARES[k].price * (1 + 0.1 * m.up.temper) * (1 + fx(m, 'armory', 'price')))
+export const warePrice = (m: Mine, k = m.ware) => Math.round(WARES[k].price * (1 + 0.1 * m.up.temper) * (1 + fx(m, 'armory', 'price') + mod(m, 'price')))
 /** Skill levels open veins, metals, rings, goods and gear. */
 export const veinOpen = (m: Mine, k: number) => level(m, 'drill') >= METALS[k].lv
 export const metalOpen = (m: Mine, k: number) => level(m, 'forge') >= METALS[k].lv
@@ -315,6 +319,7 @@ export function loadMine(raw: unknown): Mine {
   m.own = GEAR.map((_, i) => Math.floor(num(Array.isArray(r.own) ? r.own[i] : 0)))
   loadBag(m, r)
   loadHero(m, r)
+  loadTree(m, r.tree)
   m.raid = loadRaidSave(r.raid)
   const job = r.job as Job | null | undefined
   const pick = (v: unknown, list: unknown[]) => Math.min(list.length - 1, Math.floor(num(v)))
@@ -657,7 +662,9 @@ export function collect(m: Mine, id: number): Gem | null {
 
 /** Time away (up to 8 hours): everything keeps working at half speed, focus and XP included. */
 export const OFFLINE_SPEED = 0.5
-export const offline = (m: Mine, seconds: number, rnd: () => number = Math.random) => run(m, Math.min(Math.max(0, seconds), OFFLINE_CAP), OFFLINE_SPEED, rnd)
+/** How fast the town runs while away. */
+export const awaySpeed = (m: Mine) => OFFLINE_SPEED * (1 + mod(m, 'offline'))
+export const offline = (m: Mine, seconds: number, rnd: () => number = Math.random) => run(m, Math.min(Math.max(0, seconds), OFFLINE_CAP), awaySpeed(m), rnd)
 /** Play s seconds in one go, at a share of full speed. */
 export function run(m: Mine, s: number, speed = 1, rnd: () => number = Math.random) {
   const before = { money: m.money, dug: m.st.dug, rare: m.rareFound, lv: totalLevel(m) }
