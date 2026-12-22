@@ -23,7 +23,7 @@ export const HOUSES: House[] = [
   { name: "Tinker's yard", fx: { 'at-drill': 0.2, 'at-forge': 0.2, 'at-armory': 0.2 }, cost: { cash: 45000, bars: 60, rare: 40 } },
   { name: 'Glass garden', fx: { 'at-farm': 0.25, 'at-forester': 0.25, 'at-butcher': 0.25 }, cost: { cash: 60000, gems: 150, wood: 80 } },
   { name: 'Listening stone', fx: { luck: 0.3, find: 0.5, static: 0.3 }, cost: { cash: 90000, rare: 100, cores: 5 } },
-  { name: 'Long house', fx: { slots: 1, foreman: 0.1 }, cost: { cash: 150000, wood: 200, bars: 120, gems: 200, cores: 8 } },
+  { name: 'Long house', fx: { slots: 1, foreman: 0.1 }, cost: { cash: 150000, wood: 200, bars: 100, gems: 200, cores: 8 } },
 ]
 export const canHouse = (m: Mine) => m.dug.town && !!HOUSES[m.houses] && canPay(m, HOUSES[m.houses].cost)
 export function buildHouse(m: Mine): House | null {

@@ -57,7 +57,8 @@ export const newLand = (): Land => ({
 })
 export const growSec = (m: Mine) => GROW_SEC * 0.87 ** m.up.roots / pace(m, 'forester')
 export const chopSec = (m: Mine) => CHOP_SEC * 0.87 ** m.up.saw / pace(m, 'forester')
-export const maxWood = (m: Mine) => 30 + 15 * m.up.shed
+/** Room for wood: grows with the shed and with Forestry, so the big builds can be paid for. */
+export const maxWood = (m: Mine) => 30 + 15 * m.up.shed + 3 * (level(m, 'forester') - 1)
 export const ripeSec = (m: Mine, k: number) => CROPS[k].sec * 0.87 ** m.up.soil / pace(m, 'farm')
 export const cropGet = (m: Mine, k: number) => CROPS[k].get + m.up.seed
 export const maxCrops = (m: Mine) => 25 + 15 * m.up.silo

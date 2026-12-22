@@ -4,7 +4,7 @@
 // set of designs, made to order. Customers buy. A hired worm fetches gems.
 // Upgrades are few and capped: the game grows sideways (more to make and do), not by ever bigger numbers.
 // The forester, farm and slaughterer live in land.ts.
-import { BASKET, baskets, CROPS, cropPrice, FUEL, type Land, loadLand, meatPrice, newLand, workLand } from './land'
+import { BASKET, baskets, CROPS, cropPrice, FUEL, type Land, loadLand, maxWood, meatPrice, newLand, workLand } from './land'
 export * from './land'
 import { FINDS, fx, gain, level, pace, PERKS, PLACES, roll, seek, totalLevel, XP_AT } from './skills'
 export * from './skills'
@@ -17,7 +17,7 @@ import { craftItem, type Item, loadBag, mod, stow } from './loot'
 export * from './loot'
 import { loadTree } from './tree'
 export * from './tree'
-import { loadRooms, newRooms, type RoomState, workRooms } from './rooms'
+import { canPay, HOUSES, loadRooms, newRooms, ROOM, roomOffered, ROOMS, type RoomState, workRooms } from './rooms'
 export * from './rooms'
 export * from './legends'
 export * from './quests'
@@ -262,7 +262,8 @@ export const staticChance = (m: Mine) => (STATIC_CHANCE + 0.005 * m.up.sensor) *
 export const barOre = (m: Mine) => BAR_ORE - 2 * m.up.moulds
 /** Seconds for one bar: of the metal in the furnace, or the one chosen next. */
 export const smeltSec = (m: Mine) => SMELT_SEC * METALS[m.smelt < 0 ? m.melt : m.hot].smelt * 0.87 ** m.up.heat * ((m.smelt < 0 ? m.fuelOn && m.wood > 0 : m.fueled) ? FUEL : 1) / pace(m, 'forge')
-export const maxBars = (m: Mine) => MAX_BARS + 2 * m.up.rack
+/** Room for each metal's ingots: grows with the rack and with Smithing, so the big builds can be paid for. */
+export const maxBars = (m: Mine) => MAX_BARS + 2 * m.up.rack + Math.floor(level(m, 'forge') / 3)
 export const craftSec = (m: Mine) => CRAFT_SEC * 0.87 ** m.up.hands / pace(m, 'jeweler')
 export const ringPrice = (m: Mine, k = m.ring) => Math.round(RINGS[k].price * (1 + 0.2 * m.up.cut) * (1 + fx(m, 'jeweler', 'price') + mod(m, 'price')))
 export const maxRings = (m: Mine) => MAX_RINGS + 2 * m.up.counter
@@ -435,6 +436,21 @@ function reveal(m: Mine, ev: Event[]) {
 }
 export const allBars = (m: Mine) => m.bars.reduce((a, n) => a + n, 0)
 export const offered = (m: Mine, b: Building) => !m[b] && m.seen[b]
+/** What is being saved for: the next building, room or house, once ingots or wood are all it still takes. */
+export function saving(m: Mine): { name: string; bars: number; wood: number } | null {
+  const b = BUILDINGS.find((q) => offered(m, q) && m.gems >= BUILD_COST[q].gems)
+  if (b) return { name: b, bars: BUILD_COST[b].bars, wood: BUILD_COST[b].wood }
+  const r = ROOMS.find((q) => roomOffered(m, q)), next = r ? ROOM[r] : m.dug.town ? HOUSES[m.houses] : undefined
+  if (!next || !canPay(m, { ...next.cost, bars: 0, wood: 0 })) return null
+  return { name: r ?? next.name, bars: next.cost.bars ?? 0, wood: next.cost.wood ?? 0 }
+}
+/** The shops leave what is being saved up; they get what comes in on top. Never if the store is too small to hold both. */
+export function holds(m: Mine, of: 'bars' | 'wood', take = 1): boolean {
+  const s = saving(m), need = s?.[of] ?? 0
+  if (!need) return false
+  const room = of === 'wood' ? (m.forester ? maxWood(m) : 0) : m.forge ? maxBars(m) * METALS.filter((_, k) => k < m.veins && metalOpen(m, k)).length : 0
+  return room >= need + 6 && (of === 'wood' ? m.wood : allBars(m)) < need + take
+}
 export const canBuild = (m: Mine, b: Building) => offered(m, b) && m.gems >= BUILD_COST[b].gems && allBars(m) >= BUILD_COST[b].bars && m.wood >= BUILD_COST[b].wood
 export function build(m: Mine, b: Building): boolean {
   if (!canBuild(m, b)) return false
@@ -458,12 +474,12 @@ function work(m: Mine, dt: number, rnd: () => number, ev: Event[]) {
   if (m.forge) {
     if (m.smelt < 0 && m.smeltAutoOn) m.melt = autoMetal(m)
     const k = m.melt
-    if (m.smelt < 0 && metalOpen(m, k) && m.bars[k] < maxBars(m) && m.ore[k] >= barOre(m)) { if (!roll(fx(m, 'forge', 'save'), rnd)) m.ore[k] -= barOre(m); m.hot = k; m.fueled = m.fuelOn && m.wood > 0; if (m.fueled) m.wood--; m.smelt = 0 }
+    if (m.smelt < 0 && metalOpen(m, k) && m.bars[k] < maxBars(m) && m.ore[k] >= barOre(m)) { if (!roll(fx(m, 'forge', 'save'), rnd)) m.ore[k] -= barOre(m); m.hot = k; m.fueled = m.fuelOn && m.wood > 0 && !holds(m, 'wood'); if (m.fueled) m.wood--; m.smelt = 0 }
     if (m.smelt >= 0 && (m.smelt += dt) >= smeltSec(m)) { m.smelt = -1; m.bars[m.hot] = Math.min(maxBars(m), m.bars[m.hot] + (roll(fx(m, 'forge', 'double'), rnd) ? 2 : 1)); m.st.smelted++; gain(m, 'forge', SMELT_SEC * METALS[m.hot].smelt, ev); ev.push({ type: 'bar' }) }
   }
   if (m.forge && m.jeweler) {
     const r = m.runner
-    if (r.leg === 'load') { const k = wanted(m); if (k >= 0) { m.bars[k]--; r.metal = k; r.leg = 'go' } }
+    if (r.leg === 'load') { const k = wanted(m); if (k >= 0 && !holds(m, 'bars')) { m.bars[k]--; r.metal = k; r.leg = 'go' } }
     else if (r.leg === 'go') { if (walk(r, SPOT.jeweler, WALK.runner * dt)) { m.stock[r.metal]++; r.leg = 'back'; ev.push({ type: 'drop' }) } }
     else if (walk(r, SPOT.forge, WALK.runner * dt)) r.leg = 'load'
   }
@@ -606,11 +622,13 @@ export function smeltNext(m: Mine, k: number): boolean {
 }
 
 /** What the weaponsmith is waiting for with the goods for sale. */
-export function wareState(m: Mine): 'ok' | 'busy' | 'full' | 'need' | 'locked' {
+export function wareState(m: Mine): 'ok' | 'busy' | 'full' | 'need' | 'locked' | 'saving' {
   if (m.job) return 'busy'
   if (!wareOpen(m, m.ware)) return 'locked'
   if (m.goods.length >= maxGoods(m)) return 'full'
-  return affords(m, WARES[m.ware]) ? 'ok' : 'need'
+  const q = WARES[m.ware]
+  if (holds(m, 'bars', q.bars.reduce((a, n) => a + n, 0)) || (q.wood && holds(m, 'wood', q.wood))) return 'saving'
+  return affords(m, q) ? 'ok' : 'need'
 }
 /** Why you can't order this piece for yourself, or 'ok'. */
 export function gearState(m: Mine, g: number): 'ok' | 'busy' | 'need' | 'locked' {

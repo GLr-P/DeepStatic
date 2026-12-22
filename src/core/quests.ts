@@ -43,7 +43,7 @@ export const quests = (): Quest[] => (list ??= [
   make('butcher', 'Build the slaughterer', 'It turns crops into meat, and hide and bone for armour.', { gems: 3 }),
   { id: 'meat', name: 'Get 3 meat', text: 'Beasts eat crops by themselves. Tap a hungry one to feed it. Your hero eats the meat in raids.', get: { cash: 200 }, count: (m) => [m.st.meat, 3], at: { place: 'butcher' } },
   { id: 'perk', name: 'Pick a perk', text: 'Get any skill to level 10 by keeping its building in focus, then pick one of two perks on its page.', get: { gems: 5 }, count: (m) => yes(PLACES.some((p) => m.perks[p].some((v) => v >= 0))), at: { page: 'levels' } },
-  { id: 'gear', name: 'Make a weapon for yourself', text: 'Open the weaponsmith, go to Your gear and pick a weapon.', get: { gems: 4 }, count: (m) => yes(m.own.some((n) => n > 0)), at: { place: 'armory', gear: true } },
+  { id: 'gear', name: 'Make a weapon for yourself', text: 'Open the weaponsmith, go to My gear and pick a weapon.', get: { gems: 4 }, count: (m) => yes(m.own.some((n) => n > 0)), at: { place: 'armory', gear: true } },
   make('yard', 'Build the training yard', 'Your hero lives here.', { cash: 200 }),
   { id: 'train', name: 'Get a combat stat to level 5', text: 'Focus the training yard. Its page lets you pick what to train.', get: { rare: 3 }, count: (m) => [Math.max(...STATS.map((s) => statLevel(m, s))), 5], at: { place: 'yard', panel: true } },
   { id: 'worn', name: 'Wear 3 pieces of gear', text: 'Make them at the weaponsmith. Put them on from the Hero page.', get: { gems: 5 }, count: (m) => [Object.values(m.worn).filter((i) => i >= 0).length, 3], at: { page: 'hero' } },

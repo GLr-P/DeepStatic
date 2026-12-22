@@ -175,7 +175,7 @@ describe('mine', () => {
   it('keeps the shops, and a bar being carried, through a save', () => {
     const m = skilled()
     m.gems = 20
-    Object.assign(m.seen, { forge: true, jeweler: true, armory: true })
+    Object.assign(m.seen, { forge: true, jeweler: true })
     m.bars[0] = 5
     M.build(m, 'forge'); M.build(m, 'jeweler')
     m.bars[0] = 1
@@ -183,6 +183,17 @@ describe('mine', () => {
     expect(m.runner.leg).toBe('go')
     const a = M.loadMine(JSON.parse(JSON.stringify(m)))
     expect([a.forge, a.jeweler, a.stock[0]]).toEqual([true, true, 1])
+  })
+  it('keeps ingots back for the next build, and gives the shops what comes on top', () => {
+    const m = skilled()
+    Object.assign(m, { forge: true, jeweler: true, gems: 50, veins: 4 }); m.seen.armory = true
+    const need = M.BUILD_COST.armory.bars
+    m.bars = [need, 0, 0, 0]
+    expect([M.saving(m)?.name, M.holds(m, 'bars')]).toEqual(['armory', true])
+    m.bars[0]++
+    expect(M.holds(m, 'bars')).toBe(false)
+    m.gems = 0
+    expect(M.saving(m)).toBeNull()
   })
   it('digs a mix: each metal turns up by its chance once Mining reaches it', () => {
     const m = M.newMine()
@@ -272,9 +283,9 @@ describe('mine', () => {
   it('smelts every metal by itself until a metal is picked by hand', () => {
     const m = skilled()
     m.forge = true; m.veins = 4; m.up.rack = 3
-    m.ore = [900, 900, 900, 900]
-    run(m, 2300)
-    expect(m.bars).toEqual([11, 11, 11, 11])
+    m.ore = [9000, 9000, 9000, 9000]
+    run(m, 9000)
+    expect(m.bars).toEqual(Array(4).fill(M.maxBars(m)))
     M.smeltNext(m, 2)
     expect(m.smeltAutoOn).toBe(false)
   })
@@ -367,7 +378,7 @@ describe('mine', () => {
     for (let i = 0; i < M.TAPS_PER_TREE; i++) expect(m.wood + (M.tapTree(m, 0) ? 0 : 99)).toBe(0)
     expect([m.wood, m.trees[0].grow]).toEqual([M.WOOD_PER_TREE, 0])
     expect(M.tapTree(m, 0)).toBeNull() // still growing
-    run(m, 900)
+    run(m, 5000)
     expect(m.wood).toBe(M.maxWood(m))
     expect(M.tapTree(m, 0)).toBeNull()
   })

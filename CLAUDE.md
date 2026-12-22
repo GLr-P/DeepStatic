@@ -47,7 +47,8 @@ The old 3D base/raids game is at git tag `old-3d-base`.
 - Dev tools: open the site with `?dev` once (remembered, `?dev=off` forgets): a Dev page in the bottom bar with resources, unlocks, skill levels, time skips, start over.
 - `window.deepStatic` = `{ m, M, view, collect, build, openPanel, update }` for checks.
 
-- `src/core/quests.ts`: the goals (tutorial, then the whole game), one at a time in `m.quest`; `count(m)` says how far, `at` what the arrow points to. Card, arrow and `goThere()` in main.ts. `quests.test.ts` plays from a new game to the first raid by following them: run it after any change to costs or unlocks, it finds dead ends.
+- `src/core/quests.ts`: the goals (tutorial, then the whole game), one at a time in `m.quest`; `count(m)` says how far, `at` what the arrow points to. Card, arrow and `goThere()` in main.ts. `quests.test.ts` plays from a new game to the last boss by following them (`PACE` prints the times): run it after any change to costs or unlocks, it finds dead ends.
+- Stores grow with their skill (`maxBars`, `maxWood`); a test checks every price fits in them. `saving(m)` / `holds(m)`: once a build only lacks ingots or wood, the shops leave those alone until there is enough. Prices show as icon chips (`priceText`).
 - Building pages: icon and name, `ABOUT` line, live strip (`flow()`), what it is doing or waiting for (`doing()`), focus row, then tabs (`TABS`, `ON_TAB` says which part is on which tab). Upgrade cards `.upg`. Icons for buildings and upgrades are 11x11 text art in `src/icons.ts` (`--ic-<name>` masks). Bottom bar buttons appear once useful (`NAV_OPEN`).
 
 ## Rules

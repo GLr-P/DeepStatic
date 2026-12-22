@@ -87,13 +87,13 @@ export function heroPage(d: HeroDeps) {
   }
   const body = () => {
     if (picked !== null && !M.find(m, picked)) picked = null
-    el.innerHTML = `<nav class="tabs"><button type="button" class="up" data-tab="gear" aria-pressed="${tab === 'gear'}">Gear</button>${m.raid.clears ? `<button type="button" class="up" data-tab="legends" aria-pressed="${tab === 'legends'}">Legendaries</button>` : ''}<button type="button" class="up" data-tab="stats" aria-pressed="${tab === 'stats'}">Stats</button></nav>${tab === 'gear' ? gearTab() : tab === 'legends' ? legendTab() : statsTab()}`
+    el.innerHTML = `<nav class="tabs"><button type="button" data-tab="gear" aria-pressed="${tab === 'gear'}">Gear</button>${m.raid.clears ? `<button type="button" data-tab="legends" aria-pressed="${tab === 'legends'}">Legendaries</button>` : ''}<button type="button" data-tab="stats" aria-pressed="${tab === 'stats'}">Stats</button></nav>${tab === 'gear' ? gearTab() : tab === 'legends' ? legendTab() : statsTab()}`
   }
   el.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest('button')
     if (!b || b.disabled) return
     const q = b.dataset, i = picked === null ? undefined : M.find(m, picked)
-    if (q.tab) tab = q.tab as typeof tab
+    if (q.tab) { tab = q.tab as typeof tab; document.getElementById('panel')!.scrollTop = 0 }
     else if (q.legend) { const l = M.makeLegend(m, +q.legend); if (!l) return; d.tip(`${nameOf(l)} is made`); d.sparks([1.2, 0.7, 0.2], 60); tab = 'gear'; slot = M.slotOf(l); picked = l.id }
     else if (q.train) m.train = q.train as M.Train
     else if (q.slot) { const s = q.slot as M.Slot; slot = slot === s ? null : s; picked = slot ? (M.inSlot(m, s)?.id ?? null) : null }

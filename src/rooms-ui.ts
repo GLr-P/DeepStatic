@@ -4,18 +4,21 @@ import { fmt, fmtTime } from './format'
 import { nameOf, quirkText } from './hero-ui'
 
 interface Deps { m: M.Mine; url: (name: string, size: number) => string; bar: (k: number) => string; changed: () => void; tip: (t: string) => void; sparks: (r: M.Room) => void; raise: (k: number) => void }
-/** A price in words; what is missing is marked. */
+/** Icons for prices, by name; filled in when the pages are set up. */
+const PRICE_ICON: Record<string, string> = {}
+/** A price as icons with amounts; what is missing is marked. */
 export function priceText(m: M.Mine, p: M.Price): string {
   const bits: [string, number, number | undefined][] = [['$', m.money, p.cash], ['gems', m.gems, p.gems], ['ingots', M.allBars(m), p.bars], ['wood', m.wood, p.wood], ['static ore', m.rare, p.rare], [p.cores === 1 ? 'boss core' : 'boss cores', m.raid.cores, p.cores]]
-  return bits.filter(([, , n]) => n).map(([name, have, n]) => `<i class="${have < n! ? 'short' : ''}">${name === '$' ? `$${fmt(n!)}` : `${fmt(n!)} ${name}`}</i>`).join(', ')
+  return bits.filter(([, , n]) => n).map(([name, have, n]) => `<i class="chip${have < n! ? ' short' : ''}" title="${name === '$' ? 'cash' : name}">${name === '$' ? `$${fmt(n!)}` : `<img alt="${name}" src="${PRICE_ICON[name]}">${fmt(n!)}`}</i>`).join('')
 }
 export function roomPages(d: Deps) {
+  Object.assign(PRICE_ICON, { gems: d.url('gem0', 16), ingots: d.bar(1), wood: d.url('log', 16), 'static ore': d.url('staticicon', 16), 'boss core': d.url('core', 16), 'boss cores': d.url('core', 16) })
   const { m } = d, lab = document.getElementById('p-lab')!, shop = document.getElementById('p-trade')!, town = document.getElementById('p-town')!
   let labKey = '', shopKey = '', townKey = ''
   const effects = (p: { fx: M.Project['fx'] }) => Object.entries(p.fx).map(([f, n]) => M.fxText(f as M.FxId, n)).join('. ')
   const mins = (n: number) => (n < 60 ? `${n} min` : `${n / 60} h`)
   function updateLab() {
-    const now = JSON.stringify([m.done, m.project?.id, M.PROJECTS.map((p) => M.projectState(m, p))])
+    const now = JSON.stringify([m.done, m.project?.id, M.PROJECTS.map((p) => M.projectState(m, p) + priceText(m, p.cost))])
     if (now !== labKey) {
       labKey = now
       const open = M.PROJECTS.filter((p) => ['ok', 'need', 'wait'].includes(M.projectState(m, p))), locked = M.PROJECTS.filter((p) => M.projectState(m, p) === 'locked'), done = M.PROJECTS.filter((p) => m.done.includes(p.id)), on = m.project && M.projectOf(m.project.id)!
@@ -40,7 +43,7 @@ export function roomPages(d: Deps) {
     const now = JSON.stringify([m.offers.map((o, k) => [o.price, o.sold, M.canBuy(m, k)]), M.findsWorth(m), m.scrap, m.money >= M.HURRY_COST, m.worn])
     if (now !== shopKey) {
       shopKey = now
-      shop.innerHTML = `<h3>For sale <span class="due-in"></span></h3>${m.offers.map((o, k) => { const [name, icon, note] = label(o); return `<button type="button" class="up offer ${o.item ? `t${o.item.tier}` : ''}" data-buy="${k}" ${M.canBuy(m, k) ? '' : 'disabled'}><img alt="" src="${o.kind === 'bars' ? d.bar(o.metal ?? 0) : d.url(icon, o.item ? 20 : 16)}"><b>${name}</b><em>${o.sold ? 'Sold' : `$${fmt(o.price)}`}</em><small>${note}</small>${o.item && !o.sold ? `<small class="cost">${statLine(o.item)}</small>` : ''}</button>` }).join('')}
+      shop.innerHTML = `<h3>For sale <span class="due-in"></span></h3>${m.offers.map((o, k) => { const [name, icon, note] = label(o); return `<button type="button" class="up offer ${o.item ? `t${o.item.tier}` : ''}" data-buy="${k}" ${M.canBuy(m, k) ? '' : 'disabled'}><img alt="" src="${o.kind === 'bars' ? d.bar(o.metal ?? 0) : d.url(icon, o.item ? 20 : 16)}"><b>${name}</b><em class="price">${o.sold ? 'Sold' : `$${fmt(o.price)}`}</em><small>${note}</small>${o.item && !o.sold ? `<small class="cost">${statLine(o.item)}</small>` : ''}</button>` }).join('')}
         <button type="button" class="up sell" data-do="hurry" ${m.money >= M.HURRY_COST ? '' : 'disabled'}><b>Send for new stock</b><em></em><small>Right away</small><span>$${fmt(M.HURRY_COST)}</span></button>
         <h3>They buy</h3><button type="button" class="up sell" data-do="finds" ${M.findsWorth(m) ? '' : 'disabled'}><b>Rare finds</b><em>${m.finds.reduce((a, n) => a + n, 0)}</em><small>Twice what the surface pays</small><span>$${fmt(M.findsWorth(m))}</span></button>
         <button type="button" class="up sell" data-do="scrap" ${m.scrap ? '' : 'disabled'}><b>Scrap</b><em>${fmt(m.scrap)}</em><small>All of it</small><span>$${fmt(m.scrap * M.SCRAP_PRICE)}</span></button>`
@@ -51,7 +54,7 @@ export function roomPages(d: Deps) {
     const next = M.HOUSES[m.houses], now = JSON.stringify([m.houses, M.canHouse(m), next && priceText(m, next.cost)])
     if (now === townKey) return
     townKey = now
-    town.innerHTML = (next ? `<h3>Next house</h3><button type="button" class="up proj build" ${M.canHouse(m) ? '' : 'disabled'}><b>${next.name}</b><em>Build</em><small>${effects(next)}</small><small class="cost">${priceText(m, next.cost)}</small></button>` : '<p class="hero-none">Every house stands. The cave has never been this loud.</p>') +
+    town.innerHTML = (next ? `<h3>Next house</h3><button type="button" class="up proj build" ${M.canHouse(m) ? '' : 'disabled'}><b>${next.name}</b><em class="price">Build</em><small>${effects(next)}</small><small class="cost">${priceText(m, next.cost)}</small></button>` : '<p class="hero-none">Every house stands. The cave has never been this loud.</p>') +
       (m.houses ? `<h3>Built</h3><ul class="sums">${M.HOUSES.slice(0, m.houses).map((h) => `<li><b>${h.name}</b> ${effects(h)}</li>`).join('')}</ul>` : '') +
       (M.HOUSES.length > m.houses + 1 ? `<h3>Later</h3><ul class="sums">${M.HOUSES.slice(m.houses + 1).map((h) => `<li>${h.name}</li>`).join('')}</ul>` : '')
   }

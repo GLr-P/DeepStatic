@@ -96,8 +96,11 @@ const ABOUT: Partial<Record<Shown, string>> = {
   farm: 'Grows crops to sell, and to feed the beasts.', butcher: 'Beasts eat crops and give meat, hide and bone. Your hero eats the meat in raids.', yard: 'Your hero trains here between raids.',
   upgrades: 'Bought with cash, and they last for good.', levels: 'The building in focus works fast and earns XP. Every 10 levels you pick a perk.',
   resources: 'Everything you hold.', research: 'One project at a time, in real time. It goes on while you are away.', raid: 'Your hero goes down into the cave for gear, gems and boss cores. Pick a zone near your power.',
+  trade: 'They sell gear and materials the surface doesn\'t have, and pay double for rare finds.', town: 'Each house adds something for good.', stats: 'What you have done so far.',
   crew: 'With the crew here, two buildings can be in focus.', all: 'Every building at a glance.',
 }
+/** The shops hold back while the next build is being saved for. */
+function savingText(what: string) { const n = M.saving(m)!.name; return `Saving ${what} for the ${(NAME[n as M.Place] ?? M.ROOM[n as M.Room]?.name ?? n).toLowerCase()}` }
 /** What a building is doing right now, or what it is waiting for. */
 function doing(b: M.Place): [text: string, ok: boolean] {
   if (b === 'drill') return ['Digging. Tap the drill to help', true]
@@ -105,8 +108,8 @@ function doing(b: M.Place): [text: string, ok: boolean] {
     if (m.smelt >= 0) return [`Smelting ${M.METALS[m.hot].name.toLowerCase()}`, true]
     return m.bars.some((n, k) => k < m.veins && n >= M.maxBars(m)) && !m.ore.some((n, k) => k < m.veins && m.bars[k] < M.maxBars(m) && n >= M.barOre(m)) ? ['Rack full. The shops will use the ingots up', true] : [`Waiting for ore: ${M.barOre(m)} for one ingot. Tap the drill`, false]
   }
-  if (b === 'jeweler') { const s = M.jewelerState(m); if (s === 'bar' && M.RINGS[m.ring].bars.every((n, k) => m.bars[k] + m.stock[k] >= n)) return ['The robot is bringing ingots over', true]; return s === 'busy' || s === 'ready' ? [`Making a ${M.RINGS[m.ring].name.toLowerCase()}`, true] : s === 'full' ? ['Shelf full. Customers are on their way', true] : [s === 'locked' ? 'Pick a ring you have the level for' : s === 'bar' ? 'Waiting for ingots from the forge' : s === 'gem' ? 'Waiting for gems. Tap them underground' : 'Waiting for static ore from the drill', false] }
-  if (b === 'armory') { const s = M.wareState(m); return m.job ? [`Making: ${bench()}`, true] : !m.wareOn ? ['Goods are switched off. Only makes your own gear', false] : s === 'full' ? ['Rack full. Customers are on their way', true] : s === 'locked' ? ['Pick a piece you have the level for', false] : s === 'need' ? ['Waiting for materials', false] : ['Starting the next piece', true] }
+  if (b === 'jeweler') { const s = M.jewelerState(m); if (s === 'bar' && M.holds(m, 'bars')) return [savingText('ingots'), true]; if (s === 'bar' && M.RINGS[m.ring].bars.every((n, k) => m.bars[k] + m.stock[k] >= n)) return ['The robot is bringing ingots over', true]; return s === 'busy' || s === 'ready' ? [`Making a ${M.RINGS[m.ring].name.toLowerCase()}`, true] : s === 'full' ? ['Shelf full. Customers are on their way', true] : [s === 'locked' ? 'Pick a ring you have the level for' : s === 'bar' ? 'Waiting for ingots from the forge' : s === 'gem' ? 'Waiting for gems. Tap them underground' : 'Waiting for static ore from the drill', false] }
+  if (b === 'armory') { const s = M.wareState(m); return m.job ? [`Making: ${bench()}`, true] : !m.wareOn ? ['Goods are switched off. Only makes your own gear', false] : s === 'full' ? ['Rack full. Customers are on their way', true] : s === 'locked' ? ['Pick a piece you have the level for', false] : s === 'saving' ? [savingText(M.holds(m, 'bars', 9) ? 'ingots' : 'wood'), true] : s === 'need' ? ['Waiting for materials', false] : ['Starting the next piece', true] }
   if (b === 'forester') return m.wood >= M.maxWood(m) ? ['Shed full of wood', false] : ['Cutting. Tap a grown tree to help', true]
   if (b === 'farm') return m.crops[m.sow] >= M.maxCrops(m) ? ['Silo full of ' + M.CROPS[m.sow].name.toLowerCase(), false] : ['Growing. Tap a ripe plot to pick it', true]
   if (b === 'butcher') return m.meat >= M.maxMeat(m) ? ['Cold store full of meat', false] : m.pen.some((q) => q.fed < 1) && !m.crops.some((n) => n > 0) ? ['The beasts are hungry. Grow more crops', false] : ['Raising beasts', true]
@@ -132,10 +135,11 @@ const STATS: Record<Shown, () => [string, string][]> = {
   hero: () => [], trade: () => [['Cash', `$${fmt(m.money)}`]],
   crew: () => [['In focus', `${1 + m.also.length} of ${M.focusSlots(m)}`], ['The rest run at', `${Math.round(M.SPEED.slow * (1 + M.CREW_SPEED + M.mod(m, 'crew')) * 100)}% speed`]],
   yard: () => tab !== 'make' ? [] : [['XP per bout', M.focused(m, 'yard') ? fmt(Math.round(M.BOUT_XP * M.xpRate(m, 'yard'))) : 'None out of focus']],
-  levels: () => [['In focus', [m.focus, ...m.also].map((p) => NAME[p]).join(', ')], ['Total level', fmt(M.totalLevel(m))], ['Others run at', `${Math.round(M.SPEED.slow * (1 + (m.dug.crew ? M.CREW_SPEED : 0) + M.mod(m, 'crew')) * 100)}% speed`]], skills: () => [], research: () => [], raid: () => (m.yard ? [['Your power', fmt(M.hero(m).power)], ['Runs', fmt(m.raid.runs)], ['Boss beaten', fmt(m.raid.clears)], ['Boss cores', fmt(m.raid.cores)]] : []),
+  levels: () => [['In focus', [m.focus, ...m.also].map((p) => NAME[p]).join(', ')], ['Total level', fmt(M.totalLevel(m))], ['Others run at', `${Math.round(M.SPEED.slow * (1 + (m.dug.crew ? M.CREW_SPEED : 0) + M.mod(m, 'crew')) * 100)}% speed`]], skills: () => [], research: () => [], raid: () => (m.yard ? [['Your power', fmt(M.hero(m).power)], ['Boss cores', fmt(m.raid.cores)]] : []),
   stats: () => [['Time played', fmtTime(m.st.time)], ['Money earned', `$${fmt(m.st.earned)}`], ['Ore dug', fmt(Math.floor(m.st.dug))], ['Drill clicks', fmt(m.st.taps)], ['Static ore found', fmt(m.rareFound)], ['Gems found', fmt(m.gemsFound)],
     ['Metals found', `${m.veins} of ${M.METALS.length}`], ['Ingots smelted', fmt(m.st.smelted)], ['Rings made', fmt(m.st.rings)], ['Rings sold', fmt(m.sold)], ['Tools and weapons made', fmt(m.st.gear)], ['Tools and weapons sold', fmt(m.st.gearSold)],
     ...(m.forester ? [['Wood cut', fmt(m.st.wood)] as [string, string]] : []), ...(m.farm ? [['Crops grown', fmt(m.st.crops)], ['Crops sold', fmt(m.st.cropsSold)]] as [string, string][] : []), ...(m.butcher ? [['Beasts raised', fmt(m.st.beasts)], ['Meat sold', fmt(m.st.meatSold)]] as [string, string][] : []),
+    ...(m.yard ? [['Raids', fmt(m.raid.runs)], ['Bosses beaten', fmt(m.raid.clears)]] as [string, string][] : []),
     ['Upgrades bought', `${M.UPGRADES.reduce((a, u) => a + m.up[u.id], 0)} of ${M.UPGRADES.reduce((a, u) => a + u.max, 0)}`]],
   all: () => [],
   drill: () => tab !== 'make' ? [] : [...(m.worm ? [['Gem worm', m.worm.eat ? 'Working a gem loose' : m.field.length ? 'On its way to a gem' : 'Waiting for gems'] as [string, string]] : []), ['Ore per click', fmt(M.perTap(m))], ['A gem about every', sec((M.GEM_EVERY[0] + M.GEM_EVERY[1]) / 2 / M.gemSpeed(m))]],
@@ -269,8 +273,9 @@ function openPanel(b: Shown, to?: Tab) {
   const at = b === 'gear' ? 'armory' : isPage(b) ? null : b
   tab = b === 'gear' ? 'gear' : to ?? (at ? TABS[at][0][0] : 'make')
   fillTabs(at)
-  $('p-icon').hidden = !at
-  if (at) { $('panel').style.setProperty('--c', TINT[at]); $('p-icon').style.setProperty('--i', `var(--ic-${at})`) } else $('panel').style.removeProperty('--c')
+  $('p-icon').hidden = !at && b === 'dev'
+  if (at) { $('panel').style.setProperty('--c', TINT[at]); $('p-icon').style.setProperty('--i', `var(--ic-${at})`) } else if (isPage(b)) { $('panel').style.setProperty('--c', PAGES[b][1]); $('p-icon').style.setProperty('--i', b === 'crew' || b === 'trade' || b === 'town' ? `var(--ic-${b})` : `var(--nav-${b})`) }
+  $('p-icon').classList.toggle('nav', !at && b !== 'crew' && b !== 'trade' && b !== 'town')
   $('p-home').hidden = b !== 'all'
   if (b === 'all') fillHome()
   $('panel').classList.toggle('wide', b === 'hero')
@@ -636,7 +641,8 @@ function updateRaidPage() {
   raidPageKey = key
   const acts = M.abilities(h.style, h.attr).map((a) => '<dt>' + M.ABILITY[a].name + '</dt><dd>' + M.ABILITY[a].text + '</dd>').join('')
   const best = (k: number) => { const b = m.raid.best[k], n = M.ZONES[k].waves.length; return m.raid.won[k] ? 'Boss beaten ' + (m.raid.won[k] > 1 ? m.raid.won[k] + ' times' : 'once') : b > n ? 'Best: the boss' : b ? 'Best: wave ' + b : 'Not tried yet' }
-  const row = (k: number, name: string, text: string, power: number, note: string) => '<div class="zone"><b>' + name + '</b><small>' + text + '</small><small class="znote"><i class="' + (h.power < power * 0.8 ? 'less' : h.power > power * 1.15 ? 'more' : '') + '">Power ' + power + '</i>' + note + '</small>' + (m.raid.broken ? '' : '<button type="button" class="up" data-raid="' + k + '"><b>Go down</b><span>Raid</span></button>') + '</div>'
+  const fit = (power: number) => (h.power < power * 0.8 ? ['less', 'Too strong for you'] : h.power > power * 1.4 ? ['more', 'Easy'] : ['even', 'Good match'])
+  const row = (k: number, name: string, text: string, power: number, note: string) => { const [c, say] = fit(power); return '<div class="zone ' + c + '"><b>' + name + '</b><small>' + text + '</small><p><i class="' + c + '">' + say + '</i><small>Power ' + fmt(power) + '</small><small>' + note + '</small></p><button type="button" class="price" data-raid="' + k + '" ' + (m.raid.broken ? 'disabled' : '') + '>Raid</button></div>' }
   const go = m.raid.broken
     ? '<button type="button" class="up" data-repair ' + (M.canRepair(m) ? '' : 'disabled') + '><b>Repair your hero</b><small>They fell in the last raid</small><span>' + M.REPAIR_BARS + ' ingots</span></button>'
     : ''
