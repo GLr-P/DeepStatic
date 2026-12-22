@@ -483,7 +483,7 @@ export class Renderer {
       const x = PLACE.forge.x, on = m.smelt >= 0, fl = 0.85 + Math.random() * 0.3
       const hum = on ? 0.9 + 0.1 * Math.sin(t * 7) : 0.45
       this.tube(x, 0, 78, 1, NEON.forge, hum * 0.8)
-      this.spr('neonflame', x + 11, -62 + (on && t % 0.5 < 0.25 ? 1 : 0), { tint: [hum, hum, hum], em: 0.6 * hum }); this.light(x + 15, -56, 34, NEON.forge, 0.5 * hum)
+      this.spr('neonflame', x + 11, -62 + (on && t % 0.5 < 0.25 ? 1 : 0), { tint: [hum, hum, hum], em: 0.6 * hum }); this.light(x + 15, -56, 50, NEON.forge, 1.1 * hum)
       this.spr('fire' + (Math.floor(t * 9) % 3), x + 38, -15 + (on ? 0 : 5), { h: on ? 11 : 6, em: on ? 0.8 : 0.4 })
       this.light(x + 43, -12, on ? 66 : 40, [1.5, 0.66, 0.2], (on ? 0.42 : 0.28) * fl)
       this.light(x + 15, -22, 30, [1.2, 0.65, 0.25], 0.14)
@@ -514,7 +514,7 @@ export class Renderer {
       if (on) { this.spr('crucible', x + 63, -19, { em: 0.7 }); this.light(x + 67, -18, 34, [1.5, 0.8, 0.3], 0.8 + Math.random() * 0.3); if (Math.random() < dt * 9) this.sparks(x + 67, -19, [1, 0.8, 0.45], 1) }
       m.rings.slice(0, 7).forEach((k, i) => this.spr('ring' + k, x + 32 + i * 6, -8, { em: 0.45 }))
       this.light(x + 55, -28, 46, [1.1, 0.8, 0.55], 0.32)
-      this.light(x + 46, -120, 46, [1.2, 0.32, 0.95], 0.26 + 0.05 * Math.sin(t * 9))
+      this.light(x + 44, -120, 66, [1.2, 0.32, 0.95], 1.05 + 0.12 * Math.sin(t * 9))
       this.panel('jeweler', on ? m.craft / M.craftSec(m) : 0, [1, 0.4, 0.85], m.gems < M.RINGS[m.ring].gems ? 'red' : 'off', M.RINGS[m.ring].bars.some((n, k) => m.stock[k] < n) ? 'red' : 'off')
       this.lamp(x + 73, -9, m.rings.length >= M.maxRings(m) ? 'amber' : 'off')
       // the big gem flashes when it's waiting for a click
@@ -524,7 +524,7 @@ export class Renderer {
       const buzz = Math.sin(t * 31) * Math.sin(t * 2.3) > 0.9 ? 0.5 : 1
       this.tube(x, 0, 104, 1, NEON.armory, 0.8)
       this.tube(x + 60, -45, 1, 43, NEON.violet, 0.8); this.tube(x + 98, -45, 1, 43, NEON.violet, 0.8)
-      this.light(x + 56, -102, 62, NEON.armory, 0.34 * buzz); this.light(x + 26, -102, 40, NEON.violet, 0.3)
+      this.light(x + 60, -102, 72, NEON.armory, 1.05 * buzz); this.light(x + 26, -102, 44, NEON.violet, 0.75)
       this.light(x + 33, -34, 34, [0.6, 0.8, 1], 0.4)
       const step = Math.min(15, 28 / Math.max(1, m.goods.length - 1))
       m.goods.forEach((k, i) => this.spr('ware' + k, x + 9 + i * step, -43 + (i % 2), { em: 0.5 }))
@@ -638,7 +638,7 @@ export class Renderer {
         if (a === 2 && Math.random() < dt * 0.8) this.part({ x: X + rand(-16, 16), y: -s.h * rand(0.6, 0.9), vx: rand(-3, 3), vy: rand(3, 8), g: 0, c: [0.7, 1, 0.35], glow: 0.6, life: rand(2, 4) })
       })
       this.tube(x, 0, 96, 1, NEON.forester, 0.7)
-      this.light(x + 30, -46, 44, NEON.forester, 0.3); this.light(x + 21, -20, 30, [1.1, 0.8, 0.5], 0.3)
+      this.light(x + 30, -50, 62, NEON.forester, 1.05); this.light(x + 21, -20, 30, [1.1, 0.8, 0.5], 0.3)
       const n = Math.ceil((m.wood / M.maxWood(m)) * 12)
       for (let i = 0; i < n; i++) this.spr('billet', x + 9 + (i % 3 | 0) * 8 + (Math.floor(i / 3) % 2), -4 - Math.floor(i / 3) * 4)
       this.panel('forester', at >= 0 ? m.trees[at].cut : 0, NEON.forester, m.wood >= M.maxWood(m) ? 'amber' : 'off')
@@ -667,7 +667,7 @@ export class Renderer {
       const x = PLACE.butcher.x, on = m.carve >= 0, done = on ? m.carve / M.carveSec(m) : 0
       this.tube(x, 0, 104, 1, NEON.butcher, 0.7)
       this.tube(x + 54, -40, 1, 38, NEON.violet, 0.6)
-      this.light(x + 58, -84, 46, NEON.butcher, 0.28); this.light(x + 20, -26, 32, [1.1, 0.75, 0.85], 0.32)
+      this.light(x + 58, -84, 64, NEON.butcher, 1.05); this.light(x + 20, -26, 32, [1.1, 0.75, 0.85], 0.32)
       for (let i = 0; i < Math.min(8, m.meat); i++) this.spr('cube', x + 9 + (i % 4) * 6, i < 4 ? -25 : -31)
       this.spr('carver' + (on ? 1 + (Math.floor(t * 5) % 4) : 0), x + 54, -25 + Math.round(Math.sin(t * 2)))
       this.spr('slabtable', x + 64, -9)
@@ -837,7 +837,7 @@ export class Renderer {
 
     // nearest lights first when there are more than the shader takes
     const near = this.lights.filter((l) => l[0] + l[2] > ox && l[0] - l[2] < ox + w && l[1] + l[2] > oy && l[1] - l[2] < oy + h)
-      .sort((a, b) => Math.hypot(a[0] - c.x, a[1] - c.y) - Math.hypot(b[0] - c.x, b[1] - c.y)).slice(0, S.MAX_LIGHTS)
+      .map((l) => [l, (l[2] * (l[3] + l[4] + l[5])) / (1 + Math.hypot(l[0] - c.x, l[1] - c.y) / 150)] as const).sort((a, b) => b[1] - a[1]).slice(0, S.MAX_LIGHTS).map((q) => q[0])
     const lp = new Float32Array(S.MAX_LIGHTS * 4), lc = new Float32Array(S.MAX_LIGHTS * 3)
     near.forEach((l, i) => { lp.set([l[0], l[1], l[2], 0], i * 4); lc.set([l[3], l[4], l[5]], i * 3) })
     const setLights = (u: (n: string) => WebGLUniformLocation | null) => { gl.uniform1i(u('uLn'), near.length); gl.uniform4fv(u('uLp'), lp); gl.uniform3fv(u('uLc'), lc) }
