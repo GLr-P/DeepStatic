@@ -782,8 +782,8 @@ export class Renderer {
     this.street(dt, m)
     this.spr('house', -92, -48); this.marks(dt, m); this.spr('hopper', 48, -40)
     this.spr('tower', -38, -136)
-    this.spr('neondrill', -11, -166, { em: 0.6 }); this.light(0, -152, 70, NEON.drill, 1.0 + 0.08 * Math.sin(this.t * 3))
-    if (this.t % 2.2 < 0.18) { this.spr('dot', -1, -169, { w: 2, h: 2, tint: [1, 0.25, 0.2], glow: 0.6 }); this.light(0, -168, 14, [1, 0.25, 0.2], 0.5) }
+    this.spr('neondrill', -13, -157, { em: 0.6 }); this.light(0, -146, 70, NEON.drill, 1.0 + 0.08 * Math.sin(this.t * 3))
+    this.spr('dot', 0, -160, { w: 1, h: 3, tint: [0.2, 0.2, 0.23] })
     this.spr('dot', -3, -112, { w: 1, h: 42 + hoist, tint: [0.12, 0.12, 0.14] }); this.spr('dot', 2, -112, { w: 1, h: 42 + hoist, tint: [0.12, 0.12, 0.14] })
     this.spr('auger', -7, -56 + hoist, { sy: turn, sh: 32 }); this.spr('auger', -7, -24 + hoist, { sy: turn, sh: 24 })
     this.spr('block', -10, -70 + hoist)
@@ -817,7 +817,7 @@ export class Renderer {
     this.light(73, -20, 40, [0.4, 1.1, 1.3], 0.25)
     this.light(0, -4, 52, [1.3, 0.8, 0.3], 0.7)
     const blink = t % 1.8 < 0.25
-    this.spr('dot', -1, -138, { w: 3, h: 2, tint: blink ? [1, 0.22, 0.2] : [0.3, 0.06, 0.07], glow: blink ? 1 : 0.05 })
+    this.spr('dot', -1, -162, { w: 3, h: 2, tint: blink ? [1, 0.22, 0.2] : [0.3, 0.06, 0.07], glow: blink ? 1 : 0.05 })
 
     // the great cave: mycelium light around the rim, spores drifting up inside
     const C = S.CAVE, tint = (x: number) => { const q = Math.min(1, Math.max(0, (x + 420) / 880)); return [0.3 + 0.7 * q, 0.88 - 0.56 * q, 1 - 0.16 * q] }

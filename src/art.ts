@@ -306,12 +306,15 @@ export function buildAtlas() {
     [[200, 248, 255], [6, 6, 6, 6]], [[200, 248, 255], [11, 5, 11, 5]],
   ]))
   // drill: a drill bit, on the drill house roof
-  // drill: a drill bit pointing down into the shaft, standing on two legs over the tower's red light
-  add('neondrill', 22, 31, (p) => sign(p, [
-    [[70, 220, 255], [6, 1, 15, 1, 15, 8, 6, 8, 6, 1]],
-    [[70, 220, 255], [4, 10, 17, 10, 11, 26, 10, 26, 4, 10]],
-    [[200, 248, 255], [6, 13, 14, 15]], [[200, 248, 255], [7, 17, 13, 19]], [[200, 248, 255], [9, 21, 12, 22]],
-  ], [[1, 10, 21], [19, 10, 21]]))
+  // drill: a board bolted onto the roof of the tower's machine house, a drill bit lit on it pointing down the shaft
+  add('neondrill', 26, 24, (p) => {
+    p.px(0, 0, 26, 24, INK); p.px(1, 1, 24, 22, [34, 40, 48]); p.px(1, 1, 24, 1, [70, 80, 92])
+    for (const [x, y] of [[2, 2], [22, 2], [2, 20], [22, 20]]) p.px(x, y, 2, 2, [110, 118, 130])
+    p.px(4, 23, 3, 1, [70, 80, 92]); p.px(19, 23, 3, 1, [70, 80, 92])
+    neon(p, [70, 220, 255], 10, 3, 15, 3, 15, 7, 10, 7, 10, 3)
+    neon(p, [70, 220, 255], 7, 9, 18, 9, 13, 20, 12, 20, 7, 9)
+    for (const [x0, y0, x1, y1] of [[9, 11, 15, 13], [10, 14, 15, 16], [11, 17, 14, 18]]) neon(p, [200, 248, 255], x0, y0, x1, y1)
+  })
   add('neonflame', 9, 12, (p) => { neon(p, [255, 120, 40], 4, 0, 5, 3, 8, 6, 7, 10, 5, 11, 3, 11, 1, 10, 0, 7, 2, 4, 4, 0); neon(p, [255, 200, 90], 4, 6, 5, 8, 4, 9, 3, 8, 4, 6) })
   // Tools and weapons, handle low left, head high right.
   const IRO: RGB = [150, 172, 200], GRIP: RGB = [74, 66, 78], UMB: RGB = [84, 66, 124]
