@@ -48,7 +48,7 @@ describe('mine', () => {
     expect(m.rare).toBe(0)
     const got = M.tick(m, 0.1, () => 0)
     expect(got.some((e) => e.type === 'static')).toBe(true)
-    expect(M.tapDrill(m, () => 0)).toEqual({ ore: 1, rare: 1 })
+    expect(M.tapDrill(m, () => 0)).toEqual({ ore: M.ORE_PER_TAP, rare: 1 })
     expect(m.rare).toBe(2)
     const before = M.staticChance(m)
     m.money = 1000
@@ -65,10 +65,16 @@ describe('mine', () => {
     expect(m.ore[0]).toBeCloseTo(7.5)
     expect(M.sellOre(m)).toBe(0)
     m.forge = true
-    m.ore[0] = 127.5
-    expect(M.sellOre(m)).toBe(7)
-    expect(m.ore[0]).toBeCloseTo(57.5)
-    expect(m.money).toBe(19)
+    m.ore[0] = 300
+    expect(M.sellOre(m, 0.5)).toBe(8) // half of the 175 extra, in whole lots
+    expect(m.ore[0]).toBe(220)
+    expect(M.sellOre(m)).toBe(9)
+    expect(m.ore[0]).toBe(130)
+    expect(m.money).toBe(29)
+    m.rare = 10
+    expect(M.sellStatic(m, 0.25)).toBe(2 * M.STATIC_PRICE)
+    m.rare = 1
+    expect(M.sellStatic(m, 0.1)).toBe(M.STATIC_PRICE) // always at least one
   })
   it('sells upgrades for cash, only where there is a building, up to their limit', () => {
     const m = skilled()
@@ -83,7 +89,7 @@ describe('mine', () => {
     m.forge = true
     for (let i = 0; i < 100; i++) M.buyUpgrade(m, 'moulds')
     expect(M.maxed(m, 'moulds')).toBe(true)
-    expect(M.barOre(m)).toBe(6)
+    expect(M.barOre(m)).toBe(M.BAR_ORE - 8)
     const again = M.loadMine(JSON.parse(JSON.stringify(m)))
     expect(again.up).toEqual(m.up)
   })
@@ -188,7 +194,7 @@ describe('mine', () => {
     expect([m.money, m.veins, m.vein]).toEqual([850, 2, 1])
     expect(M.digVein(m, 2)).toBe(false) // needs gems too
     M.smeltNext(m, 1)
-    run(m, 60)
+    run(m, 150)
     expect(m.ore[0]).toBe(0)
     expect(m.bars[0]).toBe(0)
     expect(m.bars[1]).toBeGreaterThan(1)
@@ -197,7 +203,7 @@ describe('mine', () => {
   })
   it('finishes the bar in the furnace when the metal is switched', () => {
     const m = skilled()
-    m.forge = true; m.veins = 2; m.ore = [10, 0, 0, 0]; m.vein = 1
+    m.forge = true; m.veins = 2; m.ore = [M.BAR_ORE, 0, 0, 0]; m.vein = 1
     M.tick(m, 0.1)
     M.smeltNext(m, 1)
     run(m, 9)
@@ -295,12 +301,12 @@ describe('mine', () => {
     m.forge = true
     run(m, 30)
     M.tapDrill(m)
-    m.ore[0] = 100
+    m.ore[0] = 300
     const paid = M.sellOre(m)
     expect(paid).toBeGreaterThan(0)
     expect(m.st.time).toBeCloseTo(30)
-    expect(m.st.dug).toBeCloseTo(31)
-    expect([m.st.taps, m.st.smelted, m.st.earned]).toEqual([1, 2, paid])
+    expect(m.st.dug).toBeCloseTo(30 + M.ORE_PER_TAP)
+    expect([m.st.taps, m.st.smelted, m.st.earned]).toEqual([1, 0, paid]) // 25 ore by 25 s, then 8 s in the furnace
     expect(M.loadMine(JSON.parse(JSON.stringify(m))).st).toEqual(m.st)
   })
   it('shows each building at its milestone and keeps it shown', () => {

@@ -141,7 +141,7 @@ export type Event = { type: 'wood'; x: number; n: number } | { type: 'crop'; x: 
 
 export const ORE_PER_SEC = 1
 /** Ore for each click on the drill. */
-export const ORE_PER_TAP = 1
+export const ORE_PER_TAP = 3
 /** Chance that a dug ore comes with a piece of static ore. */
 export const STATIC_CHANCE = 0.01
 export const STATIC_PRICE = 20
@@ -171,7 +171,8 @@ export const BUILD_COST: Record<Building, { gems: number; bars: number; wood: nu
 export const SHOWS_AT = { dug: 20, smelted: 5, gems: 5, money: 500, gearSold: 5, wood: 20, crops: 20 }
 /** What the old paid auto upgrades cost; saves from before everything ran by itself get it back. */
 export const AUTO_COST = 50
-export const BAR_ORE = 10
+/** Ore for one ingot: more than the drill digs by itself in that time, so clicking the drill pays. */
+export const BAR_ORE = 25
 export const SMELT_SEC = 8
 export const CRAFT_SEC = 6
 /** Bars of every metal for a forge that works by itself. That many only fit on a full-size rack. */
@@ -213,7 +214,7 @@ export const perTap = (m: Mine) => ORE_PER_TAP + m.up.bit
 /** Gems turn up this many times faster. */
 export const gemSpeed = (m: Mine) => (1 + 0.15 * m.up.scanner) * (1 + fx(m, 'drill', 'gems'))
 export const staticChance = (m: Mine) => (STATIC_CHANCE + 0.005 * m.up.sensor) * (1 + fx(m, 'drill', 'static'))
-export const barOre = (m: Mine) => BAR_ORE - m.up.moulds
+export const barOre = (m: Mine) => BAR_ORE - 2 * m.up.moulds
 /** Seconds for one bar: of the metal in the furnace, or the one chosen next. */
 export const smeltSec = (m: Mine) => SMELT_SEC * METALS[m.smelt < 0 ? m.melt : m.hot].smelt * 0.87 ** m.up.heat * ((m.smelt < 0 ? m.fuelOn && m.wood > 0 : m.fueled) ? FUEL : 1) / pace(m, 'forge')
 export const maxBars = (m: Mine) => MAX_BARS + 2 * m.up.rack
@@ -573,23 +574,28 @@ function earn(m: Mine, paid: number) { m.money += paid; m.st.earned += paid }
 
 /** Ore that can be sold: whole lots, after leaving some for the forge. */
 export const keptOre = (m: Mine) => (m.forge ? KEEP_BARS * barOre(m) : 0)
-export const extraOre = (m: Mine) => m.ore.map((n) => Math.max(0, Math.floor((n - keptOre(m)) / ORE_LOT) * ORE_LOT))
-export const extraPay = (m: Mine) => extraOre(m).reduce((sum, n, i) => sum + (n / ORE_LOT) * METALS[i].lot, 0)
-export function sellOre(m: Mine): number {
-  const paid = extraPay(m)
-  extraOre(m).forEach((n, i) => { m.ore[i] -= n })
+/** Share is how much of the extra to sell (1 = all). */
+export const extraOre = (m: Mine, share = 1) => m.ore.map((n) => Math.max(0, Math.floor(((n - keptOre(m)) * share) / ORE_LOT) * ORE_LOT))
+export const extraPay = (m: Mine, share = 1) => extraOre(m, share).reduce((sum, n, i) => sum + (n / ORE_LOT) * METALS[i].lot, 0)
+export function sellOre(m: Mine, share = 1): number {
+  const paid = extraPay(m, share)
+  extraOre(m, share).forEach((n, i) => { m.ore[i] -= n })
   earn(m, paid)
   return paid
 }
-export const findsPay = (m: Mine) => m.finds.reduce((a, n, k) => a + n * FINDS[k].price, 0)
-export function sellFinds(m: Mine): number {
-  const paid = findsPay(m)
-  m.finds = m.finds.map(() => 0); earn(m, paid)
+/** How many of n a share sells: at least one while there is any. */
+const part = (n: number, share: number) => (n > 0 ? Math.max(1, Math.floor(n * share)) : 0)
+export const findsSold = (m: Mine, share = 1) => m.finds.map((n) => part(n, share))
+export const findsPay = (m: Mine, share = 1) => findsSold(m, share).reduce((a, n, k) => a + n * FINDS[k].price, 0)
+export function sellFinds(m: Mine, share = 1): number {
+  const paid = findsPay(m, share)
+  findsSold(m, share).forEach((n, k) => { m.finds[k] -= n }); earn(m, paid)
   return paid
 }
-export function sellStatic(m: Mine): number {
-  const paid = m.rare * STATIC_PRICE
-  m.rare = 0; earn(m, paid)
+export const staticSold = (m: Mine, share = 1) => part(m.rare, share)
+export function sellStatic(m: Mine, share = 1): number {
+  const n = staticSold(m, share), paid = n * STATIC_PRICE
+  m.rare -= n; earn(m, paid)
   return paid
 }
 

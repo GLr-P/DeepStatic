@@ -87,7 +87,7 @@ const shows = (b: M.Place, part: Part) => (shown === 'gear' ? b === 'armory' && 
 const sec = (n: number) => `${n.toFixed(1)}s`
 const bench = () => (m.job ? `${(m.job.keep ? M.GEAR : M.WARES)[m.job.gear].name} ${Math.floor((m.job.t / (M.FETCH_SEC + M.gearSec(m))) * 100)}%` : 'Nothing')
 const STATS: Record<Shown, () => [string, string][]> = {
-  upgrades: () => [['Cash', `${fmt(m.money)}`]], resources: () => [], dev: () => [],
+  upgrades: () => [['Cash', `$${fmt(m.money)}`]], resources: () => [], dev: () => [],
   levels: () => [['In focus', NAME[m.focus]], ['Total level', fmt(M.totalLevel(m))], ['Others run at', `${Math.round(M.SPEED.slow * 100)}% speed`]], skills: () => [], research: () => [], raid: () => [],
   stats: () => [['Time played', fmtTime(m.st.time)], ['Money earned', `$${fmt(m.st.earned)}`], ['Ore dug', fmt(Math.floor(m.st.dug))], ['Drill clicks', fmt(m.st.taps)], ['Static ore found', fmt(m.rareFound)], ['Gems found', fmt(m.gemsFound)],
     ['Veins open', `${m.veins} of ${M.METALS.length}`], ['Ingots smelted', fmt(m.st.smelted)], ['Rings made', fmt(m.st.rings)], ['Rings sold', fmt(m.sold)], ['Tools and weapons made', fmt(m.st.gear)], ['Tools and weapons sold', fmt(m.st.gearSold)],
@@ -102,7 +102,7 @@ const STATS: Record<Shown, () => [string, string][]> = {
   armory: () => [['Now', bench()], ['For sale', `${m.goods.length} of ${M.maxGoods(m)}`], ['Time per piece', sec(M.pieceSec(m))]],
   forester: () => [['Wood', `${m.wood} of ${M.maxWood(m)}`], ['1 tree gives', `${M.WOOD_PER_TREE} wood`], ['Time to cut one', sec(M.chopSec(m))], ['Time to regrow', sec(M.growSec(m))]],
   farm: () => [...M.CROPS.map((c, k): [string, string] => [c.name, `${m.crops[k]} of ${M.maxCrops(m)}`]), ['A basket', `${M.BASKET} crops`]],
-  butcher: () => [['Beasts ready', `${m.pen.filter((b) => b.fed >= 1).length} of ${M.maxPen(m)}`], ['Meat', `${m.meat} of ${M.maxMeat(m)}`], ['Hide', `${m.hide} of ${M.maxHide(m)}`], ['Bone', `${m.bone} of ${M.maxHide(m)}`], ['Meat sells for', `$${M.MEAT_PRICE}`]],
+  butcher: () => [['Beasts ready', `${m.pen.filter((b) => b.fed >= 1).length} of ${M.maxPen(m)}`], ['Meat', `${m.meat} of ${M.maxMeat(m)}`], ['Hide', `${m.hide} of ${M.maxHide(m)}`], ['Bone', `${m.bone} of ${M.maxHide(m)}`], ['Meat sells for', `$${M.meatPrice(m)}`]],
   gear: () => [['Now', bench()], ['Next', m.wait === null ? 'Nothing waiting' : M.GEAR[m.wait].name], ['Gear you have', `${m.own.filter((n) => n).length} of ${M.GEAR.length}`]],
 }
 /** What an upgrade changes, read from the game itself one level on. */
@@ -175,7 +175,7 @@ function updatePicks() {
   if (shows('drill', 'dig')) digs.forEach((q, k) => {
     const c = M.METALS[k], open = k < m.veins
     const lock = !open && !M.veinOpen(m, k)
-    q.note.textContent = open ? fmt(Math.floor(m.ore[k])) : lock ? `Mining ${c.lv}` : `${fmt(c.cash)}${c.gems ? `, ${c.gems} gems` : ''}`
+    q.note.textContent = open ? fmt(Math.floor(m.ore[k])) : lock ? `Mining ${c.lv}` : `$${fmt(c.cash)}${c.gems ? `, ${c.gems} gems` : ''}`
     q.el.classList.toggle('locked', lock)
     q.el.setAttribute('aria-pressed', String(k === m.vein))
     q.el.disabled = !open && !M.canOpen(m, k)
@@ -188,17 +188,17 @@ function updatePicks() {
     q.el.disabled = k >= m.veins || lock
   })
   if (shows('jeweler', 'rings')) {
-    ringPicks.forEach((q, k) => lockable(q, M.ringOpen(m, k), M.RINGS[k].lv, `${fmt(M.ringPrice(m, k))}`, k === m.ring))
+    ringPicks.forEach((q, k) => lockable(q, M.ringOpen(m, k), M.RINGS[k].lv, `$${fmt(M.ringPrice(m, k))}`, k === m.ring))
     cost('p-rings', M.RINGS[m.ring], '1 ring takes', m.bars.map((n, k) => n + m.stock[k]))
   }
   if (shows('armory', 'wares')) {
-    warePicks.forEach((q, k) => { q.el.hidden = k >= M.WOOD_WARES && !m.forester; lockable(q, M.wareOpen(m, k), M.WARES[k].lv, `${fmt(M.warePrice(m, k))}`, k === m.ware) })
+    warePicks.forEach((q, k) => { q.el.hidden = k >= M.WOOD_WARES && !m.forester; lockable(q, M.wareOpen(m, k), M.WARES[k].lv, `$${fmt(M.warePrice(m, k))}`, k === m.ware) })
     cost('p-wares', M.WARES[m.ware], '1 piece takes', m.bars)
     const st = M.wareState(m)
     $('ware-switch').setAttribute('aria-checked', String(m.wareOn))
     $('ware-switch').querySelector('small')!.textContent = !m.wareOn ? 'Off: only makes your own gear' : st === 'locked' ? 'On: pick a piece you have the level for' : st === 'full' ? 'On: rack is full' : st === 'need' ? 'On: waiting for materials' : 'On: sells to customers'
   }
-  if (shows('farm', 'sow')) sowPicks.forEach((q, k) => lockable(q, M.cropOpen(m, k), M.CROPS[k].lv, `${M.cropPrice(m, k)}, ${Math.round(M.ripeSec(m, k))}s`, k === m.sow))
+  if (shows('farm', 'sow')) sowPicks.forEach((q, k) => lockable(q, M.cropOpen(m, k), M.CROPS[k].lv, `$${M.cropPrice(m, k)}, ${Math.round(M.ripeSec(m, k))}s`, k === m.sow))
   const flip = (id: string, on: boolean, text: string) => { $(id).setAttribute('aria-checked', String(on)); $(id).querySelector('small')!.textContent = text }
   $('fuel-switch').hidden = !(shows('forge', 'fuel') && m.forester)
   $('crop-switch').hidden = !shows('farm', 'crops')
@@ -206,7 +206,7 @@ function updatePicks() {
   $('p-land').hidden = !$('p-land').querySelector('button:not([hidden])')
   flip('fuel-switch', m.fuelOn, m.fuelOn ? 'On: 1 wood for each ingot' : `Off: 1 wood makes an ingot ${Math.round((1 - M.FUEL) * 100)}% faster`)
   flip('crop-switch', m.cropSell, !m.cropSell ? 'Off: keeps every crop' : m.butcher ? `On: keeps ${M.KEEP_CROPS} of each for the beasts` : `On: ${M.BASKET} at a time`)
-  flip('meat-switch', m.meatSell, m.meatSell ? `On: $${M.MEAT_PRICE} each` : 'Off: keeps the meat')
+  flip('meat-switch', m.meatSell, m.meatSell ? `On: $${M.meatPrice(m)} each` : 'Off: keeps the meat')
   if (!shows('armory', 'gear')) return
   $('p-armour').hidden = !m.butcher
   gearPicks.forEach((q, k) => { q.note.textContent = m.own[k] ? 'Yours' : M.gearOpen(m, k) ? M.GEAR[k].kind : `Level ${M.GEAR[k].lv}`; q.el.classList.toggle('locked', !m.own[k] && !M.gearOpen(m, k)); q.el.classList.toggle('have', m.own[k] > 0); q.el.setAttribute('aria-pressed', String(k === design)) })
@@ -343,10 +343,10 @@ function updatePanel() {
   $('worm-buy').querySelector('span')!.textContent = `$${fmt(M.WORM.cost)}`
   $('p-cash').textContent = `$${fmt(m.money)}`
   if (shows('drill', 'sell')) {
-    const n = M.extraOre(m).reduce((a, v) => a + v, 0), kept = M.keptOre(m)
-    sellRow('sell-ore', fmt(n), kept ? `keeps ${kept} of each metal` : `$1 for ${M.ORE_LOT}`, M.extraPay(m))
-    sellRow('sell-static', fmt(m.rare), `${M.STATIC_PRICE} each`, m.rare * M.STATIC_PRICE)
-    sellRow('sell-finds', fmt(m.finds.reduce((a, n) => a + n, 0)), 'Kept for crafting later', M.findsPay(m))
+    const n = M.extraOre(m, share).reduce((a, v) => a + v, 0), kept = M.keptOre(m)
+    sellRow('sell-ore', fmt(n), kept ? `keeps ${kept} of each metal` : `$1 for ${M.ORE_LOT}`, M.extraPay(m, share))
+    sellRow('sell-static', fmt(M.staticSold(m, share)), `$${M.STATIC_PRICE} each`, M.staticSold(m, share) * M.STATIC_PRICE)
+    sellRow('sell-finds', fmt(M.findsSold(m, share).reduce((a, n) => a + n, 0)), 'Kept for crafting later', M.findsPay(m, share))
     $('sell-finds').hidden = !m.finds.some((n) => n)
   }
   for (const r of rows) {
@@ -419,7 +419,7 @@ function updatePerks(at: M.Place) {
   for (const { tier, head, opts } of perkEls) {
     const open = M.perkOpen(m, at, tier), pick = m.perks[at][tier], lv = (tier + 1) * M.PERK_EVERY
     head.textContent = !open ? `Perk at level ${lv}` : pick < 0 ? `Level ${lv}: pick one` : `Level ${lv}`
-    if (open && pick >= 0) head.append(Object.assign(document.createElement('span'), { textContent: `Switch: ${M.repickCost(tier)}` }))
+    if (open && pick >= 0) head.append(Object.assign(document.createElement('span'), { textContent: `Switch: $${M.repickCost(tier)}` }))
     head.classList.toggle('due', open && pick < 0)
     opts.forEach((el, i) => { el.disabled = !open || (pick >= 0 && pick !== i && m.money < M.repickCost(tier)); el.setAttribute('aria-pressed', String(pick === i)) })
   }
@@ -449,7 +449,7 @@ if (DEV) {
     ['', '+10 levels in focus', () => { const l = M.level(m, m.focus); m.xp[m.focus] = M.XP_AT[Math.min(M.MAX_LEVEL, l + 10)] }],
     ['', 'Every skill to 50', () => { for (const p of M.PLACES) m.xp[p] = Math.max(m.xp[p], M.XP_AT[50]) }], ['', 'Skills back to 1', () => { for (const p of M.PLACES) m.xp[p] = 0 }],
     ['Time', 'Skip 10 minutes', () => { M.run(m, 600) }], ['', 'Skip 1 hour', () => { M.run(m, 3600) }],
-    ['', 'Away for 8 hours', () => { const r = M.offline(m, 8 * 3600); tip(`8 h away: ${fmt(r.ore)} ore, ${fmt(r.money)}, +${r.levels} levels`) }],
+    ['', 'Away for 8 hours', () => { const r = M.offline(m, 8 * 3600); tip(`8 h away: ${fmt(r.ore)} ore, $${fmt(r.money)}, +${r.levels} levels`) }],
     ['', 'Start over', () => { if (confirm('Wipe this save and start over?')) { localStorage.removeItem(SAVE_KEY); saving = false; location.reload() } }],
   ]
   for (const [head, label, act] of tools) {
@@ -479,8 +479,16 @@ function sellRow(id: string, count: string, note: string, pay: number) {
   el.querySelector('span')!.textContent = `$${fmt(pay)}`
   el.disabled = pay <= 0
 }
+// how much of each row a sale takes; remembered on this device
+const SHARES = [0.1, 0.25, 0.5, 1]
+let share = 1
+try { const v = Number(localStorage.getItem('deepstatic.share')); if (SHARES.includes(v)) share = v } catch { /* storage blocked */ }
+const shareEls = [...document.querySelectorAll<HTMLButtonElement>('#sell-share button')]
+const showShare = () => shareEls.forEach((el, i) => el.setAttribute('aria-pressed', String(SHARES[i] === share)))
+shareEls.forEach((el, i) => el.addEventListener('click', () => { share = SHARES[i]; try { localStorage.setItem('deepstatic.share', String(share)) } catch { /* storage blocked */ } showShare(); update() }))
+showShare()
 for (const [id, sell] of [['sell-ore', M.sellOre], ['sell-static', M.sellStatic], ['sell-finds', M.sellFinds]] as const) $(id).addEventListener('click', () => {
-  const paid = sell(m)
+  const paid = sell(m, share)
   if (!paid) return
   view.callHauler()
   const p = view.toScreen(73, -50)
@@ -708,7 +716,7 @@ function frame(t: number) {
   if (real > 2) {
     const r = M.offline(m, real)
     if (real > 120) {
-      $('away-text').innerHTML = `Everything ran at half speed for <b>${fmtTime(r.seconds)}</b>. The drill dug <b>${fmt(Math.floor(r.ore))} ore</b>${r.rare ? ` and <b>${fmt(r.rare)} static ore</b>` : ''}.${r.money ? ` The shops sold <b>${fmt(r.money)}</b> worth.` : ''}${r.levels ? ` ${M.SKILL[m.focus]} went up <b>${r.levels} level${r.levels > 1 ? 's' : ''}</b>.` : ''}`
+      $('away-text').innerHTML = `Everything ran at half speed for <b>${fmtTime(r.seconds)}</b>. The drill dug <b>${fmt(Math.floor(r.ore))} ore</b>${r.rare ? ` and <b>${fmt(r.rare)} static ore</b>` : ''}.${r.money ? ` The shops sold <b>$${fmt(r.money)}</b> worth.` : ''}${r.levels ? ` ${M.SKILL[m.focus]} went up <b>${r.levels} level${r.levels > 1 ? 's' : ''}</b>.` : ''}`
       $('away').hidden = false
     }
   } else {
