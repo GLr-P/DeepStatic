@@ -115,7 +115,7 @@ export const FINDS: Find[] = [
 ]
 /** Roll for finds after n actions at a building in focus. */
 export function seek(m: Mine, at: Place, n: number, rnd: () => number = Math.random, ev?: Event[]) {
-  if (m.focus !== at || n <= 0) return
+  if (!focused(m, at) || n <= 0) return
   const k = FINDS.findIndex((q) => q.at === at)
   if (k < 0) return
   const due = n * FINDS[k].chance * (1 + fx(m, at, 'find') + mod(m, 'find')), got = Math.floor(due) + (rnd() < due % 1 ? 1 : 0)
@@ -124,14 +124,19 @@ export function seek(m: Mine, at: Place, n: number, rnd: () => number = Math.ran
   ev?.push({ type: 'find', k, n: got })
 }
 
+/** Buildings that can be in focus at once: one, one more with crew quarters, and later one from research. */
+export const focusSlots = (m: Mine) => 1 + (m.dug.crew ? 1 : 0) + mod(m, 'slots')
+export const focused = (m: Mine, at: Place) => m.focus === at || m.also.includes(at)
+/** Crew quarters also speed up everything out of focus. */
+export const CREW_SPEED = 0.5
 /** How fast a building runs now: focus (or its idle perk), its level and its speed perks. */
-export const pace = (m: Mine, at: Place) => (m.focus === at ? 1 + mod(m, 'foreman') : SPEED.slow * (1 + fx(m, at, 'idle')) * (1 + mod(m, 'crew'))) * (1 + SPEED.level * (level(m, at) - 1)) * (1 + fx(m, at, 'speed') + mod(m, `at-${at}`))
+export const pace = (m: Mine, at: Place) => (focused(m, at) ? 1 + mod(m, 'foreman') : SPEED.slow * (1 + fx(m, at, 'idle')) * (1 + mod(m, 'crew') + (m.dug.crew ? CREW_SPEED : 0))) * (1 + SPEED.level * (level(m, at) - 1)) * (1 + fx(m, at, 'speed') + mod(m, `at-${at}`))
 /** XP for one action is worth this much more at the building's level, and with XP perks. */
 export const xpRate = (m: Mine, at: Place) => (1 + XP_GROWTH * (level(m, at) - 1)) * (1 + fx(m, at, 'xp') + mod(m, 'xp'))
 
 /** Add XP for work done at a building; only the focused one learns. */
 export function gain(m: Mine, at: Place, xp: number, ev?: Event[]) {
-  if (m.focus !== at || xp <= 0) return
+  if (!focused(m, at) || xp <= 0) return
   const before = level(m, at)
   m.xp[at] = Math.min(XP_AT[MAX_LEVEL], m.xp[at] + xp * xpRate(m, at))
   const now = level(m, at)
@@ -141,6 +146,9 @@ export function gain(m: Mine, at: Place, xp: number, ev?: Event[]) {
 export const canFocus = (m: Mine, at: Place) => at === 'drill' || m[at]
 export function setFocus(m: Mine, at: Place): boolean {
   if (!canFocus(m, at)) return false
+  if (focused(m, at)) return true
+  // the last picks stay in focus, as many as there are slots
+  m.also = [m.focus, ...m.also].slice(0, focusSlots(m) - 1)
   m.focus = at
   return true
 }

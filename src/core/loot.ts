@@ -4,6 +4,7 @@ import { GEAR, type Gear, type Mine } from './mine'
 import type { GearStat } from './mine'
 import type { Attr, Slot } from './hero'
 import { level } from './skills'
+import { projectOf } from './rooms'
 import { type FxId, nodeOf } from './tree'
 
 export interface Tier { name: string; mult: number; scrap: number; weight: number }
@@ -178,6 +179,7 @@ export function mods(m: Mine): Mods {
     t = {}
     for (const i of m.bag) if (isWorn(m, i)) t[i.quirk] = (t[i.quirk] ?? 0) + quirkSize(i)
     for (const id of m.tree) for (const [f, n] of Object.entries(nodeOf(id)!.fx) as [FxId, number][]) t[f] = (t[f] ?? 0) + n
+    for (const id of m.done) for (const [f, n] of Object.entries(projectOf(id)!.fx) as [FxId, number][]) t[f] = (t[f] ?? 0) + n
     totals.set(m, t)
   }
   return t

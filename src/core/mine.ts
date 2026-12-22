@@ -8,6 +8,7 @@ import { BASKET, baskets, CROPS, cropPrice, FUEL, type Land, loadLand, meatPrice
 export * from './land'
 import { FINDS, fx, gain, level, pace, PERKS, PLACES, roll, seek, totalLevel, XP_AT } from './skills'
 export * from './skills'
+import { focusSlots } from './skills'
 import { loadHero, newHero, wear, type Slot, type Stat, type Style, type Attr, type Train, workYard } from './hero'
 export * from './hero'
 import { loadRaidSave, newRaidSave, type RaidSave } from './raid'
@@ -16,6 +17,8 @@ import { craftItem, type Item, loadBag, mod, stow } from './loot'
 export * from './loot'
 import { loadTree } from './tree'
 export * from './tree'
+import { loadRooms, newRooms, type RoomState, workRooms } from './rooms'
+export * from './rooms'
 
 export interface Gem { id: number; x: number; y: number; kind: number; age: number }
 export type Place = 'drill' | Building
@@ -117,7 +120,7 @@ export interface Customer { id: number; x: number; look: number; shop: Shop; ite
 /** Lifetime counts for the stats page. */
 export const COUNTS = ['time', 'taps', 'dug', 'smelted', 'rings', 'gear', 'gearSold', 'earned', 'wood', 'crops', 'cropsSold', 'beasts', 'meat', 'meatSold'] as const
 export type Count = (typeof COUNTS)[number]
-export interface Mine extends Land {
+export interface Mine extends Land, RoomState {
   st: Record<Count, number>
   /** Buildings that have shown up, so they can be built. */
   seen: Record<Building, boolean>
@@ -161,7 +164,7 @@ export interface Mine extends Land {
   /** Upgrade levels bought. */
   up: Record<UpgradeId, number>
 }
-export type Event = { type: 'wood'; x: number; n: number } | { type: 'crop'; x: number; k: number; n: number } | { type: 'meat'; n: number } | { type: 'seen'; building: Building } | { type: 'gem'; gem: Gem } | { type: 'static' } | { type: 'worm'; gem: Gem } | { type: 'bar' } | { type: 'drop' } | { type: 'ring'; kind: number } | { type: 'gear'; gear: number; keep: boolean; item?: Item } | { type: 'sale'; x: number; paid: number } | { type: 'level'; at: Place; level: number } | { type: 'find'; k: number; n: number } | { type: 'stat'; stat: Stat; level: number }
+export type Event = { type: 'wood'; x: number; n: number } | { type: 'crop'; x: number; k: number; n: number } | { type: 'meat'; n: number } | { type: 'seen'; building: Building } | { type: 'gem'; gem: Gem } | { type: 'static' } | { type: 'worm'; gem: Gem } | { type: 'bar' } | { type: 'drop' } | { type: 'ring'; kind: number } | { type: 'gear'; gear: number; keep: boolean; item?: Item } | { type: 'sale'; x: number; paid: number } | { type: 'level'; at: Place; level: number } | { type: 'find'; k: number; n: number } | { type: 'stat'; stat: Stat; level: number } | { type: 'done'; id: string }
 
 export const ORE_PER_SEC = 1
 /** Ore for each click on the drill. */
@@ -235,7 +238,7 @@ export const newMine = (): Mine => ({
   perks: Object.fromEntries(PLACES.map((p) => [p, PERKS[p].map(() => -1)])) as Record<Place, number[]>, finds: FINDS.map(() => 0), ring: 0, making: 0, ware: 0, wareOn: true, wait: null, worm: null,
   rings: [], smelt: -1, craft: -1,
   runner: { x: SPOT.forge, metal: 0, leg: 'load' }, customers: [], next: { jeweler: 3, armory: 3, farm: 3, butcher: 3 },
-  job: null, goods: [], own: GEAR.map(() => 0), bag: [], nextItem: 1, scrap: 0, tree: [], ...newHero(), raid: newRaidSave(),
+  job: null, goods: [], own: GEAR.map(() => 0), bag: [], nextItem: 1, scrap: 0, tree: [], ...newRooms(), ...newHero(), raid: newRaidSave(),
   up: { motor: 0, bit: 0, scanner: 0, sensor: 0, heat: 0, moulds: 0, rack: 0, cut: 0, hands: 0, counter: 0, anvil: 0, temper: 0, stand: 0, saw: 0, roots: 0, shed: 0, soil: 0, seed: 0, silo: 0, pen: 0, blade: 0, cold: 0 },
 })
 export const perSec = (m: Mine) => ORE_PER_SEC * 1.15 ** m.up.motor * METALS[m.vein].rate * pace(m, 'drill')
@@ -321,6 +324,8 @@ export function loadMine(raw: unknown): Mine {
   loadHero(m, r)
   loadTree(m, r.tree)
   m.raid = loadRaidSave(r.raid)
+  loadRooms(m, r)
+  m.also = (Array.isArray(r.also) ? r.also : []).filter((p): p is Place => (PLACES as string[]).includes(p) && p !== m.focus && (p === 'drill' || m[p as Building])).slice(0, focusSlots(m) - 1)
   const job = r.job as Job | null | undefined
   const pick = (v: unknown, list: unknown[]) => Math.min(list.length - 1, Math.floor(num(v)))
   m.smeltAutoOn = old || r.smeltAutoOn !== false
@@ -381,6 +386,8 @@ export function tick(m: Mine, dt: number, rnd: () => number = Math.random, solid
   m.st.time += dt
   if (dig(m, perSec(m) * dt, rnd, ev)) ev.push({ type: 'static' })
   work(m, dt, rnd, ev)
+  const done = workRooms(m, dt, rnd)
+  if (done) ev.push({ type: 'done', id: done })
   reveal(m, ev)
   crawl(m, dt, ev)
   for (const g of m.field) g.age += dt
@@ -662,9 +669,11 @@ export function collect(m: Mine, id: number): Gem | null {
 
 /** Time away (up to 8 hours): everything keeps working at half speed, focus and XP included. */
 export const OFFLINE_SPEED = 0.5
+/** The longest stretch away that counts, in seconds. */
+export const awayCap = (m: Mine) => OFFLINE_CAP + 3600 * mod(m, 'awaycap')
 /** How fast the town runs while away. */
 export const awaySpeed = (m: Mine) => OFFLINE_SPEED * (1 + mod(m, 'offline'))
-export const offline = (m: Mine, seconds: number, rnd: () => number = Math.random) => run(m, Math.min(Math.max(0, seconds), OFFLINE_CAP), awaySpeed(m), rnd)
+export const offline = (m: Mine, seconds: number, rnd: () => number = Math.random) => run(m, Math.min(Math.max(0, seconds), awayCap(m)), awaySpeed(m), rnd)
 /** Play s seconds in one go, at a share of full speed. */
 export function run(m: Mine, s: number, speed = 1, rnd: () => number = Math.random) {
   const before = { money: m.money, dug: m.st.dug, rare: m.rareFound, lv: totalLevel(m) }
@@ -673,6 +682,7 @@ export function run(m: Mine, s: number, speed = 1, rnd: () => number = Math.rand
     const dt = Math.min(step, s - t) * speed
     dig(m, perSec(m) * dt, rnd, ev)
     work(m, dt, rnd, ev)
+    workRooms(m, Math.min(step, s - t), rnd)
     reveal(m, ev)
     ev.length = 0
   }

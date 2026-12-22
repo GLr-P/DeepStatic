@@ -68,7 +68,7 @@ export const METAL_RGB: RGB[] = [[255, 200, 74], [150, 192, 232], [70, 232, 146]
 export const RING_RGB: RGB[] = [GEM_RGB[0], GEM_RGB[1], GEM_RGB[2], GEM_RGB[3], [255, 150, 90], [224, 240, 255]]
 
 export function buildAtlas() {
-  const { c, g } = canvas(512, 1024)
+  const { c, g } = canvas(512, 2048)
   const r = rng(7)
   const s: Record<string, Spr> = {}
   let cx = 1, cy = 1, row = 0
@@ -897,6 +897,121 @@ export function buildAtlas() {
       }
     })
   }
+  // ------------------------------------------------ the town below
+  /** Cut a room out of the rock: a ragged rim, then a lining. The inside runs from (5,5) to (w-6, h-7); the floor is at h-6. */
+  const carve = (p: Pen, w: number, h: number, lining: RGB, back: (x: number, y: number) => [RGB, number]) => {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const e = Math.min(x, y, w - 1 - x, h - 1 - y), corner = Math.min(x, w - 1 - x) + Math.min(y, h - 1 - y)
+      if (e === 0 && (r() < 0.55 || corner < 4)) continue
+      if (e < 2 || corner < 5) p.px(x, y, 1, 1, [38, 33, 36], 0.7 + r() * 0.5)
+      else if (e < 5 || y >= h - 6) p.px(x, y, 1, 1, lining, (y < 5 ? 0.62 : y === h - 6 ? 1.45 : y > h - 6 ? 0.8 : x < 5 ? 1.05 : 0.7) * (0.92 + r() * 0.14))
+      else { const [c, k] = back(x, y); p.px(x, y, 1, 1, c, k * (0.94 + r() * 0.12) * (y < 9 ? 0.7 : 1)) }
+    }
+  }
+  /** A doorway out to the lift, through the right wall (or the left). */
+  const door = (p: Pen, x: number, floor: number, k: RGB) => { p.px(x, floor - 26, 5, 26, INK); p.px(x, floor - 24, 5, 24, k, 0.55); p.px(x, floor - 26, 5, 2, STEEL, 1.1); p.px(x, floor, 5, 1, STEEL, 1.4) }
+  // crew quarters: plank walls, two bunks, a stove with its pipe through the ceiling, a table under the lamp
+  add('crew', 124, 56, (p) => {
+    carve(p, 124, 56, [112, 104, 98], (x, y) => [[104, 80, 60], x % 9 === 0 ? 0.5 : (y * 3 + x) % 31 === 0 ? 0.6 : 0.8])
+    for (const [x, a, b] of [[9, [70, 116, 122], [150, 74, 66]], [50, [112, 96, 60], [84, 88, 132]]] as [number, RGB, RGB][]) {
+      for (const q of [x, x + 33]) { p.px(q, 12, 3, 38, INK); p.px(q, 13, 2, 37, [138, 104, 70]) }
+      ;[[24, a], [41, b]].forEach(([y, c]) => { p.px(x + 2, (y as number) + 3, 32, 3, INK); p.px(x + 2, (y as number) + 3, 32, 2, [138, 104, 70], 0.8); p.px(x + 3, y as number, 30, 3, [196, 190, 176]); p.px(x + 11, (y as number) - 1, 22, 4, c as RGB); p.px(x + 11, (y as number) - 1, 22, 1, c as RGB, 1.4); p.px(x + 4, (y as number) - 2, 6, 3, [220, 214, 200]) })
+      p.line(x + 38, 24, x + 38, 49, 1, [138, 104, 70], 0.9); for (let y = 27; y < 49; y += 5) p.px(x + 36, y, 3, 1, [138, 104, 70], 1.1)
+    }
+    // someone is asleep in the lower left bunk
+    p.px(24, 37, 9, 4, CONC, 0.9); p.px(24, 37, 9, 1, CONC, 1.2); p.px(15, 37, 6, 4, CONC, 1.05); p.px(16, 39, 2, 1, INK); p.px(19, 39, 1, 1, INK)
+    // boots by the bunk, a notice on the wall
+    p.px(45, 46, 2, 4, INK); p.px(45, 48, 4, 2, INK); p.px(37, 14, 9, 8, [206, 198, 176], 0.85); for (const y of [16, 18, 20]) p.px(38, y, y === 20 ? 4 : 7, 1, [90, 84, 78])
+    // table, mug, cards
+    p.px(92, 41, 14, 2, [150, 112, 76], 1.2); p.px(92, 43, 14, 1, INK); p.px(94, 43, 2, 7, [120, 90, 62]); p.px(102, 43, 2, 7, [120, 90, 62], 0.8); p.px(95, 38, 3, 3, [180, 70, 60]); p.px(98, 39, 1, 1, [180, 70, 60]); p.px(101, 40, 3, 1, [230, 226, 214])
+    door(p, 119, 50, [84, 66, 52])
+    // stove and pipe
+    p.px(111, 5, 3, 29, INK); p.px(111, 5, 2, 29, STEEL, 0.9); p.px(107, 34, 11, 14, INK); p.px(108, 35, 9, 12, [74, 70, 78], 1.1); p.px(108, 35, 9, 1, STEEL, 1.4); p.px(109, 39, 7, 5, INK); p.glow(110, 40, 5, 3, [255, 140, 50]); p.px(112, 39, 1, 5, INK); p.px(108, 48, 2, 2, INK); p.px(115, 48, 2, 2, INK)
+    // the lamp over the table
+    p.px(99, 5, 1, 8, INK); p.px(96, 13, 7, 2, [80, 110, 96]); p.px(95, 15, 9, 1, [80, 110, 96], 1.3); p.glow(97, 16, 5, 1, [255, 224, 150])
+  })
+  // research lab: pale tiles, a tank for a caught mote, a wide screen over a bench, shelves of flasks, a rack of lights
+  add('lab', 130, 64, (p) => {
+    carve(p, 130, 64, [126, 132, 140], (x, y) => [[92, 104, 116], x % 8 === 0 || y % 8 === 0 ? 0.55 : 0.78])
+    p.px(5, 8, 120, 2, STEEL, 0.9); p.px(5, 10, 120, 1, INK); for (const x of [20, 58, 96]) p.px(x, 7, 3, 5, INK)
+    door(p, 0, 58, [80, 90, 100])
+    // tank: drawn hollow, the mote inside is alive
+    p.px(17, 13, 22, 6, INK); p.px(18, 14, 20, 4, STEEL, 1.1); p.px(18, 14, 20, 1, STEEL, 1.6); p.px(17, 50, 22, 8, INK); p.px(18, 51, 20, 6, STEEL, 0.9); p.px(18, 51, 20, 1, STEEL, 1.5); p.glow(21, 54, 2, 1, [110, 255, 150]); p.glow(25, 54, 2, 1, CYAN)
+    p.px(19, 19, 18, 31, [24, 52, 64]); p.px(19, 19, 1, 31, [130, 190, 200]); p.px(36, 19, 1, 31, [80, 130, 142]); p.px(21, 21, 1, 26, [70, 120, 134])
+    p.line(28, 9, 28, 13, 2, STEEL)
+    // screen on the wall, bench under it
+    p.px(48, 16, 34, 20, INK); p.px(49, 17, 32, 18, DARK, 1.2); p.px(51, 19, 28, 14, [8, 26, 30]); for (let x = 55; x < 79; x += 6) p.px(x, 19, 1, 14, [14, 44, 48]); for (const y of [23, 28]) p.px(51, y, 28, 1, [14, 44, 48])
+    p.px(46, 45, 40, 3, [180, 184, 188], 1.1); p.px(46, 48, 40, 1, INK); for (const x of [48, 82]) p.px(x, 48, 2, 10, STEEL)
+    p.px(52, 42, 14, 3, INK); for (let x = 53; x < 65; x += 2) p.glow(x, 43, 1, 1, x % 4 === 1 ? CYAN : [150, 170, 180])
+    p.px(72, 38, 2, 7, INK); p.px(70, 37, 5, 2, STEEL, 1.3); p.px(75, 39, 2, 4, STEEL); p.px(70, 44, 9, 1, INK) // microscope
+    p.px(56, 50, 20, 8, DARK, 1.1); p.px(56, 53, 20, 1, INK); p.px(65, 51, 3, 1, STEEL, 1.6); p.px(65, 55, 3, 1, STEEL, 1.6)
+    // shelves
+    for (const y of [24, 36]) { p.px(90, y, 18, 2, [150, 154, 160]); p.px(90, y + 2, 18, 1, INK) }
+    const flask = (x: number, y: number, c: RGB) => { p.px(x + 1, y, 2, 2, [180, 200, 208]); p.px(x, y + 2, 4, 4, [70, 96, 108]); p.glow(x, y + 4, 4, 2, c) }
+    flask(91, 18, [255, 90, 190]); flask(97, 18, [110, 255, 150]); flask(103, 18, [90, 220, 255]); flask(92, 30, [255, 200, 80]); p.px(99, 29, 7, 7, [122, 86, 70]); p.px(101, 29, 1, 7, INK); p.px(103, 29, 1, 7, [170, 130, 80])
+    p.px(92, 46, 14, 12, [122, 96, 72]); p.px(92, 46, 14, 1, [122, 96, 72], 1.4); p.px(92, 52, 14, 1, INK); p.px(98, 48, 3, 1, INK)
+    // rack
+    p.px(112, 18, 12, 40, INK); p.px(113, 19, 10, 38, DARK, 0.95); for (let y = 21; y < 55; y += 5) { p.px(114, y, 8, 3, INK); p.px(114, y, 8, 1, STEEL, 0.8) }
+  })
+  // deep traders: bare rock, timber props, a cloth roof, a counter with scales, wares all round
+  add('trade', 132, 62, (p) => {
+    carve(p, 132, 62, [70, 60, 68], (x, y) => [[72, 60, 74], (0.62 + 0.2 * Math.sin(x * 0.21 + Math.sin(y * 0.33) * 2) + ((x * 7 + y * 13) % 17 === 0 ? 0.22 : 0))])
+    const wood: RGB = [122, 90, 62], cloth: RGB[] = [[150, 52, 116], [204, 170, 120]]
+    for (const x of [7, 121]) { p.px(x, 6, 5, 50, INK); p.px(x + 1, 6, 3, 50, wood); p.px(x + 1, 6, 1, 50, wood, 1.35) }
+    p.px(5, 5, 122, 4, INK); p.px(5, 5, 122, 3, wood, 1.1)
+    for (let x = 34; x < 98; x++) { const k = Math.floor((x - 34) / 8), d = 9 + Math.round(5 * Math.sin(((x - 34) / 64) * Math.PI)) + ((x - 34) % 8 > 1 && (x - 34) % 8 < 6 ? 2 : 0); p.px(x, 9, 1, d, cloth[k % 2], 0.95); p.px(x, 9 + d - 1, 1, 1, cloth[k % 2], 0.55); p.px(x, 9, 1, 1, cloth[k % 2], 1.3) }
+    // counter
+    p.px(44, 43, 44, 13, INK); p.px(45, 44, 42, 12, wood, 0.8); for (let x = 45; x < 87; x += 7) p.px(x, 46, 1, 10, INK); p.px(43, 42, 46, 3, INK); p.px(43, 42, 46, 2, wood, 1.4)
+    // scales on it
+    p.px(77, 33, 1, 9, [214, 176, 90]); p.px(74, 41, 7, 1, [214, 176, 90]); p.px(71, 33, 13, 1, [214, 176, 90], 1.2); for (const x of [70, 81]) { p.px(x + 1, 34, 1, 4, [150, 124, 70]); p.px(x - 1, 38, 5, 1, [214, 176, 90]) } p.glow(81, 37, 2, 1, [255, 90, 200])
+    door(p, 127, 56, [60, 50, 62])
+    // crates and a barrel on the left, shelves of curios on the right
+    p.block(14, 44, 13, 12, wood, 0); p.line(15, 45, 25, 54, 1, wood, 0.6); p.block(17, 33, 11, 11, wood, 0); p.line(18, 34, 26, 42, 1, wood, 0.6)
+    p.px(31, 43, 10, 13, INK); p.px(32, 43, 8, 13, wood, 0.95); p.px(31, 46, 10, 1, STEEL); p.px(31, 52, 10, 1, STEEL); p.px(32, 43, 8, 1, wood, 1.4)
+    for (const y of [26, 38, 50]) { p.px(97, y, 22, 2, wood, 1.2); p.px(97, y + 2, 22, 1, INK) }
+    p.px(98, 21, 4, 5, BONE); p.px(99, 23, 1, 1, INK); p.px(101, 23, 1, 1, INK); p.glow(106, 21, 3, 5, [90, 230, 255]); p.px(112, 20, 5, 6, [120, 60, 60]); p.px(112, 22, 5, 1, [214, 176, 90])
+    p.px(98, 32, 6, 6, [80, 74, 96]); p.glow(100, 34, 2, 2, [255, 90, 200]); p.px(108, 34, 9, 4, [150, 156, 170]); p.px(109, 33, 7, 1, [190, 196, 208]); p.px(99, 45, 5, 5, [96, 130, 90]); p.px(107, 44, 3, 6, [180, 120, 70]); p.px(112, 43, 4, 7, [70, 96, 140]); p.px(113, 42, 2, 1, INK)
+    // glowing mushrooms in the corners
+    for (const [x, h, c] of [[29, 3, [90, 230, 255]], [91, 4, [255, 100, 210]], [119, 3, [255, 100, 210]]] as [number, number, RGB][]) { p.px(x, 56 - h, 1, h, [200, 190, 200]); p.glow(x - 1, 55 - h, 3, 1, c) }
+    // rug
+    p.px(46, 56, 40, 1, [150, 52, 116]); for (let x = 46; x < 86; x += 4) p.px(x, 56, 1, 1, [230, 196, 130])
+  })
+  // tunnel between the lift and the lab, behind the drill's casing
+  add('tunnel', 54, 26, (p) => { for (let y = 0; y < 26; y++) for (let x = 0; x < 54; x++) { const e = Math.min(y, 25 - y); if (e === 0 && r() < 0.5) continue; p.px(x, y, 1, 1, e < 2 ? [38, 33, 36] : e < 4 || y > 20 ? [104, 102, 104] : [58, 56, 62], (y === 21 ? 1.4 : y < 4 ? 0.7 : 0.9) * (x % 18 < 2 && e > 3 ? 1.5 : 1) * (0.92 + r() * 0.14)) } p.px(26, 4, 2, 3, INK); p.glow(25, 7, 4, 1, [255, 214, 130]) })
+  add('liftshaft', 16, 16, (p) => { p.px(0, 0, 16, 16, INK); p.px(1, 0, 14, 16, [40, 40, 48]); for (const x of [2, 12]) { p.px(x, 0, 2, 16, STEEL, 0.75); p.px(x, 0, 1, 16, STEEL, 1.1) } p.px(1, 7, 14, 1, STEEL, 0.6); p.px(1, 8, 14, 1, INK) })
+  add('liftcab', 14, 20, (p) => { p.px(0, 0, 14, 20, INK); p.px(1, 1, 12, 18, [52, 50, 58]); p.hazard(1, 17, 12, 2); p.px(1, 1, 12, 1, STEEL, 1.5); p.px(1, 2, 1, 15, STEEL, 1.1); p.px(12, 2, 1, 15, STEEL, 0.8); p.glow(5, 3, 4, 1, [255, 226, 160]); for (let y = 6; y < 16; y += 3) p.px(2, y, 10, 1, [38, 36, 44]) })
+  // the researcher: a tall coat with one big lens; the trader: a hood with three eyes
+  creature('sage', (p, d, up) => {
+    leg(p, STEEL, 7, 18, d); leg(p, STEEL, 9, 18, -d)
+    shape(p, [198, 204, 208], (x, y) => { const v = y + up; return v > 8 && v < 20 && Math.abs(x - 8) < 2.2 + (v - 8) * 0.16 })
+    shape(p, [88, 96, 112], (x, y) => Math.hypot(x - 8.5, y + up - 5) < 4)
+    p.glow(9, 4 - up, 3, 3, [150, 250, 255]); p.px(10, 5 - up, 1, 1, INK); p.px(8, 12 - up, 1, 5, [120, 126, 134]); p.px(11, 13 - up, 2, 2, [240, 230, 200])
+  })
+  creature('trader', (p, _d, up) => {
+    shape(p, [92, 56, 112], (x, y) => { const v = y + up; return v > 1 && v < 23 && Math.abs(x - 8) < 1 + (v - 1) * 0.36 && Math.abs(x - 8) < 7 })
+    p.px(5, 8 - up, 7, 5, INK); p.glow(6, 9 - up, 1, 1, [255, 190, 90]); p.glow(8, 11 - up, 1, 1, [255, 190, 90]); p.glow(10, 9 - up, 1, 1, [255, 190, 90])
+    p.px(4, 17 - up, 9, 1, [214, 176, 90]); p.px(8, 18 - up, 1, 2, [214, 176, 90])
+  })
+  // the Static beacon: a gantry over a borehole, a great plumb of dark glass hanging in it, pointing down
+  add('beacon', 72, 150, (p) => {
+    const leg2 = (x0: number, y0: number, x1: number, y1: number, k: number) => { p.line(x0 - 1, y0, x1 - 1, y1, 5, INK); p.line(x0, y0, x1, y1, 3, CONC, k); p.line(x0, y0, x1, y1, 1, CONC, k * 1.3) }
+    // back braces
+    for (const [y0, y1, a, b] of [[34, 66, 14, 11], [66, 100, 11, 7]]) { p.line(36 - 25 + (14 - a), y0, 36 + 24 - (14 - b), y1, 1, STEEL, 0.8); p.line(36 + 24 - (14 - a), y0, 36 - 25 + (14 - b), y1, 1, STEEL, 0.8) }
+    leg2(21, 24, 6, 138, 1); leg2(48, 24, 63, 138, 0.75)
+    for (const [y, w] of [[62, 46], [100, 56]]) { p.px(36 - (w >> 1), y, w, 4, INK); p.px(37 - (w >> 1), y, w - 2, 2, STEEL, 1.2) }
+    // head: winch house with a dish and a lamp
+    p.block(16, 12, 40, 14, CONC, 0); p.hazard(17, 23, 38, 2); p.px(22, 15, 10, 5, INK); p.glow(23, 16, 8, 3, [255, 90, 200]); p.px(38, 15, 12, 1, INK); p.px(38, 17, 12, 1, INK); p.px(38, 19, 12, 1, INK)
+    p.px(35, 0, 2, 12, INK); p.px(35, 1, 1, 11, STEEL, 1.3); p.px(31, 5, 10, 1, STEEL); p.px(33, 8, 6, 1, STEEL)
+    for (let j = 0; j < 9; j++) { const w = Math.round(6 * Math.sqrt(1 - ((j - 4) / 5) ** 2)); p.px(50 + (j >> 2), 2 + j, Math.max(1, w), 1, CONC, 1.15 - j * 0.06) } p.px(52, 10, 2, 3, INK); p.px(56, 5, 3, 1, INK); p.glow(59, 5, 1, 1, [255, 90, 80])
+    // foot: a ringed wall round the hole
+    p.block(0, 136, 72, 14, CONC, 0); p.hazard(2, 138, 68, 2); p.px(22, 134, 28, 16, INK); p.px(24, 136, 24, 14, [10, 6, 14]); p.px(20, 133, 32, 3, INK); p.px(21, 133, 30, 2, STEEL, 1.3)
+    p.px(4, 142, 9, 5, INK); p.glow(5, 143, 3, 1, [110, 255, 150]); p.glow(5, 145, 5, 1, [255, 90, 200]); p.px(56, 141, 4, 9, INK); p.px(62, 141, 4, 9, INK)
+  })
+  add('plumb', 21, 46, (p) => { // hangs from the winch: collar, then a long dark point with light caught in it
+    p.px(7, 0, 7, 4, INK); p.px(8, 1, 5, 2, STEEL, 1.4)
+    for (let y = 4; y < 46; y++) { const w = y < 14 ? 3 + (y - 4) * 0.65 : 9.5 * (1 - (y - 14) / 32); for (let x = -Math.floor(w); x <= Math.floor(w); x++) { const e = Math.abs(x) > w - 1.2; p.px(10 + x, y, 1, 1, e ? INK : x < -w * 0.3 ? [88, 62, 118] : x > w * 0.35 ? [40, 26, 58] : [62, 42, 88], 0.9 + r() * 0.2) } }
+    p.glow(10, 12, 1, 26, [255, 110, 214]); p.glow(9, 16, 3, 10, [255, 110, 214]); p.glow(10, 18, 1, 6, [255, 230, 250])
+  })
   add('panelyard', 40, 20, (p) => { // stencilled container steel
     p.px(0, 0, 40, 20, INK); p.px(1, 1, 38, 18, [80, 110, 118]); p.px(1, 1, 38, 1, [120, 150, 158])
     for (let x = 1; x < 39; x += 3) p.px(x, 1, 1, 18, [60, 86, 94])

@@ -8,7 +8,7 @@ import { PLACES, SKILL, totalLevel } from './skills'
 
 /** Effects only the tree has. Shares, except atk, def, hp, the paths, sentry and overheal. */
 export type TreeFx = Attr | 'atk' | 'def' | 'hp' | 'hpp' | 'crush' | 'frail' | 'soft' | 'cruel' | 'echo' | 'overheal' | 'sentry' | 'arc' | 'ricochet' | 'over' | 'bulk' | 'bark' | 'counter'
-  | 'price' | 'xp' | 'offline' | 'gems' | 'static' | 'find' | `at-${Place}`
+  | 'price' | 'xp' | 'offline' | 'awaycap' | 'slots' | 'gems' | 'static' | 'find' | `at-${Place}`
 export type FxId = QuirkId | TreeFx
 const pc = (n: number) => `${n < 0.02 ? (n * 100).toFixed(1) : Math.round(n * 100)}%`
 const TEXT: Record<Exclude<TreeFx, Attr | `at-${Place}`>, (n: number) => string> = {
@@ -19,6 +19,7 @@ const TEXT: Record<Exclude<TreeFx, Attr | `at-${Place}`>, (n: number) => string>
   arc: (n) => `${pc(n)} of hits arc to another foe at full damage`, ricochet: (n) => `${pc(n)} of hits bounce to another foe for half damage`,
   over: (n) => `Abilities ${pc(n)} stronger`, bulk: (n) => `${pc(n)} of your defence is added to your attack`, bark: (n) => `${pc(n)} of your health is added to your defence`,
   counter: (n) => `Parries hit ${pc(n)} harder`, price: (n) => `Everything your shops make sells for ${pc(n)} more`, xp: (n) => `${pc(n)} more skill XP`,
+  awaycap: (n) => `The town keeps going ${n} hours longer while you're away`, slots: (n) => (n > 1 ? `${n} more buildings in focus` : 'One more building in focus'),
   offline: (n) => `The town runs ${pc(n)} faster while you're away`, gems: (n) => `Gems turn up ${pc(n)} more often`, static: (n) => `${pc(n)} more static ore`, find: (n) => `Rare finds ${pc(n)} more often`,
 }
 export function fxText(id: FxId, n: number): string {

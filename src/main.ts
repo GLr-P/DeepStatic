@@ -3,6 +3,8 @@ import { GEM_RGB, METAL_RGB, RING_RGB, spriteUrl } from './art'
 import * as M from './core/mine'
 import { frameStep } from './core/time'
 import { fmt, fmtTime } from './format'
+import { priceText, roomPages } from './rooms-ui'
+import { ROOM_AT } from './render'
 import { treePage } from './tree-ui'
 import { heroPage, nameOf, quirkText } from './hero-ui'
 import { MARK, PLACE, Renderer, TAG } from './render'
@@ -64,13 +66,13 @@ function placeSpots() {
 
 // ------------------------------------------------------------------ info and upgrades
 /** 'all' is the overview: every resource and upgrade in one place. */
-type Page = 'upgrades' | 'levels' | 'hero' | 'resources' | 'skills' | 'research' | 'raid' | 'stats' | 'all' | 'dev'
+type Page = 'upgrades' | 'levels' | 'hero' | 'resources' | 'skills' | 'research' | 'raid' | 'stats' | 'all' | 'dev' | 'crew' | 'trade'
 /** 'gear' is the weaponsmith's second page: things made for yourself. */
 type Shown = M.Place | Page | 'gear'
 /** The bottom bar, left to right: label and neon colour. */
 const PAGES: Record<Page, [string, string]> = {
   upgrades: ['Upgrades', '#5cf09a'], levels: ['Skills', '#7cffd8'], hero: ['Hero', '#ffb84a'], resources: ['Resources', '#ffc84a'], skills: ['Skill tree', '#b07cff'], research: ['Research', '#5fe4ff'],
-  raid: ['Raid', '#ff5a5a'], stats: ['Stats', '#ff9a4a'], all: ['Home', '#ff62d0'], dev: ['Dev', '#ffffff'],
+  raid: ['Raid', '#ff5a5a'], stats: ['Stats', '#ff9a4a'], all: ['Home', '#ff62d0'], dev: ['Dev', '#ffffff'], crew: ['Crew quarters', '#ffc06a'], trade: ['Deep traders', '#d88cff'],
 }
 /** Dev tools: open the game with ?dev once (remembered on this device, ?dev=off forgets). */
 const DEV = (() => {
@@ -80,7 +82,7 @@ const DEV = (() => {
 const isPage = (b: Shown | null): b is Page => b !== null && b in PAGES
 /** Pages that aren't made yet. */
 const SOON: Partial<Record<Page, string>> = {
-  research: "Research isn't built yet.", raid: 'Raids open with the training yard. Build it, train your hero there and gear them up on the Hero page.',
+  research: 'Projects are run in the research lab, dug out beside the shaft after the crew quarters.', raid: 'Raids open with the training yard. Build it, train your hero there and gear them up on the Hero page.',
 }
 type Part = 'ups' | 'focus' | 'smeltauto' | 'worm' | 'dig' | 'smelt' | 'rings' | 'wares' | 'gear' | 'sell' | 'fuel' | 'sow' | 'crops' | 'meat'
 const PARTS: Partial<Record<Page, Part[]>> = { all: ['ups', 'smeltauto', 'worm', 'dig', 'smelt', 'rings', 'wares', 'gear', 'sell', 'fuel', 'sow', 'crops', 'meat'], upgrades: ['ups', 'worm'], resources: ['sell', 'crops', 'meat'] }
@@ -90,9 +92,10 @@ const sec = (n: number) => `${n.toFixed(1)}s`
 const bench = () => (m.job ? `${(m.job.keep ? M.GEAR : M.WARES)[m.job.gear].name} ${Math.floor((m.job.t / (M.FETCH_SEC + M.gearSec(m))) * 100)}%` : 'Nothing')
 const STATS: Record<Shown, () => [string, string][]> = {
   upgrades: () => [['Cash', `$${fmt(m.money)}`]], resources: () => [], dev: () => [],
-  hero: () => [],
-  yard: () => [['Training', M.STAT_NAME[m.train]], ['A bout every', sec(M.BOUT_SEC / M.pace(m, 'yard'))], ['XP per bout', m.focus === 'yard' ? fmt(Math.round(M.BOUT_XP * M.xpRate(m, 'yard'))) : 'None out of focus']],
-  levels: () => [['In focus', NAME[m.focus]], ['Total level', fmt(M.totalLevel(m))], ['Others run at', `${Math.round(M.SPEED.slow * 100)}% speed`]], skills: () => [], research: () => [], raid: () => (m.yard ? [['Your power', fmt(M.hero(m).power)], ['Runs', fmt(m.raid.runs)], ['Boss beaten', fmt(m.raid.clears)], ['Boss cores', fmt(m.raid.cores)]] : []),
+  hero: () => [], trade: () => [['Cash', `$${fmt(m.money)}`]],
+  crew: () => [['In focus', `${1 + m.also.length} of ${M.focusSlots(m)}`], ['The rest run at', `${Math.round(M.SPEED.slow * (1 + M.CREW_SPEED + M.mod(m, 'crew')) * 100)}% speed`]],
+  yard: () => [['Training', M.STAT_NAME[m.train]], ['A bout every', sec(M.BOUT_SEC / M.pace(m, 'yard'))], ['XP per bout', M.focused(m, 'yard') ? fmt(Math.round(M.BOUT_XP * M.xpRate(m, 'yard'))) : 'None out of focus']],
+  levels: () => [['In focus', [m.focus, ...m.also].map((p) => NAME[p]).join(', ')], ['Total level', fmt(M.totalLevel(m))], ['Others run at', `${Math.round(M.SPEED.slow * (1 + (m.dug.crew ? M.CREW_SPEED : 0) + M.mod(m, 'crew')) * 100)}% speed`]], skills: () => [], research: () => [], raid: () => (m.yard ? [['Your power', fmt(M.hero(m).power)], ['Runs', fmt(m.raid.runs)], ['Boss beaten', fmt(m.raid.clears)], ['Boss cores', fmt(m.raid.cores)]] : []),
   stats: () => [['Time played', fmtTime(m.st.time)], ['Money earned', `$${fmt(m.st.earned)}`], ['Ore dug', fmt(Math.floor(m.st.dug))], ['Drill clicks', fmt(m.st.taps)], ['Static ore found', fmt(m.rareFound)], ['Gems found', fmt(m.gemsFound)],
     ['Veins open', `${m.veins} of ${M.METALS.length}`], ['Ingots smelted', fmt(m.st.smelted)], ['Rings made', fmt(m.st.rings)], ['Rings sold', fmt(m.sold)], ['Tools and weapons made', fmt(m.st.gear)], ['Tools and weapons sold', fmt(m.st.gearSold)],
     ...(m.forester ? [['Wood cut', fmt(m.st.wood)] as [string, string]] : []), ...(m.farm ? [['Crops grown', fmt(m.st.crops)], ['Crops sold', fmt(m.st.cropsSold)]] as [string, string][] : []), ...(m.butcher ? [['Beasts raised', fmt(m.st.beasts)], ['Meat sold', fmt(m.st.meatSold)]] as [string, string][] : []),
@@ -262,14 +265,16 @@ function openPanel(b: Shown) {
   $('p-focus').hidden = !focusAt
   $('p-perks').hidden = !focusAt
   if (focusAt) fillPerks(focusAt)
-  $('p-skills').hidden = b !== 'levels'
+  $('p-skills').hidden = b !== 'levels' && b !== 'crew'
+  $('p-lab').hidden = b !== 'research' || !m.dug.lab
+  $('p-trade').hidden = b !== 'trade'
   $('p-train').hidden = b !== 'yard'
   $('p-hero').hidden = b !== 'hero'
   if (b === 'hero') heroUi.open(); else heroUi.close()
   if (b === 'skills') treeUi.open(); else treeUi.close()
   $('p-dev').hidden = b !== 'dev'
   $('p-up-head').hidden = !rows.length || b === 'upgrades'
-  const soon = isPage(b) && !(b === 'raid' && m.yard) ? SOON[b] : undefined
+  const soon = isPage(b) && !(b === 'raid' && m.yard) && !(b === 'research' && m.dug.lab) ? SOON[b] : undefined
   $('p-raid').hidden = b !== 'raid' || !m.yard
   raidPageKey = ''
   $('p-soon').hidden = !soon
@@ -348,11 +353,14 @@ function updatePanel() {
   if (focusAt) { skillRow(focusEl, focusAt); updatePerks(focusAt) }
   if (shown === 'yard') trainPicks.forEach((q, k) => { q.note.textContent = `Level ${M.statLevel(m, M.TRAINS[k])}`; q.el.setAttribute('aria-pressed', String(m.train === M.TRAINS[k])) })
   navs.find((q) => q.b === 'hero')?.el.classList.toggle('due', heroUi.fresh())
+  navs.find((q) => q.b === 'research')?.el.classList.toggle('due', rooms.due())
   navs.find((q) => q.b === 'skills')?.el.classList.toggle('due', treeUi.due())
   if (shown === 'skills') treeUi.update()
+  if (shown === 'research' && m.dug.lab) rooms.updateLab()
+  if (shown === 'trade') rooms.updateShop()
   if (shown === 'hero') heroUi.update()
   updateRaidPage()
-  if (shown === 'levels') for (const r of skillRows) { r.el.hidden = !M.canFocus(m, r.at) && r.at !== 'drill' && !m.seen[r.at as M.Building]; skillRow(r.el, r.at) }
+  if (shown === 'levels' || shown === 'crew') for (const r of skillRows) { r.el.hidden = !M.canFocus(m, r.at) && r.at !== 'drill' && !m.seen[r.at as M.Building]; skillRow(r.el, r.at) }
   $('smelt-switch').setAttribute('aria-checked', String(m.smeltAutoOn))
   $('smelt-switch').querySelector('small')!.textContent = m.smeltAutoOn ? 'On: fills the rack with every metal' : 'Off: smelts the metal you pick'
   $('p-worm').hidden = !shows('drill', 'worm') || !!m.worm
@@ -388,7 +396,7 @@ let focusAt: M.Place | null = null
 const focusEl = $('focus-here') as HTMLButtonElement
 /** Fill one skill row: level, XP to the next one, and whether it's in focus. */
 function skillRow(el: HTMLElement, at: M.Place) {
-  const lv = M.level(m, at), on = m.focus === at, top = lv >= M.MAX_LEVEL, b = el as HTMLButtonElement
+  const lv = M.level(m, at), on = M.focused(m, at), top = lv >= M.MAX_LEVEL, b = el as HTMLButtonElement
   el.querySelector('b')!.textContent = M.SKILL[at]
   el.querySelector('em')!.textContent = `Level ${lv}`
   el.querySelector('small')!.textContent = top ? 'Maxed' : `${fmt(Math.floor(m.xp[at] - M.XP_AT[lv]))} / ${fmt(M.XP_AT[lv + 1] - M.XP_AT[lv])} XP, ${M.pace(m, at) >= 1 ? '' : 'slow, '}${Math.round(M.pace(m, at) * 100)}% speed`
@@ -457,6 +465,7 @@ function statText(g: M.Gear) {
 const trainIcon = ['gear1', 'gear14', 'gear3', 'gear7']
 const trainPicks = picks('p-train', M.TRAINS.length, (k) => url(trainIcon[k], 20), (k) => M.STAT_NAME[M.TRAINS[k]], (k) => { m.train = M.TRAINS[k] })
 $('to-hero').addEventListener('click', () => openPanel('hero'))
+const rooms = roomPages({ m, url, bar: (k) => barUrl[k], tip: (t) => tip(t), changed: () => { update(); save() }, sparks: (r) => { const q = ROOM_AT[r]; view.sparks(q.x + q.w / 2, q.y - 24, [0.5, 1, 0.9], 30) } })
 const treeUi = treePage({ m, tip: (t) => tip(t), changed: () => { update(); save() }, close: () => closePanel() })
 const heroUi = heroPage({
   m, url, tip: (t) => tip(t), changed: () => { update(); save() },
@@ -479,17 +488,20 @@ let ended = false
 const lootText = (l: M.Loot) => [l.cash ? '$' + fmt(l.cash) : '', l.gems ? fmt(l.gems) + (l.gems === 1 ? ' gem' : ' gems') : '', l.static ? fmt(l.static) + ' static ore' : '', l.cores ? (l.cores > 1 ? l.cores + ' boss cores' : 'a boss core') : '', l.items.length ? (l.items.length > 1 ? l.items.length + ' pieces of gear' : 'a piece of gear') : ''].filter(Boolean).join(', ')
 function updateRaidPage() {
   if (shown !== 'raid' || !m.yard) return
-  const h = M.hero(m), z = M.ZONES[0], bars = m.bars.reduce((t, b) => t + b, 0)
-  const key = JSON.stringify([h.power, m.raid, bars >= M.REPAIR_BARS])
+  const h = M.hero(m), bars = m.bars.reduce((t, b) => t + b, 0)
+  const key = JSON.stringify([h.power, m.raid, m.dug.beacon, bars >= M.REPAIR_BARS])
   if (key === raidPageKey) return
   raidPageKey = key
   const acts = M.abilities(h.style, h.attr).map((a) => '<dt>' + M.ABILITY[a].name + '</dt><dd>' + M.ABILITY[a].text + '</dd>').join('')
-  const best = m.raid.clears ? 'Boss beaten' : m.raid.best > z.waves.length ? 'Reached the boss' : m.raid.best ? 'Wave ' + m.raid.best : 'None yet'
+  const best = (k: number) => { const b = m.raid.best[k], n = M.ZONES[k].waves.length; return m.raid.won[k] ? 'Boss beaten ' + (m.raid.won[k] > 1 ? m.raid.won[k] + ' times' : 'once') : b > n ? 'Best: the boss' : b ? 'Best: wave ' + b : 'Not tried yet' }
+  const row = (k: number, name: string, text: string, power: number, note: string) => '<div class="zone"><b>' + name + '</b><small>' + text + '</small><small class="znote"><i class="' + (h.power < power * 0.8 ? 'less' : h.power > power * 1.15 ? 'more' : '') + '">Power ' + power + '</i>' + note + '</small>' + (m.raid.broken ? '' : '<button type="button" class="up" data-raid="' + k + '"><b>Go down</b><span>Raid</span></button>') + '</div>'
   const go = m.raid.broken
     ? '<button type="button" class="up" data-repair ' + (M.canRepair(m) ? '' : 'disabled') + '><b>Repair your hero</b><small>They fell in the last raid</small><span>' + M.REPAIR_BARS + ' ingots</span></button>'
-    : '<button type="button" class="up" data-raid><b>Go down</b><small>' + z.waves.length + ' waves, then the boss</small><span>Raid</span></button>'
-  $('p-raid').innerHTML = '<div class="zone"><b>' + z.name + '</b><small>' + z.text + '</small></div>' + go +
-    '<dl><dt>Suggested power</dt><dd>' + z.power + '</dd><dt>Best</dt><dd>' + best + '</dd></dl>' +
+    : ''
+  const next = M.ZONES.findIndex((_, k) => !M.zoneOpen(m, k))
+  $('p-raid').innerHTML = go + M.ZONES.map((z, k) => (M.zoneOpen(m, k) ? row(k, z.name, z.text, z.power, best(k)) : '')).join('') +
+    (M.descentOpen(m) ? row(-1, 'The descent', 'No bottom, no end. A boss every ' + M.BOSS_FLOOR + ' floors, better loot the deeper you go. Leave while you can.', M.floorArea(Math.max(1, m.raid.depth)).power, m.raid.depth ? 'Deepest: floor ' + m.raid.depth : 'Not tried yet') : '') +
+    (!m.dug.beacon ? '<p class="how">' + (m.raid.clears ? 'Something deeper is calling. Build the Static beacon on the surface to find it.' : 'Beat the boss to learn where the static comes from.') + '</p>' : next > 0 ? '<p class="how">The beacon points further down. Beat ' + M.FOE[M.ZONES[next - 1].boss].name + ' to open the way.</p>' : '') +
     '<h3>Your abilities</h3><dl class="acts">' + acts + '</dl>' +
     '<p class="how">Your hero fights by themselves. Tap abilities when they glow, tap loot orbs before they fade, and when the boss winds up, tap Parry as its ring turns white. Meat heals between waves.</p>'
 }
@@ -497,19 +509,18 @@ $('p-raid').addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest('button')
   if (!b) return
   if (b.dataset.repair !== undefined) { if (M.repair(m)) { tip('Your hero is ready again'); view.sparks(TAG.yard.x, TAG.yard.y + 60, [1, 0.8, 0.4], 20) } update(); save() }
-  else if (b.dataset.raid !== undefined) startRun()
+  else if (b.dataset.raid !== undefined) startRun(+b.dataset.raid)
 })
 const actEls = [$('r-a0'), $('r-a1')]
-function startRun() {
-  const r = M.startRaid(m)
+function startRun(zone = 0) {
+  const r = M.startRaid(m, zone)
   if (!r) return
   run = r; ended = false
   closePanel()
   document.body.classList.add('raiding')
   $('raid').hidden = false
   $('r-end').hidden = true; $('r-boons').hidden = true
-  $('r-zone').textContent = M.ZONES[r.zone].name
-  $('r-boss-name').textContent = M.FOE[M.ZONES[r.zone].boss].name
+  $('r-zone').textContent = r.area.name
   actEls.forEach((el, i) => { const a = M.ABILITY[r.acts[i]]; el.querySelector('b')!.textContent = a.name; el.querySelector('small')!.textContent = a.text })
   view.beginRaid(r)
   updateRun()
@@ -519,10 +530,10 @@ function endRun() {
   if (!run) return
   const r = run, loot = M.finish(r, m), got = lootText(loot)
   ended = true
-  $('r-end-h').textContent = r.phase === 'won' ? M.FOE[M.ZONES[r.zone].boss].name + ' is down' : r.phase === 'lost' ? 'Your hero fell' : 'You left the cave'
+  $('r-end-h').textContent = r.phase === 'won' ? M.FOE[r.area.boss].name + ' is down' : r.phase === 'lost' ? 'Your hero fell' + (r.endless ? ' on floor ' + (r.wave + 1) : '') : r.endless ? 'Back from floor ' + (r.wave + 1) : 'You left the cave'
   $('r-end-p').innerHTML = r.phase === 'lost'
     ? 'The loot from this run is lost. Your hero needs repair before the next raid: <b>' + M.REPAIR_BARS + ' ingots</b>.'
-    : (got ? 'You brought home <b>' + got + '</b>.' : 'You brought nothing home.') + (r.parries ? ' Parries: <b>' + r.parries + '</b>.' : '')
+    : (r.endless ? 'Floors cleared: <b>' + M.floorsDone(r) + '</b>, deepest ' + m.raid.depth + '. ' : '') + (got ? 'You brought home <b>' + got + '</b>.' : 'You brought nothing home.') + (r.parries ? ' Parries: <b>' + r.parries + '</b>.' : '')
   $('r-end-items').innerHTML = loot.items.map((i) => '<div class="found t' + i.tier + '"><img alt="" src="' + url(M.iconOf(i.base), 20) + '"><div><b>' + nameOf(i) + '</b><small>' + M.TIERS[i.tier].name + ' ' + M.SLOT_NAME[M.slotOf(i)].toLowerCase() + '. ' + quirkText(i) + '</small></div></div>').join('')
   $('r-boons').hidden = true
   $('r-end').hidden = false
@@ -578,8 +589,8 @@ function raidEvents(ev: M.RaidEvent[]) {
     else if (e.type === 'eat') { const p = view.heroSpot; rise('+' + e.heal, p.x, p.y - 14, 'heal'); tip('Your hero ate some meat') }
     else if (e.type === 'cast' && (e.ability === 'mend' || e.ability === 'second')) { const p = view.heroSpot; rise('Healed', p.x, p.y - 14, 'heal') }
     else if (e.type === 'grab') { const p = view.orbSpot(e.orb); if (e.orb.item) { const i = e.orb.item; rise(M.TIERS[i.tier].name + ' ' + nameOf(i), p.x, p.y - 8, 'loot t' + i.tier); if (i.tier > 1) tip(M.TIERS[i.tier].name + ': ' + nameOf(i)) } else rise(e.orb.kind === 'cash' ? '$' + fmt(e.orb.n) : e.orb.kind === 'gems' ? '+' + e.orb.n + ' gems' : e.orb.kind === 'static' ? '+1 static ore' : 'Boss core', p.x, p.y - 8) }
-    else if (e.type === 'wave') tip('Wave ' + (e.wave + 1) + ' of ' + M.ZONES[run.zone].waves.length)
-    else if (e.type === 'boss') tip(M.FOE[M.ZONES[run.zone].boss].name + ' crawls out of the tear')
+    else if (e.type === 'wave') tip(run.endless ? 'Floor ' + (e.wave + 1) : 'Wave ' + (e.wave + 1) + ' of ' + run.area.waves.length)
+    else if (e.type === 'boss') { $('r-boss-name').textContent = M.FOE[run.area.boss].name; tip(M.FOE[run.area.boss].name + ' crawls out of the tear') }
     else if (e.type === 'summon') tip('It calls for help')
     else if (e.type === 'stat') tip(M.STAT_NAME[e.stat] + ' level ' + e.level)
     else if (e.type === 'boon') showBoons()
@@ -607,7 +618,7 @@ function updateRun() {
   const hp = $('r-hp')
   ;(hp.children[0] as HTMLElement).style.width = pct(r.hp / r.max)
   ;(hp.children[1] as HTMLElement).style.width = pct(r.shield / r.max)
-  const boss = r.foes.find((f) => f.kind === M.ZONES[r.zone].boss)
+  const boss = r.foes.find((f) => f.kind === r.area.boss)
   $('r-boss').hidden = !boss
   if (boss) ($('r-boss').querySelector('i') as HTMLElement).style.width = pct(boss.hp / boss.max)
   r.charge.forEach((c, i) => { const el = actEls[i]; (el.querySelector('.r-fill') as HTMLElement).style.height = pct(c); el.classList.toggle('ready', c >= 1 && (r.phase === 'fight' || r.phase === 'boss')) })
@@ -617,7 +628,7 @@ function updateRun() {
   if (key === runKey) return
   runKey = key
   hp.querySelector('span')!.textContent = Math.ceil(r.hp) + ' / ' + Math.ceil(r.max)
-  $('r-wave').textContent = r.phase === 'boss' || (r.phase === 'won' && r.wave >= M.ZONES[r.zone].waves.length) ? 'Boss' : r.phase === 'drop' ? 'Going down' : 'Wave ' + (r.wave + 1) + ' of ' + M.ZONES[r.zone].waves.length
+  $('r-wave').textContent = r.phase === 'drop' ? 'Going down' : r.endless ? 'Floor ' + (r.wave + 1) + (r.phase === 'boss' ? ', boss' : '') : r.phase === 'boss' || (r.phase === 'won' && r.wave >= r.area.waves.length) ? 'Boss' : 'Wave ' + (r.wave + 1) + ' of ' + r.area.waves.length
   $('r-loot').textContent = lootText(r.pot)
   $('r-auto').setAttribute('aria-checked', String(r.auto))
 }
@@ -638,6 +649,7 @@ if (DEV) {
     ['Skills', '+1 level in focus', () => { const l = M.level(m, m.focus); m.xp[m.focus] = M.XP_AT[Math.min(M.MAX_LEVEL, l + 1)] }],
     ['', '+10 levels in focus', () => { const l = M.level(m, m.focus); m.xp[m.focus] = M.XP_AT[Math.min(M.MAX_LEVEL, l + 10)] }],
     ['', 'Every skill to 50', () => { for (const p of M.PLACES) m.xp[p] = Math.max(m.xp[p], M.XP_AT[50]) }], ['', 'Skills back to 1', () => { for (const p of M.PLACES) m.xp[p] = 0 }],
+    ['Below', 'Dig every room', () => { for (const r of M.ROOMS) { if (!m.dug[r]) view.digOut(r); m.dug[r] = true } if (!m.offers.length) M.restock(m); view.setBuilt(m) }], ['', 'Finish the project', () => { if (m.project) m.project.left = 1 }], ['', 'Look below', () => { view.lookAt('below') }],
     ['Time', 'Skip 10 minutes', () => { M.run(m, 600) }], ['', 'Skip 1 hour', () => { M.run(m, 3600) }],
     ['', 'Away for 8 hours', () => { const r = M.offline(m, 8 * 3600); tip(`8 h away: ${fmt(r.ore)} ore, $${fmt(r.money)}, +${r.levels} levels`) }],
     ['', 'Start over', () => { if (confirm('Wipe this save and start over?')) { localStorage.removeItem(SAVE_KEY); saving = false; location.reload() } }],
@@ -687,7 +699,7 @@ for (const [id, sell] of [['sell-ore', M.sellOre], ['sell-static', M.sellStatic]
   update()
   save()
 })
-const navs = (Object.keys(PAGES) as Page[]).filter((b) => b !== 'dev' || DEV).map((b) => {
+const navs = (Object.keys(PAGES) as Page[]).filter((b) => (b !== 'dev' || DEV) && b !== 'crew' && b !== 'trade').map((b) => {
   const el = document.createElement('button')
   el.type = 'button'
   el.setAttribute('aria-label', PAGES[b][0])
@@ -722,6 +734,26 @@ const cards = M.BUILDINGS.map((b) => {
   $('cards').append(el)
   return { b, el, cost: [...el.querySelectorAll('i')] }
 })
+// rooms below the town, and the beacon
+const roomCards = M.ROOMS.map((r) => {
+  const el = document.createElement('button')
+  el.type = 'button'
+  el.className = 'card room'
+  el.innerHTML = `<b>${M.ROOM[r].name}</b><small>${M.ROOM[r].text}</small><small class="cost"></small>`
+  el.addEventListener('click', () => digRoom(r))
+  $('cards').append(el)
+  return { r, el, cost: el.querySelector('.cost')!, key: '' }
+})
+function digRoom(r: M.Room) {
+  if (!M.digRoom(m, r)) { view.lookAt(r); return }
+  view.setBuilt(m)
+  view.digOut(r)
+  view.lookAt(r)
+  tip(`${M.ROOM[r].name}: ${r === 'crew' ? 'two buildings can be in focus now' : r === 'lab' ? 'pick a project on the Research page' : r === 'trade' ? 'tap the room to see what they sell' : 'the descent is open on the Raid page'}`)
+  if (isPage(shown)) openPanel(shown)
+  update(); save()
+}
+function openRoom(r: M.Room) { if (m.dug[r]) openPanel(r === 'lab' ? 'research' : r === 'beacon' ? 'raid' : r); else digRoom(r) }
 const priceOf = (b: M.Building) => { const c = M.BUILD_COST[b]; return [`${Math.min(m.gems, c.gems)}/${c.gems}`, `${Math.min(M.allBars(m), c.bars)}/${c.bars}`, `${Math.min(m.wood, c.wood)}/${c.wood}`] }
 function build(b: M.Building) {
   if (!M.build(m, b)) return
@@ -775,6 +807,13 @@ function update() {
     c.el.disabled = !M.canBuild(m, c.b)
     const price = priceOf(c.b)
     c.cost.forEach((el, i) => { el.textContent = price[i] })
+  }
+  for (const c of roomCards) {
+    c.el.hidden = !M.roomOffered(m, c.r)
+    if (c.el.hidden) continue
+    const ok = M.canPay(m, M.ROOM[c.r].cost), text = priceText(m, M.ROOM[c.r].cost)
+    c.el.classList.toggle('poor', !ok)
+    if (text !== c.key) { c.key = text; c.cost.innerHTML = text }
   }
   const say = m.gemsFound === 0 && m.field.length ? 'Gem found. Tap it!'
     : m.forge && m.st.smelted < 3 && m.focus === 'drill' ? 'Buildings out of focus run slowly. Open one to focus it' : ''
@@ -845,6 +884,7 @@ function target(x: number, y: number, touch: boolean): (() => void) | null {
     if (m.butcher && p.y > -20 - slack) { const b = m.pen.find((q) => q.fed < 1 && Math.abs(p.x - q.x) < 11 + slack); if (b) return () => { if (M.feed(m, b)) view.sparks(b.x, -12, [0.6, 0.72, 1], 10); else tip('No crops to feed it') } }
   }
   for (const b of M.BUILDINGS) { const q = PLACE[b]; if ((m[b] || M.offered(m, b)) && p.x > q.x && p.x < q.x + q.w && p.y > -q.h && p.y < 0) return () => about(b) }
+  for (const r of M.ROOMS) { const q = ROOM_AT[r]; if ((m.dug[r] || M.roomOffered(m, r)) && p.x > q.x && p.x < q.x + q.w && p.y > q.y - q.h && p.y < q.y) return () => openRoom(r) }
   if (view.onDrill(p.x, p.y, slack)) return () => drill(x, y)
   return null
 }
@@ -910,7 +950,7 @@ function frame(t: number) {
   if (real > 2) {
     const r = M.offline(m, real)
     if (real > 120) {
-      $('away-text').innerHTML = `Everything ran at half speed for <b>${fmtTime(r.seconds)}</b>. The drill dug <b>${fmt(Math.floor(r.ore))} ore</b>${r.rare ? ` and <b>${fmt(r.rare)} static ore</b>` : ''}.${r.money ? ` The shops sold <b>$${fmt(r.money)}</b> worth.` : ''}${r.levels ? ` ${M.SKILL[m.focus]} went up <b>${r.levels} level${r.levels > 1 ? 's' : ''}</b>.` : ''}`
+      $('away-text').innerHTML = `Everything ran at ${Math.round(M.awaySpeed(m) * 100)}% speed for <b>${fmtTime(r.seconds)}</b>. The drill dug <b>${fmt(Math.floor(r.ore))} ore</b>${r.rare ? ` and <b>${fmt(r.rare)} static ore</b>` : ''}.${r.money ? ` The shops sold <b>$${fmt(r.money)}</b> worth.` : ''}${r.levels ? ` ${M.SKILL[m.focus]} went up <b>${r.levels} level${r.levels > 1 ? 's' : ''}</b>.` : ''}`
       $('away').hidden = false
     }
   } else {
@@ -926,6 +966,7 @@ function frame(t: number) {
       else if (e.type === 'drop') view.sparks(M.SPOT.jeweler, -8, [1, 0.7, 0.3], 8)
       else if (e.type === 'level') { const p = TAG[e.at]; view.sparks(p.x, p.y + 20, [0.5, 1, 0.85], 40); tip(`${M.SKILL[e.at]} level ${e.level}${e.level % M.PERK_EVERY === 0 && e.level <= M.PERKS[e.at].length * M.PERK_EVERY ? ': pick a perk' : unlocks(e.at, e.level)}`) }
       else if (e.type === 'stat') { const p = TAG.yard; view.sparks(p.x, p.y + 30, [1, 0.8, 0.4], 30); tip(`${M.STAT_NAME[e.stat]} level ${e.level}`) }
+      else if (e.type === 'done') { const p = M.projectOf(e.id)!, q = ROOM_AT.lab; view.sparks(q.x + 65, q.y - 30, [0.4, 1, 0.8], 50); tip(`Research done: ${p.name}`); update(); save() }
       else if (e.type === 'find') { const p = TAG[M.FINDS[e.k].at]; view.sparks(p.x, p.y + 30, [1, 0.85, 0.4], 60); view.strike(); tip(`Rare find: ${M.FINDS[e.k].name}`); update(); save() }
     }
   }

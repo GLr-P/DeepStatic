@@ -21,6 +21,14 @@ export const ZONES: Zone[] = [{
   name: 'The Hollow', text: 'The glowing cave under the town. Static leaks out of a tear in the rock.', power: 35, boss: 'murmur', scale: 1, lv: 1,
   waves: [[['mote', 4]], [['mote', 5], ['shard', 1]], [['mote', 3], ['wisp', 2], ['shard', 1]], [['mote', 4], ['shard', 2], ['wisp', 2]]],
 }]
+/** The endless descent: floor after floor, a boss every BOSS_FLOOR, a boon every second floor. Better loot the deeper. */
+export const BOSS_FLOOR = 5
+export function floorArea(n: number): Zone {
+  const boss = n % BOSS_FLOOR === 0, w: [FoeKind, number][] = [['mote', 3 + Math.min(3, n % 4)]]
+  if (n > 1) w.push(['shard', 1 + Math.min(2, Math.floor(n / 6))])
+  if (n > 2 && n % 2) w.push(['wisp', 1 + Math.min(3, Math.floor(n / 5))])
+  return { name: 'The descent', text: '', power: Math.round(30 * 1.1 ** (n - 1)), waves: boss ? [] : [w], boss: 'murmur', scale: 0.85 * 1.13 ** (n - 1), lv: 1 + Math.floor(n / 2) }
+}
 /** The boss's big hit: every few seconds it winds up; tap in the last part of the wind-up to parry. */
 export const BIG = { every: 7, wind: 1.5, window: 0.55, share: 0.3, enraged: 5 }
 /** How each weapon style fights: reach, seconds between attacks, damage, and damage taken (melee stands braced in front). */
@@ -74,7 +82,7 @@ export interface Loot { cash: number; gems: number; static: number; cores: numbe
 export type Phase = 'drop' | 'fight' | 'boon' | 'boss' | 'won' | 'lost'
 
 export interface Run {
-  zone: number; phase: Phase; t: number; wave: number; queue: FoeKind[]; spawnT: number; clearT: number; endT: number
+  zone: number; area: Zone; endless: boolean; phase: Phase; t: number; wave: number; queue: FoeKind[]; spawnT: number; clearT: number; endT: number
   atk: number; def: number; max: number; hp: number; style: Style; attr: Record<Attr, number>; title: string; mods: Mods
   x: number; swing: number; acts: [Ability, Ability]; charge: [number, number]; auto: boolean; parryLock: number
   shield: number; frenzy: number; mark: number; turret: number; turretT: number
@@ -97,11 +105,14 @@ export type RaidEvent =
   | { type: 'summon'; x: number } | { type: 'won' } | { type: 'lost' } | { type: 'stat'; stat: Stat; level: number }
 
 // ---------------------------------------------------------------- saved between runs
-export interface RaidSave { cores: number; broken: boolean; clears: number; runs: number; best: number }
-export const newRaidSave = (): RaidSave => ({ cores: 0, broken: false, clears: 0, runs: 0, best: 0 })
+/** best and won are per zone (rounds reached, bosses beaten); clears is every boss win; depth is the deepest floor cleared. */
+export interface RaidSave { cores: number; broken: boolean; clears: number; runs: number; best: number[]; won: number[]; depth: number }
+export const newRaidSave = (): RaidSave => ({ cores: 0, broken: false, clears: 0, runs: 0, best: ZONES.map(() => 0), won: ZONES.map(() => 0), depth: 0 })
 export function loadRaidSave(r: unknown): RaidSave {
   const o = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>, n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0)
-  return { cores: n(o.cores), broken: o.broken === true, clears: n(o.clears), runs: n(o.runs), best: Math.min(n(o.best), ZONES[0].waves.length + 1) }
+  // one number each while there was only the first zone
+  const each = (v: unknown, old: unknown) => ZONES.map((_, i) => n(Array.isArray(v) ? v[i] : i ? 0 : old))
+  return { cores: n(o.cores), broken: o.broken === true, clears: n(o.clears), runs: n(o.runs), depth: n(o.depth), won: each(o.won, o.clears), best: each(o.best, o.best).map((b, i) => Math.min(b, ZONES[i].waves.length + 1)) }
 }
 /** Ingots of any metal to fix the hero after losing. */
 export const REPAIR_BARS = 4
@@ -120,11 +131,16 @@ export function abilities(style: Style, attr: Record<Attr, number>): [Ability, A
   const top = [...ATTRS].sort((a, b) => attr[b] - attr[a] || ATTRS.indexOf(a) - ATTRS.indexOf(b))[0]
   return [STYLE_ABILITY[style], attr[top] >= 2 ? PATH_ABILITY[top] : 'second']
 }
+/** Beating a zone's boss opens the next one, once the beacon stands; the beacon also opens the descent. */
+export const zoneOpen = (m: Mine, z: number) => !!ZONES[z] && (z === 0 || (m.dug.beacon && m.raid.won[z - 1] > 0))
+export const descentOpen = (m: Mine) => m.dug.beacon
+/** Zone number, or -1 for the endless descent. */
 export function startRaid(m: Mine, zone = 0): Run | null {
-  if (!canRaid(m)) return null
+  const endless = zone < 0
+  if (!canRaid(m) || !(endless ? descentOpen(m) : zoneOpen(m, zone))) return null
   const h = hero(m)
   return {
-    zone, phase: 'drop', t: 0, wave: 0, queue: [], spawnT: 0, clearT: -1, endT: -1,
+    zone, area: endless ? floorArea(1) : ZONES[zone], endless, phase: 'drop', t: 0, wave: 0, queue: [], spawnT: 0, clearT: -1, endT: -1,
     atk: h.atk, def: h.def, max: h.hp, hp: h.hp, style: h.style, attr: h.attr, title: h.title, mods: { ...mods(m) },
     x: ARENA.hero, swing: 0.5, acts: abilities(h.style, h.attr), charge: [0.5, 0.3], auto: false, parryLock: 0,
     shield: 0, frenzy: 0, mark: 0, turret: 0, turretT: 0,
@@ -137,19 +153,19 @@ export const critChance = (r: Run) => Math.min(0.75, 0.05 + 0.01 * r.attr.precis
 const blockChance = (r: Run) => Math.min(0.4, 0.01 * r.attr.guard + quirk(r, 'block'))
 const near = (r: Run) => [...r.foes].sort((a, b) => a.x - b.x)
 /** Waves in the zone, plus the boss. */
-export const rounds = (r: Run) => ZONES[r.zone].waves.length + 1
+export const rounds = (r: Run) => r.area.waves.length + 1
 
 function startWave(r: Run, w: number, ev: RaidEvent[]) {
   r.wave = w; r.phase = 'fight'; r.spawnT = 0.4; r.clearT = -1
   r.shield = Math.max(r.shield, r.max * quirk(r, 'ward'))
-  r.queue = ZONES[r.zone].waves[w].flatMap(([k, n]) => Array<FoeKind>(n).fill(k))
+  r.queue = r.area.waves[r.endless ? 0 : w].flatMap(([k, n]) => Array<FoeKind>(n).fill(k))
   // shuffle-free but mixed: alternate kinds so a wave doesn't arrive as one clump of the same thing
   r.queue.sort((a, b) => FOE[a].hp - FOE[b].hp).reverse()
   r.queue = r.queue.filter((_, i) => i % 2 === 0).concat(r.queue.filter((_, i) => i % 2 === 1))
   ev.push({ type: 'wave', wave: w })
 }
 function spawn(r: Run, kind: FoeKind, x = ARENA.spawn) {
-  const d = FOE[kind], s = ZONES[r.zone].scale, hp = Math.round(d.hp * s)
+  const d = FOE[kind], s = r.area.scale, hp = Math.round(d.hp * s)
   r.foes.push({ id: r.nextId++, kind, x, hp, max: hp, cd: d.rate * 0.6, stun: 0, burn: 0, burnT: 0, wind: -1, big: BIG.every * 0.6, summoned: false, hurt: 0 })
 }
 /** Heal. With Overgrowth what doesn't fit becomes a shield. */
@@ -164,7 +180,7 @@ function roll(r: Run, mult: number, rnd: () => number, force = false) {
 }
 function hit(r: Run, f: Foe, dmg: number, crit: boolean, ev: RaidEvent[]) {
   if (f.hp <= 0) return
-  const more = 1 + (f.hp >= f.max ? quirk(r, 'opener') : 0) + (f.kind === ZONES[r.zone].boss ? quirk(r, 'bane') : 0) + (f.hp < f.max / 3 ? quirk(r, 'execute') : 0)
+  const more = 1 + (f.hp >= f.max ? quirk(r, 'opener') : 0) + (f.kind === r.area.boss ? quirk(r, 'bane') : 0) + (f.hp < f.max / 3 ? quirk(r, 'execute') : 0)
   const d = Math.max(1, Math.round(dmg * more) - FOE[f.kind].armour)
   f.hp -= d; f.hurt = 1
   const burn = 0.3 * boon(r, 'burn') + quirk(r, 'burn')
@@ -214,7 +230,7 @@ function drop(r: Run, x: number, kind: OrbKind, n: number, ev: RaidEvent[], item
   r.orbs.push(o); ev.push({ type: 'orb', orb: o })
 }
 function orbFor(r: Run, x: number, rnd: () => number, ev: RaidEvent[]) {
-  const q = rnd(), s = ZONES[r.zone].scale
+  const q = rnd(), s = r.area.scale
   if (q < 0.1) drop(r, x, 'static', 1, ev)
   else if (q < 0.42) drop(r, x, 'gems', 1 + Math.floor(rnd() * 2), ev)
   else drop(r, x, 'cash', Math.round((40 + rnd() * 80) * s), ev)
@@ -287,9 +303,16 @@ export function pickBoon(r: Run, i: number, ev: RaidEvent[] = []): boolean {
   r.boons[b] = boon(r, b) + 1
   if (b === 'tough') { const add = r.max * 0.25; r.max += add; r.hp += add }
   r.offer = []
-  if (r.wave + 1 < ZONES[r.zone].waves.length) startWave(r, r.wave + 1, ev)
-  else { r.wave = ZONES[r.zone].waves.length; r.phase = 'boss'; r.queue = [ZONES[r.zone].boss]; r.spawnT = 1.2; ev.push({ type: 'boss' }) }
+  next(r, ev)
   return true
+}
+/** On to the next wave or floor, or the boss. */
+function next(r: Run, ev: RaidEvent[]) {
+  const w = r.wave + 1
+  if (r.endless) r.area = floorArea(w + 1)
+  if (r.endless ? r.area.waves.length : w < r.area.waves.length) { startWave(r, w, ev); return }
+  r.wave = w; r.phase = 'boss'; r.queue = [r.area.boss]; r.spawnT = 1.2; r.clearT = -1
+  ev.push({ type: 'boss' })
 }
 
 export function stepRaid(r: Run, m: Mine, dt: number, rnd: () => number, ev: RaidEvent[]) {
@@ -351,7 +374,7 @@ export function stepRaid(r: Run, m: Mine, dt: number, rnd: () => number, ev: Rai
     if (dist > d.range) f.x -= d.speed * dt
     else if ((f.cd -= dt) <= 0) {
       f.cd = d.rate * (enraged ? 0.7 : 1)
-      const atk = d.atk * ZONES[r.zone].scale
+      const atk = d.atk * r.area.scale
       if (f.kind === 'wisp') { const travel = dist / 120; r.flies.push({ t: travel, to: -f.id, dmg: atk, crit: false, splash: false }); ev.push({ type: 'shot', from: f.x, travel }) }
       else hurt(r, atk, rnd, ev, f.x, f)
     }
@@ -359,14 +382,14 @@ export function stepRaid(r: Run, m: Mine, dt: number, rnd: () => number, ev: Rai
   // the fallen
   for (const f of r.foes.filter((q) => q.hp <= 0)) {
     r.kills++
-    award(r, m, FOE[f.kind].xp * ZONES[r.zone].scale, ev)
+    award(r, m, FOE[f.kind].xp * r.area.scale, ev)
     ev.push({ type: 'die', id: f.id, kind: f.kind, x: f.x })
-    if (f.kind === ZONES[r.zone].boss) {
+    if (f.kind === r.area.boss) {
       for (let k = 0; k < 6; k++) orbFor(r, f.x - 30 + k * 10, rnd, ev)
       drop(r, f.x, 'core', 1, ev)
       const luck = GEAR_DROP.bossLuck + quirk(r, 'luck')
-      for (let k = rnd() < GEAR_DROP.second ? 2 : 1; k > 0; k--) drop(r, f.x - 12 * k, 'gear', 1, ev, dropItem(m, ZONES[r.zone].lv, luck, rnd))
-    } else if (rnd() < GEAR_DROP.foe) drop(r, f.x, 'gear', 1, ev, dropItem(m, ZONES[r.zone].lv, quirk(r, 'luck'), rnd))
+      for (let k = rnd() < GEAR_DROP.second ? 2 : 1; k > 0; k--) drop(r, f.x - 12 * k, 'gear', 1, ev, dropItem(m, r.area.lv, luck, rnd))
+    } else if (rnd() < GEAR_DROP.foe) drop(r, f.x, 'gear', 1, ev, dropItem(m, r.area.lv, quirk(r, 'luck'), rnd))
     else if (rnd() < FOE[f.kind].orb) orbFor(r, f.x, rnd, ev)
   }
   r.foes = r.foes.filter((q) => q.hp > 0)
@@ -378,7 +401,7 @@ export function stepRaid(r: Run, m: Mine, dt: number, rnd: () => number, ev: Rai
   r.orbs = r.orbs.filter((o) => o.life > 0)
   if (r.hp <= 0) { r.hp = 0; r.phase = 'lost'; r.endT = 0; r.orbs = []; ev.push({ type: 'lost' }); return }
   if (r.queue.length || r.foes.length) return
-  if (r.phase === 'boss') { for (const o of [...r.orbs]) grab(r, o.id, ev); r.phase = 'won'; r.endT = 0; ev.push({ type: 'won' }); return }
+  if (r.phase === 'boss' && !r.endless) { for (const o of [...r.orbs]) grab(r, o.id, ev); r.phase = 'won'; r.endT = 0; ev.push({ type: 'won' }); return }
   // a wave is clear: the hero eats if hurt, walks back, then picks a boon
   if (r.clearT < 0) {
     r.clearT = 0
@@ -386,19 +409,23 @@ export function stepRaid(r: Run, m: Mine, dt: number, rnd: () => number, ev: Rai
   }
   r.clearT += dt
   if (r.x > ARENA.hero) r.x = Math.max(ARENA.hero, r.x - HERO_SPEED * dt)
-  if (r.clearT > 2.2) { r.phase = 'boon'; r.offer = offer(r, rnd); ev.push({ type: 'boon' }) }
+  if (r.clearT > 2.2 && r.endless && r.wave % 2 === 0) next(r, ev)
+  else if (r.clearT > 2.2) { r.phase = 'boon'; r.offer = offer(r, rnd); ev.push({ type: 'boon' }) }
 }
 
+/** Floors of the descent cleared so far in this run. */
+export const floorsDone = (r: Run) => (r.phase === 'drop' ? 0 : r.wave + (r.clearT >= 0 ? 1 : 0))
 /** The run is over (won, lost, or left): the loot goes home, unless the hero fell. */
 export function finish(r: Run, m: Mine): Loot {
   const lost = r.phase === 'lost', won = r.phase === 'won'
   m.raid.runs++
   // rounds reached: 1 for the first wave, rounds(r) for the boss
-  m.raid.best = Math.max(m.raid.best, r.phase === 'drop' ? 0 : r.wave + 1)
+  if (r.endless) m.raid.depth = Math.max(m.raid.depth, floorsDone(r))
+  else m.raid.best[r.zone] = Math.max(m.raid.best[r.zone], r.phase === 'drop' ? 0 : r.wave + 1)
   if (lost) { m.raid.broken = true; return { cash: 0, gems: 0, static: 0, cores: 0, items: [] } }
   for (const o of [...r.orbs]) grab(r, o.id)
   m.money += r.pot.cash; m.gems += r.pot.gems; m.rare += r.pot.static; m.raid.cores += r.pot.cores
   for (const i of r.pot.items) stow(m, i)
-  if (won) m.raid.clears++
+  if (won) { m.raid.clears++; m.raid.won[r.zone]++ }
   return r.pot
 }

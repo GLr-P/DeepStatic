@@ -55,7 +55,7 @@ describe('raids', () => {
     expect(m.money).toBe(money + loot.cash)
     expect(m.raid.cores).toBe(1)
     expect(m.raid.clears).toBe(1)
-    expect(m.raid.best).toBe(5)
+    expect(m.raid.best[0]).toBe(5)
     expect(m.cxp.melee).toBeGreaterThan(M.XP_AT[30])
   })
 
@@ -93,7 +93,7 @@ describe('raids', () => {
 
   it('a run is a raid save round trip', () => {
     const m = ready()
-    m.raid = { cores: 3, broken: true, clears: 2, runs: 5, best: 5 }
+    m.raid = { cores: 3, broken: true, clears: 2, runs: 5, best: M.ZONES.map((_, i) => (i ? 0 : 5)), won: M.ZONES.map((_, i) => (i ? 0 : 2)), depth: 7 }
     expect(M.loadMine(JSON.parse(JSON.stringify(m))).raid).toEqual(m.raid)
   })
 

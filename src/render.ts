@@ -24,6 +24,9 @@ export const PLACE = { forge: { x: 126, w: 78, h: 134 }, jeweler: { x: 232, w: 8
 /** Where each building's panel hangs (from its left edge, and its top above the ground): gauge, lamps, count and menu plate. */
 const PANEL: Record<M.Building, [number, number]> = { forge: [34, -57], jeweler: [40, -57], armory: [8, -69], forester: [56, -56], farm: [14, -50], butcher: [36, -60], yard: [22, -27] }
 export const MARK = { drill: { x: -84, y: -20, bx: -50, by: -27 }, ...Object.fromEntries((Object.entries(PANEL) as [M.Building, [number, number]][]).map(([b, [X, Y]]) => [b, { x: PLACE[b].x + X + 3, y: Y + 11, bx: PLACE[b].x + X + 26, by: Y + 12 }])) } as Record<M.Place, { x: number; y: number; bx: number; by: number }>
+/** The rooms below, and the beacon: left edge, floor (or ground) and size. The lift runs from the control house down past them. */
+export const ROOM_AT: Record<M.Room, { x: number; y: number; w: number; h: number }> = { crew: { x: -204, y: 152, w: 124, h: 56 }, lab: { x: 12, y: 250, w: 130, h: 64 }, trade: { x: -212, y: 346, w: 132, h: 62 }, beacon: { x: 764, y: 1, w: 72, h: 150 } }
+const LIFT = { x: -81, floors: { crew: 146, lab: 244, trade: 340 } as Record<string, number> }
 /** The buildings left of the drill, going outward, and the stretch each one covers. */
 const WEST: [M.Building, number, number][] = [['forester', -318, -104], ['farm', -592, -316], ['butcher', -894, -606]]
 /** Each building's neon. */
@@ -60,7 +63,7 @@ export class Renderer {
   private n = 0
   private lights: number[][] = []
   private parts: Part[] = []
-  private props: { s: string; x: number; y: number; flip: boolean; until?: M.Building; after?: M.Building }[] = []
+  private props: { s: string; x: number; y: number; flip: boolean; until?: M.Building | 'beacon'; after?: M.Building }[] = []
   private ash: { x: number; y: number; v: number; p: number }[] = []
   private t = 0
   private dpr = 1
@@ -205,6 +208,8 @@ export class Renderer {
   }
   /** True when there is only rock within a gem's reach of this spot. */
   solid = (x: number, y: number) => {
+    for (const q of [ROOM_AT.crew, ROOM_AT.lab, ROOM_AT.trade]) if (x > q.x - 20 && x < q.x + q.w + 20 && y > q.y - q.h - 20 && y < q.y + 20) return false
+    if (x > -100 && x < -20 && y < 360) return false // the lift and the tunnel to the lab
     const { w, h } = S.TERRAIN, r = 18
     for (let j = -r; j <= r; j += 3) for (let i = -r; i <= r; i += 3) {
       const u = Math.round(x + i - S.TERRAIN.x), v = Math.round(y + j - S.TERRAIN.y)
@@ -216,12 +221,12 @@ export class Renderer {
   private scatter() {
     let seed = 5
     const r = () => { const v = Math.sin(seed++ * 127.1) * 43758.5453; return v - Math.floor(v) }
-    const put = (s: string, x: number, until?: M.Building, after?: M.Building) => {
+    const put = (s: string, x: number, until?: M.Building | 'beacon', after?: M.Building) => {
       const q = this.atlas.s[s]
       const low = Math.max(groundY(x - q.w * 0.35), groundY(x), groundY(x + q.w * 0.35))
       this.props.push({ s, x: Math.round(x - q.w / 2), y: low - q.h + 2, flip: r() > 0.5, until, after })
     }
-    for (const dir of [-1, 1]) for (let x = dir < 0 ? 935 : 750; x < 1010; x += 30 + r() * 54) {
+    for (const dir of [-1, 1]) for (let x = dir < 0 ? 935 : 856; x < 1010; x += 30 + r() * 54) {
       const k = r()
       put(k < 0.36 ? 'tree' + Math.floor(r() * 4) : k < 0.46 ? 'ruin0' : k < 0.56 ? 'ruin1' : k < 0.68 ? 'slab' : k < 0.94 ? 'rock' + Math.floor(r() * 3) : 'sign', x * dir)
     }
@@ -229,6 +234,7 @@ export class Renderer {
     for (const [s, x] of [['sign', -124], ['tree1', -146], ['rock0', -134], ['ruin1', -200], ['tree2', -256], ['rock2', -296]] as const) put(s, x, 'forester')
     for (const [s, x] of [['slab', -340], ['tree0', -380], ['ruin0', -440], ['rock1', -500], ['tree3', -560]] as const) put(s, x, 'farm')
     for (const [s, x] of [['rock2', -640], ['tree2', -680], ['ruin1', -730], ['slab', -790], ['tree1', -840], ['sign', -870]] as const) put(s, x, 'butcher')
+    for (const [s, x] of [['ruin0', 768], ['rock0', 796], ['tree2', 822], ['slab', 846]] as const) put(s, x, 'beacon')
     for (const x of [-106, 104, 218, 386, -600, 572, -940, 900]) put('lamp', x)
     // the town's clutter: always there by the rig, the rest once its building stands
     for (const [s, x, after] of [['crates', 92], ['barrel', 116], ['pipes', 66], ['barrel', 208, 'forge'], ['cone', 222, 'forge'], ['pole', 362, 'jeweler'], ['bench', 376, 'jeweler'],
@@ -257,7 +263,8 @@ export class Renderer {
     c.y = Math.min(LIMIT.bottom - hh, Math.max(LIMIT.top + hh, c.y))
   }
   /** Tell the camera what exists, so the home view can include it. */
-  setBuilt(m: M.Mine) { this.built = { ...m.seen } }
+  setBuilt(m: M.Mine) { this.built = { ...m.seen }; this.rooms = { ...m.dug } }
+  private rooms: Partial<Record<M.Room, boolean>> = {}
   /** A building can now be built: its outline flickers on, and the home view makes room for it. */
   announce(b: M.Building, m: M.Mine) {
     this.setBuilt(m)
@@ -290,8 +297,8 @@ export class Renderer {
   nextStop() {
     const left = WEST.filter((q) => this.built[q[0]])
     const stops = [() => this.home(), ...(this.narrow ? [() => this.town(), ...(this.built.armory ? [() => this.town('armory')] : []), ...(this.built.yard ? [() => this.town('yard')] : [])] : []),
-      ...left.map((q) => () => this.town(q[0]))]
-    const now = this.want, at = stops.findIndex((go) => { go(); return Math.abs(this.want.x - now.x) < 12 && Math.abs(this.want.zoom / now.zoom - 1) < 0.1 })
+      ...(this.rooms.beacon ? [() => this.lookAt('beacon')] : []), ...left.map((q) => () => this.town(q[0])), ...(this.rooms.crew ? [() => this.lookAt('below')] : [])]
+    const now = this.want, at = stops.findIndex((go) => { go(); return Math.hypot(this.want.x - now.x, this.want.y - now.y) < 12 && Math.abs(this.want.zoom / now.zoom - 1) < 0.1 })
     const next = (at + 1) % stops.length
     this.touched = next > 0 // so a resize keeps this view
     stops[next]()
@@ -807,7 +814,7 @@ export class Renderer {
   private yard(dt: number, m: M.Mine) {
     const t = this.t
     if (!m.yard || this.risen.yard < 1) return
-    const x = PLACE.yard.x, h = M.hero(m), on = m.focus === 'yard'
+    const x = PLACE.yard.x, h = M.hero(m), on = M.focused(m, 'yard')
     this.tube(x, 0, 120, 1, NEON.yard, 0.7 * this.dim.yard)
     this.light(x + 103, -76, 66, NEON.yard, 1.0); this.light(x + 96, -56, 46, [1, 0.9, 0.7], 0.3); this.light(x + 12, -6, 26, [1.2, 0.7, 0.3], 0.3); this.light(x + 45, -45, 22, [1.1, 0.8, 0.5], 0.25)
     this.panel('yard', m.bout / M.BOUT_SEC, NEON.yard, 'off')
@@ -856,6 +863,100 @@ export class Renderer {
         this.spr('dot', Math.round(x0 + (x1 - x0) * u), Math.round(y), { tint: [0.1, 0.1, 0.12] })
         if (i % 7 === 3) { const c = bulbs[(i + k) % 4], on = 0.55 + 0.45 * Math.sin(t * 1.3 + i * 0.7); this.spr('dot', Math.round(x0 + (x1 - x0) * u), Math.round(y) + 1, { w: 1, h: 2, tint: c, glow: 0.4 * on }); if (i % 14 === 3) this.light(x0 + (x1 - x0) * u, y + 2, 12, c, 0.18 * on) }
       }
+    }
+  }
+  /** How far each room has been dug (0 to 1), and where the lift is. */
+  private dugOut: Record<M.Room, number> = { crew: 1, lab: 1, trade: 1, beacon: 1 }
+  private cab = { y: 0, to: 0, wait: 2 }
+  private roomT = 0
+  /** A room breaks through, or the beacon goes up. */
+  digOut(r: M.Room) {
+    const q = ROOM_AT[r]
+    this.dugOut[r] = 0; this.shake = 1
+    for (let i = 0; i < 90; i++) this.part({ x: q.x + rand(0, q.w), y: q.y - rand(0, r === 'beacon' ? 6 : q.h), vx: rand(-50, 50), vy: rand(-70, 10), c: Math.random() < 0.3 ? [0.75, 0.7, 0.66] : [0.45, 0.4, 0.38], life: rand(0.5, 1.6), size: Math.random() < 0.4 ? 2 : 1, fl: q.y - 7 })
+    for (let i = 0; i < 24; i++) this.part({ x: q.x + rand(0, q.w), y: q.y - rand(0, r === 'beacon' ? 12 : q.h), vx: rand(-12, 12), vy: rand(-12, -2), g: 0, puff: true, c: [0.75, 0.7, 0.68], life: rand(1, 2.4) })
+  }
+  /** Look at a room, or at everything below. */
+  lookAt(r: M.Room | 'below') {
+    this.touched = true
+    if (r === 'below') this.want = { x: -34, y: 215, zoom: Math.min(this.h / 340, this.w / 372) }
+    else { const q = ROOM_AT[r]; this.want = { x: q.x + q.w / 2, y: q.y - q.h / 2 + (this.h > this.w ? 40 : 14), zoom: Math.min(this.h / (q.h * 2.4), this.w / (q.w + 24)) } }
+    this.clamp(this.want)
+  }
+  /** The lift, the rooms along it and who works there, and the beacon on the surface. */
+  private below(dt: number, m: M.Mine) {
+    const t = this.t, dug = (r: M.Room) => m.dug[r] && this.dugOut[r] >= 1
+    this.roomT += dt
+    for (const r of M.ROOMS) {
+      if (m.dug[r]) { this.dugOut[r] = Math.min(1, this.dugOut[r] + dt / 1.2); continue }
+      if (!M.roomOffered(m, r)) continue
+      const q = ROOM_AT[r], ok = M.canPay(m, M.ROOM[r].cost)
+      this.spr(r, q.x, q.y - q.h, { tint: ok ? [0.4, 1, 1.15].map((v) => v * (0.85 + 0.2 * Math.sin(t * 4))) : [0.26, 0.42, 0.5], glow: ok ? 0.22 : 0.03, a: -1 })
+    }
+    const deep = (['trade', 'lab', 'crew'] as const).find((r) => m.dug[r])
+    if (deep) { // the shaft, with its counterweight cable and the cab
+      const foot = LIFT.floors[deep]
+      for (let y = 2; y < foot; y += 16) this.spr('liftshaft', LIFT.x, y, { sh: Math.min(16, foot - y) })
+      if (m.dug.lab && this.dugOut.lab > 0.3) this.spr('tunnel', -66, LIFT.floors.lab - 21)
+      const stops = [22, ...(['crew', 'lab', 'trade'] as const).filter((r) => m.dug[r]).map((r) => LIFT.floors[r])], cab = this.cab
+      if (Math.abs(cab.to - cab.y) < 0.5) { cab.y = cab.to || 22; if ((cab.wait -= dt) <= 0) { cab.to = stops[Math.floor(Math.random() * stops.length)]; cab.wait = rand(2, 6) } } else cab.y += Math.sign(cab.to - cab.y) * Math.min(Math.abs(cab.to - cab.y), dt * 46)
+      const y = Math.round(cab.y)
+      this.spr('dot', LIFT.x + 7, 2, { w: 1, h: Math.max(0, y - 22), tint: [0.5, 0.5, 0.56] })
+      this.spr('liftcab', LIFT.x + 1, y - 20); this.light(LIFT.x + 8, y - 14, 34, [1.2, 0.95, 0.6], 0.5)
+      if (m.dug.lab) this.light(-39, LIFT.floors.lab - 12, 34, [1.2, 0.9, 0.5], 0.55)
+    }
+    for (const r of ['crew', 'lab', 'trade', 'beacon'] as const) if (m.dug[r]) { const q = ROOM_AT[r], k = 1 - (1 - this.dugOut[r]) ** 3, h = Math.max(1, Math.round(q.h * k)); this.spr(r, q.x, r === 'beacon' ? q.y - h : q.y - q.h, { sh: h }) }
+    if (dug('crew')) {
+      const { x, y, h } = ROOM_AT.crew, top = y - h, sway = Math.sin(t * 0.8) * 1.5, fire = 0.75 + 0.25 * Math.sin(t * 11) * Math.sin(t * 7.3)
+      this.light(x + 99 + sway, top + 24, 62, [1.3, 0.95, 0.5], 0.95); this.light(x + 112, top + 41, 34, [1.4, 0.6, 0.2], 0.8 * fire); this.light(x + 40, top + 26, 50, [1.1, 0.8, 0.5], 0.35)
+      if (Math.random() < dt * 3) this.part({ x: x + rand(110, 115), y: top + 42, vx: rand(-3, 3), vy: rand(-14, -6), g: 0, c: [1, 0.6, 0.2], glow: 0.8, life: rand(0.2, 0.5) })
+      // the sleeper breathes out small z's
+      const z = (t * 0.45) % 1.4
+      if (z < 1) { const zx = Math.round(x + 14 + z * 5 + Math.sin(z * 9)), zy = Math.round(top + 34 - z * 9), a = 1 - z; for (const [i, j, w] of [[0, 0, 3], [1, 1, 1], [0, 2, 3]]) this.spr('dot', zx + i, zy + j, { w, h: 1, tint: [0.8, 0.85, 0.95], glow: 0.2, a }) }
+      // someone off shift, pacing between the bunks and the table
+      const u = (t * 0.07) % 2, w = u < 1 ? u : 2 - u, gx = x + 74 + Math.min(1, Math.max(0, w * 1.6 - 0.3)) * 14, moving = w > 0.19 && w < 0.81
+      this.spr('runner' + (moving ? 1 + (Math.floor(t * 8) % 4) : 0), gx - 8, y - 6 - 23, { flip: u >= 1 })
+    }
+    if (dug('lab')) {
+      const { x, y, h } = ROOM_AT.lab, top = y - h, busy = m.project ? 1 : 0.4
+      this.light(x + 28, top + 34, 44, [0.4, 1.1, 1.3], 0.9); this.light(x + 65, top + 26, 40, [0.35, 1.1, 1], 0.5 + 0.35 * busy); this.light(x + 98, top + 18, 54, [0.8, 0.95, 1.1], 0.55); this.light(x + 28, top + 14, 50, [0.8, 0.95, 1.1], 0.3)
+      // the caught mote bumps around its tank
+      const mx = x + 28 + Math.sin(t * 1.7) * 5 + Math.sin(t * 4.1) * 1.5, my = top + 34 + Math.cos(t * 1.3) * 9
+      for (let k = 0; k < 7; k++) { const a = t * 6 + k * 0.9, q = 1.5 + (k % 3); this.spr('dot', mx + Math.cos(a) * q, my + Math.sin(a * 1.3) * q, { w: k < 2 ? 2 : 1, h: k < 2 ? 2 : 1, tint: k % 2 ? [1, 0.35, 0.85] : [0.4, 1, 1.1], glow: 0.8 }) }
+      if (Math.random() < dt * 4) this.part({ x: x + rand(22, 35), y: top + 49, vy: rand(-16, -8), g: 0, c: [0.6, 0.95, 1], life: rand(0.8, 1.6) })
+      // the screen: a trace of the signal, and how far the project is
+      for (let k = 0; k < 28; k++) { const v = Math.sin(k * 0.5 + t * 5 * busy) * Math.sin(k * 0.19 + t * 1.7) * 5 * (m.project ? 1 : 0.35); this.spr('dot', x + 51 + k, Math.round(top + 25 + v), { tint: [0.35, 1, 0.75], glow: 0.55 }) }
+      if (m.project) { const p = 1 - m.project.left / (M.projectOf(m.project.id)!.minutes * 60); this.spr('dot', x + 51, top + 32, { w: Math.max(1, Math.round(28 * p)), h: 1, tint: [1, 0.75, 0.3], glow: 0.6 }) }
+      for (let k = 0; k < 7; k++) for (let j = 0; j < 3; j++) if (Math.sin(t * (2 + k * 0.7 * busy) + j * 2.1 + k * 5) > 0.1) this.spr('dot', x + 115 + j * 2, top + 22 + k * 5, { tint: j === 1 ? [1, 0.7, 0.25] : [0.35, 1, 0.55], glow: 0.55 })
+      // the researcher goes from the tank to the bench and back, faster with a project on
+      const u = (t * (m.project ? 0.12 : 0.05)) % 2, w = Math.min(1, Math.max(0, (u < 1 ? u : 2 - u) * 1.8 - 0.4)), moving = w > 0 && w < 1
+      this.spr('sage' + (moving ? 1 + (Math.floor(t * 7) % 4) : 0), x + 38 + w * 34, y - 6 - 23, { flip: moving ? u >= 1 : w < 0.5 })
+    }
+    if (dug('trade')) {
+      const { x, y, h } = ROOM_AT.trade, top = y - h
+      // two lanterns on hooks, swinging out of step
+      for (const [dx, c, ph] of [[30, [1.3, 0.7, 0.3], 0], [102, [1.1, 0.45, 1.1], 1.7]] as const) {
+        const sx = Math.round(Math.sin(t * 1.1 + ph) * 1.4), lx = x + dx + sx
+        this.spr('dot', x + dx, top + 9, { w: 1, h: 5, tint: [0.3, 0.26, 0.24] }); this.spr('dot', lx - 1, top + 14, { w: 4, h: 1, tint: [0.3, 0.26, 0.24] }); this.spr('dot', lx, top + 15, { w: 2, h: 3, tint: [...c], glow: 0.8 }); this.spr('dot', lx - 1, top + 18, { w: 4, h: 1, tint: [0.3, 0.26, 0.24] })
+        this.light(lx + 1, top + 18, 58, [...c], 0.85)
+      }
+      this.light(x + 66, top + 34, 50, [1.1, 0.7, 0.9], 0.45)
+      const bob = Math.sin(t * 1.4) > 0.3 ? 2 : 0
+      this.spr('trader' + bob, x + 53, top + 21, { sh: 21 }) // behind the counter: only what shows above it
+      if (m.offers.some((o) => o.item && !o.sold)) { const o = m.offers.find((q) => q.item && !q.sold)!, c = TIER_C[o.item!.tier]; this.spr('dot', x + 50, top + 39, { w: 2, h: 3, tint: c, glow: 0.7 }); this.light(x + 51, top + 40, 16, c, 0.5) }
+    }
+    if (dug('beacon')) {
+      const { x, y, h } = ROOM_AT.beacon, top = y - h, beat = (t * 0.5) % 1, sway = Math.sin(t * 0.7) * 1.2, c = [1, 0.4, 0.85]
+      const px = Math.round(x + 36 + sway), py = top + 56 + Math.round(Math.sin(t * 0.9) * 2)
+      this.spr('dot', x + 36, top + 26, { w: 1, h: py - top - 26, tint: [0.4, 0.4, 0.46] })
+      this.spr('plumb', px - 10, py, { em: 0.3 + 0.4 * Math.max(0, 1 - beat * 3) }); this.light(px, py + 20, 60, c, 0.55 + 0.4 * Math.max(0, 1 - beat * 3))
+      // every beat a ring of light leaves the point and drops down the hole
+      const ry = py + 46 + beat * (y - 14 - py - 46), rw = 3 + beat * 8
+      if (beat < 0.92) { this.spr('dot', px - rw, ry, { w: rw * 2 + 1, h: 1, tint: c, glow: 0.8 * (1 - beat * 0.6) }); this.light(px, ry, 18, c, 0.5) }
+      this.light(x + 36, y - 12, 34, c, 0.4); this.light(x + 27, top + 17, 22, c, 0.35)
+      if (t % 1.6 < 0.2) { this.spr('dot', x + 35, top - 1, { w: 2, h: 2, tint: [1, 0.25, 0.2], glow: 0.8 }); this.light(x + 36, top, 18, [1, 0.25, 0.2], 0.6) }
+      this.tube(x, 0, 72, 1, c, 0.6)
+      if (Math.random() < dt * 6) this.part({ x: x + rand(26, 46), y: y - 16, vx: rand(-3, 3), vy: rand(-22, -8), g: 0, c, glow: 0.8, life: rand(0.5, 1.3) })
     }
   }
   /** What moves up on the buildings; each has something on the building it comes from. */
@@ -986,7 +1087,7 @@ export class Renderer {
     this.n = 0; this.lights = []
     const hw = this.w / 2 / this.cam.zoom + 60
     this.wires(m)
-    for (const p of this.props) if (Math.abs(p.x - this.cam.x) < hw && !(p.until && this.built[p.until]) && !(p.after && !(m[p.after] && this.risen[p.after] >= 1))) {
+    for (const p of this.props) if (Math.abs(p.x - this.cam.x) < hw && !(p.until && (p.until === 'beacon' ? m.dug.beacon || M.roomOffered(m, 'beacon') : this.built[p.until])) && !(p.after && !(m[p.after] && this.risen[p.after] >= 1))) {
       this.spr(p.s, p.x, p.y, { flip: p.flip })
       if (p.s === 'lamp') { const on = Math.sin(t * 23 + p.x) * Math.sin(t * 3.1 + p.x) > 0.93 ? 0.35 : 1; this.light(p.x + (p.flip ? 3 : 12), p.y + 8, 95, [0.35, 1.05, 1.25], 0.72 * on) }
       if (p.s === 'ruin1') this.light(p.x + 17, p.y + 36, 46, [1.2, 0.6, 0.2])
@@ -1053,6 +1154,7 @@ export class Renderer {
     }
 
     this.crawler(dt, m)
+    this.below(dt, m)
     this.fight(dt, m)
     // gems
     for (const g of gems) {
@@ -1109,7 +1211,7 @@ export class Renderer {
     const k = Math.abs(o.zoom - z0) > 1e-4 ? (1 / c.zoom - 1 / z0) / (1 / o.zoom - 1 / z0) : e
     c.x += (o.x - c.x) * k; c.y += (o.y - c.y) * k
     if (this.raid) this.raidCam()
-    for (const p of M.PLACES) this.dim[p] += ((m.focus === p ? 1 : 0.45) - this.dim[p]) * (1 - Math.exp(-dt * 3))
+    for (const p of M.PLACES) this.dim[p] += ((M.focused(m, p) ? 1 : 0.45) - this.dim[p]) * (1 - Math.exp(-dt * 3))
     this.build(dt, m)
     this.shake *= Math.exp(-dt * 12)
     const cx = c.x + rand(-1, 1) * this.shake * 1.5, cy = c.y + rand(-1, 1) * this.shake * 1.5

@@ -2,7 +2,7 @@
 // Part of core/mine.ts (re-exported there).
 import type { Event, Mine, Place } from './mine'
 import { baseOf, find, isWorn, type Item, mod, refit, slotOf, statsOf } from './loot'
-import { gain, level, levelOf, MAX_LEVEL, pace, roll, fx, XP_AT, xpRate } from './skills'
+import { focused, gain, level, levelOf, MAX_LEVEL, pace, roll, fx, XP_AT, xpRate } from './skills'
 
 export type Slot = 'weapon' | 'accessory' | 'helmet' | 'chest' | 'legs' | 'cape' | 'boots' | 'gloves' | 'ring' | 'trinket'
 export const SLOTS: Slot[] = ['weapon', 'accessory', 'helmet', 'chest', 'legs', 'cape', 'boots', 'gloves', 'ring', 'trinket']
@@ -96,7 +96,7 @@ export function workYard(m: Mine, dt: number, rnd: () => number, ev: Event[]) {
   m.bout += dt * pace(m, 'yard')
   while (m.bout >= BOUT_SEC) {
     m.bout -= BOUT_SEC
-    if (m.focus !== 'yard') continue
+    if (!focused(m, 'yard')) continue
     const times = roll(fx(m, 'yard', 'double'), rnd) ? 2 : 1
     gain(m, 'yard', BOUT_XP * times, ev)
     const xp = BOUT_XP * times * xpRate(m, 'yard')
