@@ -652,7 +652,7 @@ export class Renderer {
       const held = Math.max(...m.crops) / M.maxCrops(m)
       this.spr('dot', x + 76, -39 - Math.round(12 * held), { w: 11, h: 1 + Math.round(12 * held), tint: NEON.farm.map((v) => v * 0.6), glow: 0.12 })
       const show = m.crops.map((n, k) => (n ? k : -1)).filter((k) => k >= 0)
-      show.forEach((k, i) => this.spr('icrop' + k, x + 2 + i * 8, -28, { em: 0.45 }))
+      show.forEach((k, i) => this.spr('crop' + k + '1', x + 1 + i * 10, -36, { em: 0.45 }))
       m.plots.forEach((q, i) => {
         const X = M.PLOT_X[i], k = q.t / M.ripeSec(m, q.k), a = k >= 1 ? 2 : k > 0.45 ? 1 : 0, c = [[0.3, 0.88, 1], [1, 0.5, 0.36], [0.65, 0.44, 1]][q.k]
         this.spr('crop' + q.k + a, X - 9, -26, { em: 0.55 })

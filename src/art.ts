@@ -612,9 +612,14 @@ export function buildAtlas() {
       }
       br(w / 2, h, -1.57 + (v - 1) * 0.1, h * 0.42, 5.6 * T, 0)
       // flat clouds of leaves over the tips, with sap dripping underneath
-      const R = 6.5 * T, leaf = (x: number, y: number) => tips.some(([X, Y]) => ((x - X) / (R * 1.25)) ** 2 + ((y - Y) / (R * 0.62)) ** 2 < 1 + Math.sin(x * 1.7 + y) * 0.2)
-      for (let y = 1; y < h; y++) for (let x = 1; x < w - 1; x++) if (leaf(x, y)) dot(x, y, [62, 92, 66], !leaf(x, y - 1) ? 1.6 : !leaf(x, y + 1) ? 0.55 : 0.85 + r() * 0.3)
-      if (a) for (const [x, y, k] of tips) { const X = Math.max(3, Math.min(w - 4, x + (k - 0.5) * R)); for (let j = 0; j < 1 + a; j++) dot(X, y + R * 0.6 + j, null); if (k > 0.4) dot(X - 3, y - 1, null) }
+      const R = 6.5 * T, inside = (x: number, y: number) => tips.reduce((b, [X, Y]) => Math.min(b, ((x - X) / (R * 1.2)) ** 2 + ((y - Y + R * 0.15) / (R * 0.78)) ** 2), 9)
+      const leaf = (x: number, y: number) => inside(x, y) < 1 + (Math.sin(x * 2.1) * Math.cos(y * 1.7)) * 0.18
+      const LF: RGB = [62, 96, 68]
+      for (let y = 1; y < h; y++) for (let x = 1; x < w - 1; x++) if (leaf(x, y)) {
+        const top = !leaf(x, y - 1), bottom = !leaf(x, y + 1), d = inside(x, y)
+        dot(x, y, LF, top ? 1.55 : bottom ? 0.5 : (d < 0.35 ? 1.12 : 0.95 - d * 0.25) * ((x + y * 2) % 5 === 0 ? 0.82 : 1))
+      }
+      if (a === 2) tips.forEach(([x, y, k], i) => { if (i % 2) return; const X = Math.round(Math.max(3, Math.min(w - 4, x + (k - 0.5) * R))), Y = Math.round(y + R * 0.62); dot(X, Y, [70, 62, 66], 1); dot(X, Y + 1, null); dot(X, Y + 2, null) })
     })
     outline(n)
   })
@@ -624,17 +629,17 @@ export function buildAtlas() {
   const STEM: RGB = [92, 122, 96], ORB = (p: Pen, x: number, y: number, R: number, c: RGB) => { for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) if (Math.hypot(i, j) < R + 0.4) { if (i + j < 0 && Math.hypot(i, j) > R - 1.2) p.glow(x + i, y + j, 1, 1, c); else p.px(x + i, y + j, 1, 1, c, i + j > 1 ? 0.42 : 0.7) } }
   for (let a = 0; a < 3; a++) {
     add('crop0' + a, 18, 22, (p) => { // capped glowers
-      for (const [x, h, w] of ([[[8, 4, 1]], [[5, 6, 2], [11, 8, 2]], [[4, 9, 3], [13, 11, 3], [9, 15, 4]]] as [number, number, number][][])[a]) { p.px(x, 21 - h, 1, h, [196, 204, 210], 0.9); for (let j = 0; j < w; j++) p.glow(x - j - (a ? 1 : 0), 20 - h - w + j + 1, j * 2 + (a ? 3 : 1), 1, j ? GEM_RGB[0] : [200, 248, 255]) }
+      for (const [x, h, w] of ([[[8, 4, 1]], [[5, 6, 2], [11, 8, 2]], [[5, 7, 2], [12, 8, 2], [9, 11, 3]]] as [number, number, number][][])[a]) { p.px(x, 21 - h, 1, h, [196, 204, 210], 0.9); for (let j = 0; j < w; j++) p.glow(x - j - (a ? 1 : 0), 20 - h - w + j + 1, j * 2 + (a ? 3 : 1), 1, j ? GEM_RGB[0] : [200, 248, 255]) }
     })
     add('crop1' + a, 18, 22, (p) => { // bent stalks with a lantern each
-      for (const [x, h, d] of ([[[8, 5, 1]], [[6, 10, -1], [11, 9, 1]], [[8, 18, -1], [10, 15, 1]]] as [number, number, number][][])[a]) { p.px(x, 21 - h, 1, h, STEM); for (let i = 1; i < 2 + a * 1.5; i++) p.px(x + d * i, 21 - h, 1, 1, STEM, 1.3); if (a) { const X = x + d * (a === 2 ? 4 : 2), Y = 22 - h; ORB(p, X, Y + a + 1, a, [255, 128, 96]) } p.px(x - d, 24 - h, 1, 1, STEM, 1.5) }
+      for (const [x, h, d] of ([[[8, 5, 1]], [[6, 10, -1], [11, 9, 1]], [[8, 13, -1], [10, 11, 1]]] as [number, number, number][][])[a]) { p.px(x, 21 - h, 1, h, STEM); for (let i = 1; i < 2 + a * 1.5; i++) p.px(x + d * i, 21 - h, 1, 1, STEM, 1.3); if (a) { const X = x + d * (a === 2 ? 4 : 2), Y = 22 - h; ORB(p, X, Y + a + 1, a, [255, 128, 96]) } p.px(x - d, 24 - h, 1, 1, STEM, 1.5) }
     })
     add('crop2' + a, 18, 22, (p) => { // a striped void melon resting among its leaves
       const LEAF: RGB = [80, 118, 94]
       const leaf = (x: number, y: number, d: number) => { p.px(x, y, 4, 2, LEAF, 1.1); p.px(x + (d > 0 ? 1 : -1), y + 2, 3, 1, LEAF, 0.8) }
       if (a === 0) { p.px(8, 16, 1, 5, STEM); leaf(4, 15, -1); leaf(10, 14, 1); return }
-      const cx = 9, cy = a === 1 ? 18 : 15.5, rx = a === 1 ? 4.5 : 7.5, ry = a === 1 ? 3 : 5.2
-      leaf(1, a === 1 ? 15 : 9, -1); leaf(13, a === 1 ? 14 : 8, 1)
+      const cx = 9, cy = a === 1 ? 18.5 : 17.5, rx = a === 1 ? 3.5 : 5.2, ry = a === 1 ? 2.4 : 3.6
+      leaf(2, a === 1 ? 16 : 13, -1); leaf(12, a === 1 ? 15 : 12, 1)
       for (let j = 0; j < 22; j++) for (let i = 0; i < 18; i++) {
         const dy = (j - cy) / ry, d = ((i - cx) / rx) ** 2 + dy ** 2
         if (d >= 1) continue

@@ -23,7 +23,7 @@ float fbm(vec2 p){ float a=.5, s=0.; for(int i=0;i<4;i++){ s+=a*vn(p); p=p*2.03+
 `
 
 const CAVES = `
-float ground(float x){ float a=x<0.?smoothstep(760.,900.,-x):smoothstep(570.,740.,x);
+float ground(float x){ float a=x<0.?smoothstep(915.,995.,-x):smoothstep(570.,740.,x);
   return floor(a*(-14.*sin(x*.011+1.)-9.*sin(x*.027+2.3)-3.*sin(x*.071))); }
 // Signed distance to the great cave in pixels, negative inside. Lumpy, with stone teeth above and below.
 float cave(vec2 p){
@@ -367,7 +367,7 @@ void main(){
   // crisp pixels at any zoom: only blend across the last screen pixel of each art pixel
   vec2 e=floor(t+.5); vec2 q=(e+clamp((t-e)*uScale,-.5,.5))/uSize;
   vec3 c=texture(uScene,q).rgb;
-  c+=texture(uB1,u).rgb*.75+texture(uB2,u).rgb*1.15;
+  c+=texture(uB1,u).rgb*1.05+texture(uB2,u).rgb*1.9;
   vec2 v=s/uScreen-.5; c*=1.-dot(v,v)*.62;
   c=mix(c,c*c*(3.-2.*c),.35);
   o=vec4(c,1.);
