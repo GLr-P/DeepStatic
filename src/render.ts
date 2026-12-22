@@ -14,30 +14,30 @@ interface Target { tex: WebGLTexture; fb: WebGLFramebuffer; w: number; h: number
 
 /** Height of the ground at x (same formula as in the terrain shader). */
 export function groundY(x: number) {
-  const t = Math.min(1, Math.max(0, x < 0 ? (-x - 915) / 80 : (x - 570) / 170)), a = t * t * (3 - 2 * t)
+  const t = Math.min(1, Math.max(0, x < 0 ? (-x - 915) / 80 : (x - 730) / 170)), a = t * t * (3 - 2 * t)
   return Math.floor(a * (-14 * Math.sin(x * 0.011 + 1) - 9 * Math.sin(x * 0.027 + 2.3) - 3 * Math.sin(x * 0.071)))
 }
 /** Where each building stands: left edge and size (world pixels). */
-export const TAG = { drill: { x: 0, y: -141 }, forge: { x: 165, y: -92 }, jeweler: { x: 276, y: -92 }, armory: { x: 456, y: -98 }, forester: { x: -166, y: -96 }, farm: { x: -484, y: -86 }, butcher: { x: -766, y: -100 } }
+export const TAG = { drill: { x: 0, y: -141 }, forge: { x: 165, y: -92 }, jeweler: { x: 276, y: -92 }, armory: { x: 456, y: -98 }, forester: { x: -166, y: -96 }, farm: { x: -484, y: -86 }, butcher: { x: -766, y: -100 }, yard: { x: 650, y: -100 } }
 /** Where each count is scraped into its building, and the little menu plate beside it. */
-export const PLACE = { forge: { x: 126, w: 78, h: 134 }, jeweler: { x: 232, w: 88, h: 130 }, armory: { x: 404, w: 104, h: 112 }, forester: { x: -214, w: 96, h: 124 }, farm: { x: -520, w: 92, h: 106 }, butcher: { x: -818, w: 104, h: 112 } }
+export const PLACE = { forge: { x: 126, w: 78, h: 134 }, jeweler: { x: 232, w: 88, h: 130 }, armory: { x: 404, w: 104, h: 112 }, forester: { x: -214, w: 96, h: 124 }, farm: { x: -520, w: 92, h: 106 }, butcher: { x: -818, w: 104, h: 112 }, yard: { x: 590, w: 120, h: 100 } }
 /** Where each building's panel hangs (from its left edge, and its top above the ground): gauge, lamps, count and menu plate. */
-const PANEL: Record<M.Building, [number, number]> = { forge: [34, -57], jeweler: [40, -57], armory: [8, -69], forester: [56, -56], farm: [14, -50], butcher: [36, -60] }
+const PANEL: Record<M.Building, [number, number]> = { forge: [34, -57], jeweler: [40, -57], armory: [8, -69], forester: [56, -56], farm: [14, -50], butcher: [36, -60], yard: [22, -27] }
 export const MARK = { drill: { x: -84, y: -20, bx: -50, by: -27 }, ...Object.fromEntries((Object.entries(PANEL) as [M.Building, [number, number]][]).map(([b, [X, Y]]) => [b, { x: PLACE[b].x + X + 3, y: Y + 11, bx: PLACE[b].x + X + 26, by: Y + 12 }])) } as Record<M.Place, { x: number; y: number; bx: number; by: number }>
 /** The buildings left of the drill, going outward, and the stretch each one covers. */
 const WEST: [M.Building, number, number][] = [['forester', -318, -104], ['farm', -592, -316], ['butcher', -894, -606]]
 /** Each building's neon. */
-const NEON = { drill: [0.26, 0.86, 1], forge: [1, 0.42, 0.12], jeweler: [1, 0.26, 0.78], armory: [0.24, 1, 0.6], violet: [0.55, 0.36, 1], forester: [0.6, 1, 0.24], farm: [0.38, 0.52, 1], butcher: [1, 0.2, 0.26] }
+const NEON = { drill: [0.26, 0.86, 1], forge: [1, 0.42, 0.12], jeweler: [1, 0.26, 0.78], armory: [0.24, 1, 0.6], violet: [0.55, 0.36, 1], forester: [0.6, 1, 0.24], farm: [0.38, 0.52, 1], butcher: [1, 0.2, 0.26], yard: [1, 0.72, 0.25] }
 const METAL = METAL_RGB.map((c) => c.map((v) => v / 255))
 /** Where each building's level mast stands: on the roofline. */
-const MAST: Record<M.Place, [number, number]> = { drill: [-84, -41], forge: [PLACE.forge.x + 75, -62], jeweler: [PLACE.jeweler.x + 66, -110], armory: [PLACE.armory.x + 84, -78], forester: [PLACE.forester.x + 77, -123], farm: [PLACE.farm.x + 56, -62], butcher: [PLACE.butcher.x + 72, -63] }
+const MAST: Record<M.Place, [number, number]> = { drill: [-84, -41], forge: [PLACE.forge.x + 75, -62], jeweler: [PLACE.jeweler.x + 66, -110], armory: [PLACE.armory.x + 84, -78], forester: [PLACE.forester.x + 77, -123], farm: [PLACE.farm.x + 56, -62], butcher: [PLACE.butcher.x + 72, -63], yard: [PLACE.yard.x + 50, -64] }
 const rand = (a: number, b: number) => a + Math.random() * (b - a)
 
 export class Renderer {
   readonly atlas = buildAtlas()
   cam = { x: 0, y: 40, zoom: 2 }
   /** Neon strength by building: full in focus, dimmed when it runs slowly. Eased so a switch fades over. */
-  private dim: Record<M.Place, number> = { drill: 1, forge: 1, jeweler: 1, armory: 1, forester: 1, farm: 1, butcher: 1 }
+  private dim: Record<M.Place, number> = { drill: 1, forge: 1, jeweler: 1, armory: 1, forester: 1, farm: 1, butcher: 1, yard: 1 }
   private want = { x: 0, y: 40, zoom: 2 }
   private gl: WebGL2RenderingContext
   private prog: Record<string, { p: WebGLProgram; u: (n: string) => WebGLUniformLocation | null }> = {}
@@ -65,8 +65,8 @@ export class Renderer {
   private haul = 9
   private touched = false
   /** How far each building has risen, 0 to 1. */
-  private risen = { forge: 1, jeweler: 1, armory: 1, forester: 1, farm: 1, butcher: 1 }
-  private built = { forge: false, jeweler: false, armory: false, forester: false, farm: false, butcher: false }
+  private risen = { forge: 1, jeweler: 1, armory: 1, forester: 1, farm: 1, butcher: 1, yard: 1 }
+  private built = { forge: false, jeweler: false, armory: false, forester: false, farm: false, butcher: false, yard: false }
   private w = 1
   private h = 1
 
@@ -206,11 +206,10 @@ export class Renderer {
       const low = Math.max(groundY(x - q.w * 0.35), groundY(x), groundY(x + q.w * 0.35))
       this.props.push({ s, x: Math.round(x - q.w / 2), y: low - q.h + 2, flip: r() > 0.5, until, after })
     }
-    for (const dir of [-1, 1]) for (let x = dir < 0 ? 935 : 600; x < 1010; x += 30 + r() * 54) {
+    for (const dir of [-1, 1]) for (let x = dir < 0 ? 935 : 750; x < 1010; x += 30 + r() * 54) {
       const k = r()
       put(k < 0.36 ? 'tree' + Math.floor(r() * 4) : k < 0.46 ? 'ruin0' : k < 0.56 ? 'ruin1' : k < 0.68 ? 'slab' : k < 0.94 ? 'rock' + Math.floor(r() * 3) : 'sign', x * dir)
     }
-    put('rock1', 584)
     // ruins and dead trees on the left, cleared as each building's place is marked out
     for (const [s, x] of [['sign', -124], ['tree1', -146], ['rock0', -134], ['ruin1', -200], ['tree2', -256], ['rock2', -296]] as const) put(s, x, 'forester')
     for (const [s, x] of [['slab', -340], ['tree0', -380], ['ruin0', -440], ['rock1', -500], ['tree3', -560]] as const) put(s, x, 'farm')
@@ -218,7 +217,7 @@ export class Renderer {
     for (const x of [-106, 104, 218, 386, -600, 572, -940, 900]) put('lamp', x)
     // the town's clutter: always there by the rig, the rest once its building stands
     for (const [s, x, after] of [['crates', 92], ['barrel', 116], ['pipes', 66], ['barrel', 208, 'forge'], ['cone', 222, 'forge'], ['pole', 362, 'jeweler'], ['bench', 376, 'jeweler'],
-      ['vending', 340, 'jeweler'], ['dumpster', 530, 'armory'], ['barrel', 548, 'armory'], ['crates', 590, 'armory'], ['pole', 616, 'armory'],
+      ['vending', 340, 'jeweler'], ['dumpster', 530, 'armory'], ['barrel', 548, 'armory'], ['crates', 566, 'armory'], ['pole', 580, 'armory'], ['bench', 722, 'yard'], ['barrel', 736, 'yard'], ['cone', 744, 'yard'],
       ['pole', -318, 'farm'], ['crates', -578, 'farm'], ['barrel', -588, 'farm'], ['dumpster', -884, 'butcher'], ['pole', -915, 'butcher'], ['cone', -870, 'butcher']] as [string, number, M.Building?][]) put(s, x, undefined, after)
     for (let x = -1010; x < 1010; x += 5 + r() * 16) if (Math.abs(x) > 60) this.props.push({ s: 'grass' + Math.floor(r() * 3), x: Math.round(x), y: groundY(x + 4) - 6, flip: r() > 0.5 })
   }
@@ -251,7 +250,7 @@ export class Renderer {
     for (let i = 0; i < 40; i++) this.part({ x: p.x + rand(0, p.w), y: rand(-p.h, 0), vx: rand(-6, 6), vy: rand(-20, -4), g: 0, c: [0.4, 1, 1.15], glow: 0.7, life: rand(0.5, 1.6) })
     if (!this.touched && !this.narrow && p.x > 0) this.home()
   }
-  private get right() { return this.built.armory ? 578 : this.built.jeweler ? 386 : this.built.forge ? 218 : 107 }
+  private get right() { return this.built.yard ? 714 : this.built.armory ? 578 : this.built.jeweler ? 386 : this.built.forge ? 218 : 107 }
   /** True when the drill and the shops don't fit on screen together (phones). */
   get narrow() { return this.right > 107 && this.w / (this.right + 107) < 1.5 }
   get atDrill() { return Math.abs(this.want.x) < 60 }
@@ -265,7 +264,7 @@ export class Renderer {
   /** The shops, close up: the forge and jeweler, or the weaponsmith. */
   town(b?: M.Building) {
     const west = WEST.find((q) => q[0] === b)
-    this.look(...(west ? [west[1], west[2]] as const : b === 'armory' ? [396, 578] as const : [118, this.built.jeweler ? 386 : 218] as const))
+    this.look(...(west ? [west[1], west[2]] as const : b === 'armory' ? [396, 578] as const : b === 'yard' ? [584, 716] as const : [118, this.built.jeweler ? 386 : 218] as const))
   }
   /** Frame the street between two points. */
   private look(l: number, r: number) {
@@ -275,7 +274,7 @@ export class Renderer {
   /** The places worth a look: drill (and shops), then on small screens each shop, then the left side. */
   nextStop() {
     const left = WEST.filter((q) => this.built[q[0]])
-    const stops = [() => this.home(), ...(this.narrow ? [() => this.town(), ...(this.built.armory ? [() => this.town('armory')] : [])] : []),
+    const stops = [() => this.home(), ...(this.narrow ? [() => this.town(), ...(this.built.armory ? [() => this.town('armory')] : []), ...(this.built.yard ? [() => this.town('yard')] : [])] : []),
       ...left.map((q) => () => this.town(q[0]))]
     const now = this.want, at = stops.findIndex((go) => { go(); return Math.abs(this.want.x - now.x) < 12 && Math.abs(this.want.zoom / now.zoom - 1) < 0.1 })
     const next = (at + 1) % stops.length
@@ -384,10 +383,10 @@ export class Renderer {
     this.spr(name + (moving ? 1 + (Math.floor(this.t * 7 + Math.abs(x) * 0.01) % 4) : 0), x - 8, groundY(x) - 22, { flip: left })
   }
   /** Lights up a building's scraped count for a moment. */
-  private flash = { drill: 0, forge: 0, jeweler: 0, armory: 0, forester: 0, farm: 0, butcher: 0 }
+  private flash = { drill: 0, forge: 0, jeweler: 0, armory: 0, forester: 0, farm: 0, butcher: 0, yard: 0 }
   ping(b: M.Place) { this.flash[b] = 1 }
   /** Something can be bought here, so the menu plate's dots glow. */
-  can = { drill: false, forge: false, jeweler: false, armory: false, forester: false, farm: false, butcher: false }
+  can = { drill: false, forge: false, jeweler: false, armory: false, forester: false, farm: false, butcher: false, yard: false }
   /** A neon tube and the light it throws. */
   /** A mast on each roof grows a section every 10 levels of the building's skill, with a slow blinking tip. */
   private masts(m: M.Mine) {
@@ -436,7 +435,7 @@ export class Renderer {
         this.scrape(q.x, q.y - (m.rareFound ? 0 : -4), 'ore', fmt(Math.floor(m.ore[m.vein])), 0)
         this.spr('dot', q.x - 3, q.y - (m.rareFound ? 0 : -4) + 1, { w: 2, h: 5, tint: METAL[m.vein].map((v) => v * 0.8), glow: 0.12 })
         if (m.rareFound) this.scrape(q.x, q.y + 9, 'static', fmt(m.rare), f)
-      } else this.readout(q.x + 1, q.y, b === 'forge' ? String(m.bars[m.melt]) : b === 'forester' ? String(m.wood) : b === 'farm' ? String(m.crops.reduce((a, n) => a + n, 0)) : b === 'butcher' ? String(m.meat) : b === 'armory' ? String(m.goods.length) : fmt(m.gems),
+      } else this.readout(q.x + 1, q.y, b === 'forge' ? String(m.bars[m.melt]) : b === 'forester' ? String(m.wood) : b === 'farm' ? String(m.crops.reduce((a, n) => a + n, 0)) : b === 'butcher' ? String(m.meat) : b === 'armory' ? String(m.goods.length) : b === 'yard' ? String(M.combatLevel(m)) : fmt(m.gems),
         b === 'forge' ? METAL[m.melt] : NEON[b], f)
       this.spr(this.can[b] ? 'morelit' : 'more', q.bx, q.by, { em: 0.15 })
     }
@@ -553,6 +552,7 @@ export class Renderer {
       this.walker('runner', r.x, r.leg !== 'load', r.leg === 'back')
       if (r.leg === 'go') { this.spr('bar' + r.metal, r.x - 4, -17 - (Math.floor(t * 7) % 2), { em: 0.6 }); this.light(r.x, -14, 20, [1.3, 0.6, 0.2], 0.35) }
     }
+    this.yard(dt, m)
     this.land(dt, m)
     this.tops(m)
     this.masts(m)
@@ -565,11 +565,61 @@ export class Renderer {
     }
   }
 
+  /** Shots in the air at the yard: arrows and bolts from the hero to the target or dummy. */
+  private shots: { x: number; y: number; tx: number; ty: number; t: number; magic: boolean }[] = []
+  private heroFrame = 0
+  private dummyHit = 0
+  /** The training yard and the hero sparring in it. */
+  private yard(dt: number, m: M.Mine) {
+    const t = this.t
+    if (!m.yard || this.risen.yard < 1) return
+    const x = PLACE.yard.x, h = M.hero(m, M.GEAR), on = m.focus === 'yard'
+    this.tube(x, 0, 120, 1, NEON.yard, 0.7 * this.dim.yard)
+    this.light(x + 103, -76, 66, NEON.yard, 1.0); this.light(x + 96, -56, 46, [1, 0.9, 0.7], 0.3); this.light(x + 12, -6, 26, [1.2, 0.7, 0.3], 0.3); this.light(x + 45, -45, 22, [1.1, 0.8, 0.5], 0.25)
+    this.panel('yard', m.bout / M.BOUT_SEC, NEON.yard, 'off')
+    // the dummy shakes when hit; the target stands behind it
+    this.dummyHit = Math.max(0, this.dummyHit - dt * 3)
+    this.spr('target', x + 100, -39)
+    this.spr('dummy', x + 84 + Math.round(Math.sin(t * 40) * this.dummyHit * 1.5), -29)
+    // the hero's swing: quick in focus, an occasional one otherwise
+    const style = h.style, ranged = style !== 'melee', hx = x + (ranged ? 58 : 62), period = on ? 0.9 : 4.5, u = (t % period) / period
+    const f = u < 0.45 ? 0 : u < 0.62 ? 1 : u < 0.8 ? 2 : 0
+    if (f === 2 && this.heroFrame !== 2) {
+      const hand = { x: hx + 18, y: -9 }
+      if (style === 'melee') { this.dummyHit = 1; this.sparks(x + 88, -14, m.train === 'defence' ? [0.4, 0.7, 1] : [1, 0.8, 0.4], 10); for (let i = 0; i < 5; i++) this.part({ x: x + 92, y: rand(-22, -10), vx: rand(5, 40), vy: rand(-40, -5), c: [0.75, 0.62, 0.42], life: rand(0.4, 1) }) }
+      else this.shots.push({ x: hand.x, y: hand.y, tx: style === 'ranged' ? x + 107 : x + 92, ty: style === 'ranged' ? -33 : -16, t: 0, magic: style === 'magic' })
+    }
+    this.heroFrame = f
+    this.shots = this.shots.filter((s) => {
+      s.t += dt * 4
+      const k = Math.min(1, s.t), sx = s.x + (s.tx - s.x) * k, sy = s.y + (s.ty - s.y) * k - Math.sin(k * Math.PI) * 4
+      if (s.magic) { this.spr('dot', sx - 1, sy - 1, { w: 3, h: 3, tint: [0.75, 0.5, 1.2], glow: 0.9 }); this.light(sx, sy, 20, [0.7, 0.45, 1], 0.6); this.part({ x: sx, y: sy, vx: rand(-8, 8), vy: rand(-8, 8), g: 0, c: [0.7, 0.5, 1.1], glow: 0.8, life: rand(0.15, 0.4) }) }
+      else this.spr('dot', sx - 4, sy, { w: 5, h: 1, tint: [0.85, 0.85, 0.9], glow: 0.1 })
+      if (k < 1) return true
+      if (s.magic) { this.dummyHit = 1; for (let i = 0; i < 26; i++) { const a = rand(0, 6.283), v = rand(15, 80); this.part({ x: s.tx, y: s.ty, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 15, c: Math.random() < 0.3 ? [1, 1, 1] : [0.7, 0.45, 1], glow: 0.9, life: rand(0.25, 0.7) }) } } else this.sparks(s.tx, s.ty, [1, 0.75, 0.4], 8)
+      return false
+    })
+    // the hero and its gear, back to front
+    const y = -22, lean = [0, -1, 1][f], w = m.worn, has = (s: M.Slot) => w[s] >= 0
+    if (has('cape')) this.spr('hcape', hx + lean, y)
+    this.spr('hero' + f, hx, y)
+    if (has('legs')) this.spr('hlegs', hx, y)
+    if (has('boots')) this.spr('hboots', hx, y)
+    if (has('chest')) this.spr('hchest', hx + lean, y)
+    if (has('helmet')) this.spr('hhelmet', hx + lean, y)
+    if (has('accessory')) this.spr('haccessory', hx + lean, y, { em: 0.4 })
+    if (has('trinket')) this.spr('htrinket', hx + lean, y, { em: 0.5 })
+    if (has('gloves')) this.spr('hgloves' + f, hx, y)
+    if (has('ring')) this.spr('hring' + f, hx, y, { em: 0.6 })
+    if (has('weapon')) this.spr('hw' + style + f, hx, y, { em: 0.4 })
+    this.light(hx + 12, -14, 18, [0.5, 0.95, 1.05], 0.25)
+  }
+
   /** Wires strung between poles and roofs, with small bulbs that sway. */
   private wires(m: M.Mine) {
     const t = this.t, H = (b: M.Building) => m[b] && this.risen[b] >= 1
     const runs: [number, number, number, number, M.Building, number][] = [
-      [PLACE.jeweler.x + 86, -58, 366, -58, 'jeweler', 0], [366, -58, PLACE.armory.x + 5, -70, 'jeweler', 1], [PLACE.armory.x + 99, -70, 620, -58, 'armory', 2],
+      [PLACE.jeweler.x + 86, -58, 366, -58, 'jeweler', 0], [366, -58, PLACE.armory.x + 5, -70, 'jeweler', 1], [PLACE.armory.x + 99, -70, 584, -58, 'armory', 2],
       [PLACE.forester.x + 1, -32, -322, -58, 'farm', 3], [-322, -58, PLACE.farm.x + 90, -62, 'farm', 0], [PLACE.butcher.x + 3, -78, -918, -58, 'butcher', 1],
     ]
     const bulbs: [number, number, number][] = [[1, 0.5, 0.85], [0.4, 1, 0.65], [1, 0.62, 0.3], [0.5, 0.7, 1]]

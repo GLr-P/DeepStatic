@@ -23,7 +23,7 @@ float fbm(vec2 p){ float a=.5, s=0.; for(int i=0;i<4;i++){ s+=a*vn(p); p=p*2.03+
 `
 
 const CAVES = `
-float ground(float x){ float a=x<0.?smoothstep(915.,995.,-x):smoothstep(570.,740.,x);
+float ground(float x){ float a=x<0.?smoothstep(915.,995.,-x):smoothstep(730.,900.,x);
   return floor(a*(-14.*sin(x*.011+1.)-9.*sin(x*.027+2.3)-3.*sin(x*.071))); }
 // Signed distance to the great cave in pixels, negative inside. Lumpy, with stone teeth above and below.
 float cave(vec2 p){

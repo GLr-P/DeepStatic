@@ -589,3 +589,58 @@ describe('balance', () => {
     near(wood, fuel + goods, 0.5)
   })
 })
+
+describe('hero', () => {
+  const yard = () => { const m = M.newMine(); m.armory = m.yard = true; m.focus = 'yard'; return m }
+  it('the yard shows up once you keep a piece of gear', () => {
+    const m = M.newMine(); m.forge = m.jeweler = m.armory = true
+    M.tick(m, 0.1, () => 0.5, () => true)
+    expect(m.seen.yard).toBe(false)
+    m.own[0] = 1
+    M.tick(m, 0.1, () => 0.5, () => true)
+    expect(m.seen.yard).toBe(true)
+  })
+  it('bouts in focus train the picked stat and health; out of focus they give nothing', () => {
+    const m = yard(); m.train = 'ranged'
+    M.workYard(m, M.BOUT_SEC * 10 + 0.01, () => 0.99, [])
+    expect(m.cxp.ranged).toBeGreaterThan(0)
+    expect(m.cxp.health).toBeCloseTo(m.cxp.ranged * M.HEALTH_SHARE)
+    expect(m.cxp.melee).toBe(0)
+    expect(m.xp.yard).toBeGreaterThan(0)
+    const before = m.cxp.ranged
+    m.focus = 'drill'
+    M.workYard(m, 1000, () => 0.99, [])
+    expect(m.cxp.ranged).toBe(before)
+  })
+  it('only owned gear is worn, in its own slot, and it adds to the hero', () => {
+    const m = yard()
+    const bare = M.hero(m, M.GEAR)
+    expect(M.wear(m, M.GEAR, 1)).toBe(false)
+    m.own[1] = 1; m.own[7] = 1
+    expect(M.wear(m, M.GEAR, 1) && M.wear(m, M.GEAR, 7)).toBe(true)
+    expect([m.worn.weapon, m.worn.chest]).toEqual([1, 7])
+    const h = M.hero(m, M.GEAR)
+    expect(h.atk).toBeGreaterThan(bare.atk)
+    expect(h.def).toBeGreaterThan(bare.def)
+    expect(h.hp).toBeGreaterThan(bare.hp)
+    M.takeOff(m, 'weapon')
+    expect(m.worn.weapon).toBe(-1)
+  })
+  it('every slot has a piece that fits it', () => {
+    for (const s of M.SLOTS) expect(M.GEAR.some((g) => g.stat.slot === s)).toBe(true)
+  })
+  it('the class comes from the paths; two close ones make a hybrid', () => {
+    const a = { might: 0, arcana: 0, guard: 0, vigour: 0, precision: 0, tech: 0 }
+    expect(M.title(a)).toBe('Drifter')
+    expect(M.title({ ...a, might: 6, arcana: 1 })).toBe('Berserker')
+    expect(M.title({ ...a, might: 6, arcana: 5 })).toBe('Spellblade')
+    expect(M.title({ ...a, precision: 4, tech: 4 })).toBe('Gunslinger')
+  })
+  it('saves keep the hero, and drop gear that is no longer owned', () => {
+    const m = yard(); m.own[6] = 1; M.wear(m, M.GEAR, 6); m.cxp.magic = 500; m.train = 'magic'
+    const back = M.loadMine(JSON.parse(JSON.stringify(m)))
+    expect([back.worn.helmet, back.cxp.magic, back.train, back.yard]).toEqual([6, 500, 'magic', true])
+    const lost = M.loadMine(JSON.parse(JSON.stringify({ ...m, own: m.own.map(() => 0) })))
+    expect(lost.worn.helmet).toBe(-1)
+  })
+})

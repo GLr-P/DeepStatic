@@ -4,9 +4,9 @@
 import type { Event, Mine, Place } from './mine'
 
 export const SKILL: Record<Place, string> = {
-  drill: 'Mining', forge: 'Smithing', jeweler: 'Jewelcraft', armory: 'Weaponcraft', forester: 'Forestry', farm: 'Farming', butcher: 'Butchery',
+  drill: 'Mining', forge: 'Smithing', jeweler: 'Jewelcraft', armory: 'Weaponcraft', forester: 'Forestry', farm: 'Farming', butcher: 'Butchery', yard: 'Training',
 }
-export const PLACES: Place[] = ['drill', 'forge', 'jeweler', 'armory', 'forester', 'farm', 'butcher']
+export const PLACES: Place[] = ['drill', 'forge', 'jeweler', 'armory', 'forester', 'farm', 'butcher', 'yard']
 export const MAX_LEVEL = 99
 /** slow: how fast a building runs out of focus; level: speed added per level (1%: a 99 runs about twice as fast).
  *  An object so tests of single buildings can switch both off. */
@@ -77,6 +77,11 @@ export const PERKS: Record<Place, [Perk, Perk][]> = {
     [p('Sharp knives', 'Works 20% faster', 'speed', 0.2), p('Clean cuts', '15% chance of double meat', 'double', 0.15)],
     [p('Feed trough', 'Runs at 30% out of focus', 'idle', 2), p('Trophy hunt', 'Prime horns twice as often', 'find', 1)],
     [p('Old ways', '25% more XP', 'xp', 0.25), p('Smokehouse', 'Meat sells for 25% more', 'price', 0.25)],
+  ],
+  yard: [
+    [p('Heavy bags', 'Bouts 20% faster', 'speed', 0.2), p('Drill sergeant', '20% more XP', 'xp', 0.2)],
+    [p('Sparring partner', '15% chance a bout counts twice', 'double', 0.15), p('Cold showers', '15% more XP', 'xp', 0.15)],
+    [p('Iron routine', 'Bouts 25% faster', 'speed', 0.25), p('Second wind', '20% more chance a bout counts twice', 'double', 0.2)],
   ],
 }
 /** Picking again costs this much cash per tier (a cheap change of mind). */

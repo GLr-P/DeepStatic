@@ -739,6 +739,121 @@ export function buildAtlas() {
     (p) => { for (const o of [0, 8]) { shape(p, HIDE, (x, y) => (x > 2 + o && x < 7 + o && y > 3 && y < 17) || (x > 2 + o && x < 10 + o && y > 12 && y < 17), 19, 18); p.px(3 + o, 6, 4, 1, BONE); p.px(3 + o, 9, 4, 1, BONE); p.glow(3 + o, 16, 6, 1, YEL) } },
   ]
   armour.forEach((draw, k) => { add('gear' + (6 + k), 20, 20, draw); outline('gear' + (6 + k)) })
+  // ---- the training yard: two stacked containers (a gym below, a lookout above), a weapon rack, a sand yard with a
+  // rope fence, and a floodlight mast carrying the neon target. 120 x 100; the dummy and target are drawn on their own.
+  add('yard', 120, 100, (q) => {
+    const g = q.down(99), TEAL: RGB = [66, 96, 104], OX: RGB = [132, 82, 60]
+    const box = (x0: number, y0: number, w: number, h: number, c: RGB) => {
+      g.px(x0, y0, w, h, INK)
+      for (let x = x0 + 1; x < x0 + w - 1; x++) for (let y = y0 + 1; y < y0 + h - 1; y++) g.px(x, y, 1, 1, c, ((x - x0) % 3 === 0 ? 0.7 : (x - x0) % 3 === 1 ? 1.12 : 0.95) * (y < y0 + 3 ? 1.1 : 1) * (0.96 + r() * 0.06))
+      g.px(x0 + 1, y0 + 1, w - 2, 2, c, 0.62); g.px(x0 + 1, y0 + h - 3, w - 2, 2, c, 0.6)
+      for (const x of [x0 + 1, x0 + w - 4]) g.px(x, y0 + 1, 3, h - 2, c, 0.55)
+    }
+    // sand and rope fence behind the yard
+    for (let x = 62; x < 120; x++) { g.px(x, -1, 1, 2, [150, 132, 104], 0.75 + r() * 0.25); if (r() < 0.3) g.px(x, -2, 1, 1, [150, 132, 104], 0.6) }
+    for (const x of [80, 98]) { g.px(x, -16, 2, 16, INK); g.px(x, -16, 1, 16, WOODY, 0.9) }
+    for (const y of [-14, -8]) for (let x = 81; x < 116; x++) g.px(x, y + Math.round(Math.sin(((x - 81) / 17) * Math.PI) * 1.2), 1, 1, [176, 150, 110], 0.8)
+    // the lower container: the gym
+    box(0, -30, 64, 31, TEAL)
+    g.px(4, -25, 15, 26, INK)
+    for (let y = -24; y < -11; y++) g.px(5, y, 13, 1, [96, 104, 110], y % 2 ? 0.85 : 1.15)
+    g.px(5, -11, 13, 11, [40, 30, 26]); g.glow(6, -6, 11, 1, [255, 170, 80]); g.px(5, -11, 13, 1, [150, 156, 166])
+    g.hazard(20, -4, 42, 3)
+    // the upper container: a lookout with a lit window, a railing and a ladder up the side
+    box(10, -57, 46, 27, OX)
+    g.px(38, -51, 14, 10, INK); g.px(39, -50, 12, 8, [70, 52, 40]); g.glow(40, -49, 10, 6, [255, 196, 120]); g.px(44, -50, 1, 8, INK)
+    for (let x = 10; x <= 55; x += 5) g.px(x, -63, 1, 6, INK)
+    g.px(10, -64, 46, 2, INK); g.px(10, -64, 46, 1, STEEL, 1.1)
+    for (const x of [5, 9]) g.px(x, -57, 1, 27, INK)
+    for (let y = -55; y < -30; y += 4) g.px(5, y, 5, 1, STEEL)
+    // the weapon rack beside the gym
+    for (const x of [66, 76]) { g.px(x, -22, 2, 22, INK); g.px(x, -22, 1, 22, WOODY) }
+    for (const y of [-20, -10]) g.px(66, y, 12, 2, INK)
+    g.line(69, -2, 69, -27, 1, STEEL, 1.3); g.px(68, -27, 3, 2, STEEL, 1.5); g.line(72, -2, 72, -19, 1, STEEL, 1.1); g.px(71, -20, 3, 1, INK); g.line(75, -2, 74, -24, 1, WOODY, 1.1)
+    // the floodlight mast with the neon target
+    g.px(115, -96, 3, 96, INK); g.px(116, -96, 1, 96, STEEL, 1.15)
+    for (let y = -90; y < 0; y += 10) { g.line(113, y, 118, y + 6, 1, INK); g.px(114, y, 5, 1, STEEL, 0.8) }
+    g.px(102, -100, 16, 6, INK); g.px(103, -99, 14, 4, [70, 74, 82]); g.px(103, -95, 14, 1, [255, 240, 210], 1.6)
+    g.px(104, -66, 12, 2, INK)
+    const ring = (cx: number, cy: number, R: number) => { const pts: number[] = []; for (let i = 0; i <= 16; i++) { const a = (i / 16) * Math.PI * 2; pts.push(Math.round(cx + Math.cos(a) * R), Math.round(cy + Math.sin(a) * R)) } return pts }
+    sign(g, [[[255, 180, 60], ring(103, -76, 9)], [[255, 220, 140], ring(103, -76, 5)], [[255, 120, 60], [103, -76, 103, -76]]])
+  })
+  add('dummy', 16, 30, (p) => {
+    p.px(7, 12, 2, 18, INK); p.px(7, 12, 1, 18, WOODY)
+    p.px(0, 11, 16, 3, INK); p.px(1, 12, 14, 1, WOODY, 1.1)
+    for (let y = 8; y < 26; y++) { const hw = Math.round(5 * Math.sqrt(1 - ((y - 17) / 9.5) ** 2)); p.px(8 - hw, y, hw * 2, 1, [150, 120, 84], (y % 3 ? 0.95 : 0.8) * (y > 21 ? 0.85 : 1)) }
+    for (let y = 1; y < 9; y++) { const hw = Math.round(4 * Math.sqrt(1 - ((y - 4.5) / 4) ** 2)); p.px(8 - hw, y, hw * 2, 1, [160, 130, 92], 1) }
+    p.line(5, 3, 7, 5, 1, INK); p.line(7, 3, 5, 5, 1, INK); p.line(9, 3, 11, 5, 1, INK); p.line(11, 3, 9, 5, 1, INK)
+    for (let y = 10; y < 25; y += 2) p.px(8, y, 1, 1, INK)
+    p.glow(6, 15, 4, 1, [120, 240, 255]); p.glow(7, 14, 2, 3, [120, 240, 255])
+  })
+  outline('dummy')
+  add('target', 14, 40, (p) => {
+    p.line(7, 12, 2, 39, 1, WOODY); p.line(7, 12, 12, 39, 1, WOODY); p.line(7, 12, 7, 39, 1, WOODY, 0.8)
+    for (let j = 0; j < 14; j++) for (let i = 0; i < 14; i++) { const d = Math.hypot(i - 6.5, j - 6.5); if (d < 6.6) p.px(i, j, 1, 1, d < 1.6 ? [255, 160, 70] : Math.floor(d / 1.7) % 2 ? [210, 200, 184] : [120, 60, 56], d < 1.6 ? 1.4 : 1) }
+    p.glow(6, 6, 2, 2, [255, 170, 80])
+  })
+  outline('target')
+  // ---- the hero: 26 x 24 frames, body at (6, 5); idle, wind-up, strike. Gear layers line up on the same frames.
+  const HAND = [[16, 16], [16, 10], [18, 13]]
+  for (let f = 0; f < 3; f++) {
+    const lean = [0, -1, 1][f]
+    add('hero' + f, 26, 24, (p) => {
+      const X = 6 + lean
+      p.px(X + 3, 18, 2, 5, [64, 66, 76]); p.px(X + 7 - lean, 18, 2, 5, [64, 66, 76]); p.px(X + 2, 22, 3, 1, [44, 44, 52]); p.px(X + 7 - lean, 22, 3, 1, [44, 44, 52])
+      for (let y = 11; y < 19; y++) p.px(X + 2, y, 8, 1, [92, 96, 112], y === 11 ? 1.2 : y > 16 ? 0.8 : 1)
+      p.px(X + 2, 11, 1, 7, [92, 96, 112], 1.3); p.px(X + 2, 17, 8, 1, [60, 62, 72])
+      for (let y = 5; y < 12; y++) { const hw = y < 7 ? 2 + (y - 5) : 3; p.px(X + 6 - hw, y, hw * 2, 1, [72, 74, 88], y === 5 ? 1.25 : 1) }
+      p.glow(X + 4, 8, 4, 1, [120, 240, 255])
+      const [hx, hy] = HAND[f]
+      p.line(X + 9, 12, hx, hy, 2, [84, 88, 104])
+      p.px(hx - 1, hy - 1, 2, 2, [110, 114, 130])
+    })
+    outline('hero' + f)
+    // weapons: a blade, a bow, a staff
+    add('hwmelee' + f, 26, 24, (p) => {
+      const [hx, hy] = HAND[f], to = [[21, 22], [11, 1], [25, 10]][f]
+      p.line(hx, hy, to[0], to[1], 3, INK); p.line(hx, hy, to[0], to[1], 2, [200, 206, 216], 1.15); p.line(hx, hy, to[0], to[1], 1, [235, 240, 250], 1.4)
+      p.px(hx - 1, hy - 1, 3, 3, INK); p.px(hx, hy, 1, 1, WOODY)
+    })
+    add('hwranged' + f, 26, 24, (p) => {
+      const [hx, hy] = HAND[f], top = hy - 8, bot = hy + 8, pull = f === 1 ? -5 : 0
+      for (let y = top; y <= bot; y++) { const k = (y - hy) / 8; p.px(hx + 2 + Math.round(2 * (1 - k * k)), y, 1, 1, WOODY, 1.1) }
+      p.line(hx + 2, top, hx + 2 + pull, hy, 1, [220, 214, 200], 0.9); p.line(hx + 2 + pull, hy, hx + 2, bot, 1, [220, 214, 200], 0.9)
+      if (f === 1) { p.line(hx - 3, hy, hx + 8, hy, 1, STEEL, 1.2); p.px(hx + 8, hy, 1, 1, [255, 220, 140], 1.5) }
+    })
+    add('hwmagic' + f, 26, 24, (p) => {
+      const [hx, hy] = HAND[f], a = f === 2 ? [hx - 4, hy + 4, hx + 6, hy - 4] : [hx, hy + 8 - f * 2, hx, hy - 10 - f * 2]
+      p.line(a[0], a[1], a[2], a[3], 2, INK); p.line(a[0], a[1], a[2], a[3], 1, WOODY, 1.1)
+      ORB(p, a[2], a[3], 2, [176, 120, 255]); p.glow(a[2], a[3], 1, 1, [230, 210, 255])
+    })
+    add('hgloves' + f, 26, 24, (p) => { const [hx, hy] = HAND[f]; p.px(hx - 1, hy - 1, 3, 3, INK); p.px(hx - 1, hy - 1, 2, 2, HIDE, 1.15) })
+    add('hring' + f, 26, 24, (p) => { const [hx, hy] = HAND[f]; p.glow(hx, hy + 1, 1, 1, [255, 220, 120]) })
+  }
+  // armour layers, drawn over the idle body (they lean with the body by one pixel when drawn)
+  add('hhelmet', 26, 24, (p) => { for (let y = 7; y < 12; y++) p.px(y < 11 ? 9 : 10, y, y < 11 ? 7 : 5, 1, [196, 188, 172], y === 7 ? 1.15 : 0.95); p.px(10, 8, 2, 1, INK); p.px(13, 8, 2, 1, INK); p.glow(10, 8, 1, 1, [120, 240, 255]); p.glow(13, 8, 1, 1, [120, 240, 255]); for (const x of [10, 12, 14]) p.px(x, 11, 1, 1, INK); p.px(8, 6, 2, 2, [196, 188, 172], 0.85); p.px(15, 6, 2, 2, [196, 188, 172], 0.85) })
+  add('hchest', 26, 24, (p) => { p.px(8, 11, 8, 6, HIDE); p.px(8, 11, 8, 1, HIDE, 1.3); for (const x of [9, 12, 14]) p.px(x, 13, 1, 1, BONE); p.px(8, 16, 8, 1, INK) })
+  add('hlegs', 26, 24, (p) => { for (const x of [9, 13]) { p.px(x, 18, 2, 3, BONE, 0.9); p.px(x, 18, 2, 1, BONE, 1.2) } })
+  add('hboots', 26, 24, (p) => { for (const x of [8, 12]) { p.px(x + 1, 20, 2, 2, HIDE); p.px(x, 22, 4, 1, [40, 32, 36]) } })
+  add('hcape', 26, 24, (p) => { for (let y = 10; y < 21; y++) { const w = 2 + Math.floor((y - 10) / 3); p.px(8 - w, y, w + 1, 1, [62, 96, 68], 0.9 + (y % 2) * 0.1) } p.glow(4, 20, 4, 1, SAP) })
+  add('htrinket', 26, 24, (p) => { p.px(12, 11, 1, 2, [200, 196, 188]); p.glow(12, 13, 1, 2, [255, 200, 100]) })
+  add('haccessory', 26, 24, (p) => { p.px(9, 15, 2, 4, STEEL); p.glow(9, 18, 1, 1, [120, 240, 255]) })
+  add('slotempty', 20, 20, (p) => { for (let i = 2; i < 18; i += 3) { p.px(i, 1, 2, 1, [120, 120, 130], 0.7); p.px(i, 18, 2, 1, [120, 120, 130], 0.7); p.px(1, i, 1, 2, [120, 120, 130], 0.7); p.px(18, i, 1, 2, [120, 120, 130], 0.7) } })
+  // icons for the gear that fills the other slots: gloves, charm, greaves, ring, cloak, bow
+  const more: ((p: Pen) => void)[] = [
+    (p) => { for (const o of [0, 9]) { shape(p, HIDE, (x, y) => x > 1 + o && x < 8 + o && y > 4 && y < 16 && !(y < 8 && (x - o) % 2 === 1), 19, 19); p.px(2 + o, 13, 6, 1, BONE) } },
+    (p) => { p.line(4, 2, 10, 8, 1, [200, 196, 188]); p.line(16, 2, 10, 8, 1, [200, 196, 188]); shape(p, BONE, (x, y) => y > 7 && y < 18 && Math.abs(x - 10) < 3 - (y - 7) * 0.2, 19, 19); p.glow(10, 10, 1, 2, [255, 200, 100]) },
+    (p) => { for (const o of [0, 8]) { shape(p, BONE, (x, y) => x > 2 + o && x < 8 + o && y > 2 && y < 18, 19, 19); for (const y of [6, 10, 14]) p.px(3 + o, y, 5, 1, INK) } },
+    (p) => { arc(p, 10, 11, 5.5, 0, 360, 2, [200, 176, 110], null); shape(p, BONE, (x, y) => Math.hypot(x - 10, y - 4.5) < 2.6, 19, 19); p.glow(10, 4, 1, 1, [176, 120, 255]) },
+    (p) => { shape(p, [62, 96, 68], (x, y) => y > 2 && y < 18 && Math.abs(x - 10) < 3 + y * 0.32, 19, 19); p.px(7, 3, 6, 2, HIDE); for (let x = 4; x < 17; x += 3) p.glow(x, 17, 1, 1, SAP) },
+    (p) => { arc(p, 4, 10, 9, -70, 70, 2, WOODY, null); p.line(7, 2, 7, 18, 1, [220, 214, 200], 0.9); p.line(3, 10, 18, 10, 1, STEEL, 1.2); p.px(17, 9, 2, 3, [255, 220, 140], 1.3) },
+  ]
+  more.forEach((draw, k) => { add('gear' + (9 + k), 20, 20, draw); outline('gear' + (9 + k)) })
+  add('panelyard', 40, 20, (p) => { // stencilled container steel
+    p.px(0, 0, 40, 20, INK); p.px(1, 1, 38, 18, [80, 110, 118]); p.px(1, 1, 38, 1, [120, 150, 158])
+    for (let x = 1; x < 39; x += 3) p.px(x, 1, 1, 18, [60, 86, 94])
+    slot(p, [255, 180, 60].map((v) => v * 0.5) as RGB); socket(p, 25, [60, 86, 94]); socket(p, 32, [60, 86, 94]); for (const x of [2, 36]) rivet(p, x, 16)
+  })
   const PALE: RGB = [232, 244, 255]
   add('static', 9, 9, (p) => { for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) { const d = Math.abs(x - 4) + Math.abs(y - 4) * 0.9; if (d < 3.4) { if (r() < 0.72) p.glow(x, y, 1, 1, PALE); else p.px(x, y, 1, 1, [70, 76, 98]) } else if (d < 4.6) p.px(x, y, 1, 1, INK) } })
   add('staticicon', 14, 13, (p) => {

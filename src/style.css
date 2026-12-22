@@ -90,6 +90,19 @@ button:focus-visible { outline: 2px solid #6eecff; outline-offset: 2px; }
 .pick:disabled b, .pick:disabled small { color: var(--dim); }
 .pick:disabled img { opacity: 0.45; }
 .picks.gear { grid-template-columns: repeat(3, 1fr); }
+#p-train .picks { margin-bottom: 6px; }
+.hero-card { display: flex; gap: 10px; align-items: center; margin: 4px 0 8px; }
+.hero-card img { width: 80px; height: 88px; image-rendering: pixelated; }
+.hero-card b { display: block; font-size: 24px; line-height: 26px; color: #ffc86a; text-shadow: 0 2px 0 #000; }
+.hero-card small { color: #c3c5cc; }
+#p-hero h3 { margin-top: 10px; }
+.hero-paths { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; }
+.hero-paths dt { color: #e8e8ee; }
+.hero-paths dd { margin: 0; color: #c3c5cc; }
+.hero-slots { grid-template-columns: 1fr 1fr; }
+.hero-slots .pick small { color: #8f929c; }
+.hero-choose { margin-top: 6px; display: grid; gap: 6px; }
+.hero-none { color: #c3c5cc; margin: 4px 0; }
 .gear .pick { grid-template-columns: 1fr; justify-items: center; }
 .gear .pick img { grid-row: auto; width: 60px; height: 60px; }
 .make-info { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; margin: 8px 0; }
