@@ -520,7 +520,7 @@ export class Renderer {
       this.lamp(x + 26, -58, m.goods.length >= M.maxGoods(m) ? 'amber' : 'off')
       // his own robot: over to the forge, back with the metal, then home beside the door
       const home = x - 7, bench = x + 68, far = M.SPOT.forge + 6, q = j ? j.t / M.FETCH_SEC : 9, leg = (home - far) / (home - far + bench - far)
-      const rx = q < leg ? home + (far - home) * (q / leg) : q < 1 ? far + (bench - far) * ((q - leg) / (1 - leg)) : j ? Math.max(home, bench - (j.t - M.FETCH_SEC) * 34) : home
+      const rx = q < leg ? home + (far - home) * (q / leg) : q < 1 ? far + (bench - far) * ((q - leg) / (1 - leg)) : j ? Math.max(home, bench - ((j.t - M.FETCH_SEC) / M.pace(m, 'armory')) * 34) : home
       this.walker('runner', rx, rx !== home || q < 1, q < leg || q >= 1)
       if (j && q >= leg && q < 1) this.spr('bar' + (j.keep ? M.GEAR : M.WARES)[j.gear].bars.findIndex((n) => n > 0), rx - 4, -17 - (Math.floor(t * 7) % 2))
     }

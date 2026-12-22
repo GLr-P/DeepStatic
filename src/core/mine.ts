@@ -164,7 +164,7 @@ export const BUILD_COST: Record<Building, { gems: number; bars: number; wood: nu
   forester: { gems: 5, bars: 5, wood: 0 }, farm: { gems: 5, bars: 5, wood: 10 }, butcher: { gems: 5, bars: 5, wood: 15 },
 }
 /** What makes each building show up. */
-export const SHOWS_AT = { dug: 20, smelted: 5, gems: 5, money: 150, gearSold: 5, wood: 20, crops: 20 }
+export const SHOWS_AT = { dug: 20, smelted: 5, gems: 5, money: 500, gearSold: 5, wood: 20, crops: 20 }
 /** What the old paid auto upgrades cost; saves from before everything ran by itself get it back. */
 export const AUTO_COST = 50
 export const BAR_ORE = 10
@@ -216,8 +216,8 @@ export const craftSec = (m: Mine) => CRAFT_SEC * 0.87 ** m.up.hands / pace(m, 'j
 export const ringPrice = (m: Mine, k = m.ring) => Math.round(RINGS[k].price * (1 + 0.2 * m.up.cut))
 export const maxRings = (m: Mine) => MAX_RINGS + 2 * m.up.counter
 export const gearSec = (m: Mine) => GEAR_SEC * 0.87 ** m.up.anvil
-/** Real seconds for a whole piece (the fetch and the making both slow down out of focus). */
-export const pieceSec = (m: Mine) => (FETCH_SEC + gearSec(m)) / pace(m, 'armory')
+/** Real seconds for a whole piece: the fetch at full speed, the making slower out of focus. */
+export const pieceSec = (m: Mine) => FETCH_SEC + gearSec(m) / pace(m, 'armory')
 export const warePrice = (m: Mine, k = m.ware) => Math.round(WARES[k].price * (1 + 0.1 * m.up.temper))
 export const maxGoods = (m: Mine) => MAX_GOODS + m.up.stand
 
@@ -338,7 +338,7 @@ function reveal(m: Mine, ev: Event[]) {
   const due: Record<Building, boolean> = {
     forge: m.st.dug >= at.dug,
     jeweler: m.forge && m.st.smelted >= at.smelted && m.gemsFound >= at.gems,
-    armory: m.jeweler && (m.money >= at.money || m.st.earned >= at.money), // earned counts too, so buying upgrades never delays it
+    armory: m.jeweler && m.money >= at.money,
     forester: m.armory && m.st.gearSold >= at.gearSold,
     farm: m.forester && m.st.wood >= at.wood,
     butcher: m.farm && m.st.crops >= at.crops,
@@ -379,7 +379,8 @@ function work(m: Mine, dt: number, rnd: () => number, ev: Event[]) {
     else if (r.leg === 'go') { if (walk(r, SPOT.jeweler, WALK.runner * dt)) { m.stock[r.metal]++; r.leg = 'back'; ev.push({ type: 'drop' }) } }
     else if (walk(r, SPOT.forge, WALK.runner * dt)) r.leg = 'load'
   }
-  if (m.job && (m.job.t += dt * pace(m, 'armory')) >= FETCH_SEC + gearSec(m)) {
+  // the robot fetching the ingots walks at full speed; only the making slows down out of focus
+  if (m.job && (m.job.t += m.job.t < FETCH_SEC ? dt : dt * pace(m, 'armory')) >= FETCH_SEC + gearSec(m)) {
     const { gear, keep } = m.job
     m.job = null
     m.st.gear++

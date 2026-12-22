@@ -464,6 +464,13 @@ describe('skills and focus', () => {
     expect([again.focus, again.xp.farm]).toEqual(['farm', 500])
     expect(M.loadMine({ ...JSON.parse(JSON.stringify(m)), farm: false }).focus).toBe('drill')
   })
+  it('lets the weaponsmith robot fetch at full speed even out of focus', () => {
+    const m = M.newMine()
+    m.armory = true; m.bars = [5, 5, 5, 5]
+    run(m, M.FETCH_SEC + 0.2)
+    expect(m.job!.t).toBeGreaterThanOrEqual(M.FETCH_SEC) // the walk is done; only the making is slow
+    expect(M.pieceSec(m)).toBeCloseTo(M.FETCH_SEC + M.GEAR_SEC / M.SPEED.slow, 5)
+  })
   it('works at half speed while away', () => {
     const m = M.newMine()
     const r = M.offline(m, 3600)
