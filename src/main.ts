@@ -38,8 +38,8 @@ const gemUrl = GEM_RGB.map((_, i) => spriteUrl(view.atlas.canvas, s['gem' + i]))
 
 // ------------------------------------------------------------------ counts on the buildings
 // The counts are scraped into the walls (drawn by the renderer); the overview menu lists them all.
-const PLACES = ['drill', 'forge', 'jeweler', 'armory'] as const
-const NAME: Record<M.Place, string> = { drill: 'Drill', forge: 'Forge', jeweler: 'Jeweler', armory: 'Weaponsmith' }
+const PLACES = ['drill', ...M.BUILDINGS] as const
+const NAME: Record<M.Place, string> = { drill: 'Drill', forge: 'Forge', jeweler: 'Jeweler', armory: 'Weaponsmith', forester: 'Forester', farm: 'Farm', butcher: 'Slaughterer' }
 const spots = PLACES.map((b) => {
   const open = document.createElement('button')
   open.type = 'button'
@@ -74,8 +74,8 @@ const isPage = (b: Shown | null): b is Page => b !== null && b in PAGES
 const SOON: Partial<Record<Page, string>> = {
   skills: "The skill tree isn't built yet.", research: "Research isn't built yet.", raid: "Raids aren't built yet. Gear you keep at the weaponsmith is for these.",
 }
-type Part = 'ups' | 'auto' | 'smeltauto' | 'worm' | 'dig' | 'smelt' | 'rings' | 'wares' | 'gear' | 'sell'
-const PARTS: Partial<Record<Page, Part[]>> = { all: ['ups', 'auto', 'smeltauto', 'worm', 'dig', 'smelt', 'rings', 'wares', 'gear', 'sell'], upgrades: ['ups', 'auto', 'smeltauto', 'worm'], resources: ['sell'] }
+type Part = 'ups' | 'auto' | 'smeltauto' | 'worm' | 'dig' | 'smelt' | 'rings' | 'wares' | 'gear' | 'sell' | 'fuel' | 'sow' | 'crops' | 'meat'
+const PARTS: Partial<Record<Page, Part[]>> = { all: ['ups', 'auto', 'smeltauto', 'worm', 'dig', 'smelt', 'rings', 'wares', 'gear', 'sell', 'fuel', 'sow', 'crops', 'meat'], upgrades: ['ups', 'auto', 'smeltauto', 'worm'], resources: ['sell', 'crops', 'meat'] }
 let shown: Shown | null = null
 const shows = (b: M.Place, part: Part) => (shown === 'gear' ? b === 'armory' && part === 'gear' : shown === b && part !== 'gear') || (isPage(shown) && !!PARTS[shown]?.includes(part) && (b === 'drill' || m[b]))
 const sec = (n: number) => `${n.toFixed(1)}s`
@@ -84,6 +84,7 @@ const STATS: Record<Shown, () => [string, string][]> = {
   upgrades: () => [['Cash', `$${fmt(m.money)}`]], resources: () => [], skills: () => [], research: () => [], raid: () => [],
   stats: () => [['Time played', fmtTime(m.st.time)], ['Money earned', `$${fmt(m.st.earned)}`], ['Ore dug', fmt(Math.floor(m.st.dug))], ['Drill clicks', fmt(m.st.taps)], ['Static ore found', fmt(m.rareFound)], ['Gems found', fmt(m.gemsFound)],
     ['Veins open', `${m.veins} of ${M.METALS.length}`], ['Ingots smelted', fmt(m.st.smelted)], ['Rings made', fmt(m.st.rings)], ['Rings sold', fmt(m.sold)], ['Tools and weapons made', fmt(m.st.gear)], ['Tools and weapons sold', fmt(m.st.gearSold)],
+    ...(m.forester ? [['Wood cut', fmt(m.st.wood)] as [string, string]] : []), ...(m.farm ? [['Crops grown', fmt(m.st.crops)], ['Crops sold', fmt(m.st.cropsSold)]] as [string, string][] : []), ...(m.butcher ? [['Beasts raised', fmt(m.st.beasts)], ['Meat sold', fmt(m.st.meatSold)]] as [string, string][] : []),
     ['Upgrades bought', `${M.UPGRADES.reduce((a, u) => a + m.up[u.id], 0)} of ${M.UPGRADES.reduce((a, u) => a + u.max, 0)}`]],
   all: () => [['Digging', `${M.METALS[m.vein].name}  +${fmt(M.perSec(m))}/s`], ['Static ore', fmt(m.rare)], ['Gems', fmt(m.gems)],
     ...(m.jeweler ? [['Rings ready', `${m.rings.length} of ${M.maxRings(m)}`] as [string, string]] : []),
@@ -92,6 +93,9 @@ const STATS: Record<Shown, () => [string, string][]> = {
   forge: () => [['1 ingot takes', `${M.barOre(m)} ore`], ['Time per ingot', sec(M.smeltSec(m))], ['Room for each metal', `${M.maxBars(m)} ingots`]],
   jeweler: () => [['Time per ring', sec(M.craftSec(m))], ['Rings ready', `${m.rings.length} of ${M.maxRings(m)}`]],
   armory: () => [['Now', bench()], ['For sale', `${m.goods.length} of ${M.maxGoods(m)}`], ['Time per piece', sec(M.FETCH_SEC + M.gearSec(m))]],
+  forester: () => [['Wood', `${m.wood} of ${M.maxWood(m)}`], ['1 tree gives', `${M.WOOD_PER_TREE} wood`], ['Time to cut one', sec(M.chopSec(m))], ['Time to regrow', sec(M.growSec(m))]],
+  farm: () => [...M.CROPS.map((c, k): [string, string] => [c.name, `${m.crops[k]} of ${M.maxCrops(m)}`]), ['A basket', `${M.BASKET} crops`]],
+  butcher: () => [['Beasts ready', `${m.pen.filter((b) => b.fed >= 1).length} of ${M.maxPen(m)}`], ['Meat', `${m.meat} of ${M.maxMeat(m)}`], ['Hide', `${m.hide} of ${M.maxHide(m)}`], ['Bone', `${m.bone} of ${M.maxHide(m)}`], ['Meat sells for', `$${M.MEAT_PRICE}`]],
   gear: () => [['Now', bench()], ['Next', m.wait === null ? 'Nothing waiting' : M.GEAR[m.wait].name], ['Gear you have', `${m.own.filter((n) => n).length} of ${M.GEAR.length}`]],
 }
 /** What an upgrade changes, read from the game itself one level on. */
@@ -102,11 +106,16 @@ const VALUE: Record<M.UpgradeId, [string, (q: M.Mine) => string]> = {
   heat: ['per ingot', (q) => sec(M.smeltSec(q))], moulds: ['ore per ingot', (q) => `${M.barOre(q)}`], rack: ['ingots stored', (q) => `${M.maxBars(q)}`],
   cut: ['per ring', (q) => `$${fmt(M.ringPrice(q))}`], hands: ['per ring', (q) => sec(M.craftSec(q))], counter: ['rings on show', (q) => `${M.maxRings(q)}`],
   anvil: ['per piece', (q) => sec(M.FETCH_SEC + M.gearSec(q))], temper: ['prices', (q) => `+${q.up.temper * 10}%`], stand: ['pieces for sale', (q) => `${M.maxGoods(q)}`],
+  saw: ['per tree', (q) => sec(M.chopSec(q))], roots: ['to regrow', (q) => sec(M.growSec(q))], shed: ['wood stored', (q) => `${M.maxWood(q)}`],
+  soil: ['to ripen', (q) => sec(M.ripeSec(q, q.sow))], seed: ['crops per plot', (q) => `${M.cropGet(q, q.sow)}`], silo: ['of each crop', (q) => `${M.maxCrops(q)}`],
+  pen: ['beasts', (q) => `${M.maxPen(q)}`], blade: ['per beast', (q) => sec(M.carveSec(q))], cold: ['meat stored', (q) => `${M.maxMeat(q)}`],
 }
 // Choices: the vein to dig, the metal to smelt, the piece to make.
 const url = (name: string, size: number) => spriteUrl(view.atlas.canvas, s[name], size)
 const nugUrl = M.METALS.map((_, k) => url('nug' + k, 16)), barUrl = M.METALS.map((_, k) => url('bar' + k, 11)), rareUrl = url('staticicon', 16)
 let design = 0
+/** Pick a piece of gear, and bring its price and button into view. */
+const showDesign = (k: number) => { design = k; requestAnimationFrame(() => $('make-gear').scrollIntoView({ block: 'nearest' })) }
 function picks(id: string, n: number, img: (k: number) => string, name: (k: number) => string, act: (k: number) => void) {
   return Array.from({ length: n }, (_, k) => {
     const el = document.createElement('button')
@@ -125,8 +134,10 @@ const melts = picks('p-smelt', 4, (k) => barUrl[k], (k) => M.METALS[k].name, (k)
 const plain = (n: number, sprite: string) => (k: number) => url(sprite + k, n)
 const ringPicks = picks('p-rings', M.RINGS.length, plain(20, 'bigring'), () => '', (k) => { m.ring = k })
 const warePicks = picks('p-wares', M.WARES.length, plain(20, 'ware'), () => '', (k) => { m.ware = k })
-const gearPicks = picks('p-make', M.GEAR.length, plain(20, 'gear'), () => '', (k) => { design = k })
-for (const [list, of] of [[ringPicks, M.RINGS], [warePicks, M.WARES], [gearPicks, M.GEAR]] as const) list.forEach((q, k) => q.el.setAttribute('aria-label', of[k].name))
+const gearPicks = [...picks('p-make', M.ARMOUR, plain(20, 'gear'), () => '', (k) => showDesign(k)), ...picks('p-armour', M.GEAR.length - M.ARMOUR, (k) => url('gear' + (k + M.ARMOUR), 20), () => '', (k) => showDesign(k + M.ARMOUR))]
+const sowPicks = picks('p-sow', M.CROPS.length, plain(16, 'icrop'), () => '', (k) => { m.sow = k })
+const cropUrl = M.CROPS.map((_, k) => url('icrop' + k, 16)), woodUrl = url('log', 16), meatUrl = url('meat', 16), hideUrl = url('hide', 16), boneUrl = url('bone', 16)
+for (const [list, of] of [[ringPicks, M.RINGS], [warePicks, M.WARES], [gearPicks, M.GEAR], [sowPicks, M.CROPS]] as const) list.forEach((q, k) => q.el.setAttribute('aria-label', of[k].name))
 const tabs = [...document.querySelectorAll<HTMLButtonElement>('#p-tabs button')]
 tabs.forEach((el, i) => el.addEventListener('click', () => openPanel(i ? 'gear' : 'armory')))
 $('to-gear').addEventListener('click', () => openPanel('gear'))
@@ -139,7 +150,7 @@ $('make-gear').addEventListener('click', () => {
 /** Name and price list of the picked design, redrawn only when a number changes. */
 const costKeys: Record<string, string> = {}
 function cost(id: string, r: M.Recipe, note: string, bars: number[]) {
-  const need: [string, string, number, number][] = [...r.bars.map((n, k): [string, string, number, number] => [barUrl[k], `${M.METALS[k].name} ingots`, bars[k], n]), [gemUrl[0], 'Gems', m.gems, r.gems], [rareUrl, 'Static ore', m.rare, r.rare]]
+  const need: [string, string, number, number][] = [...r.bars.map((n, k): [string, string, number, number] => [barUrl[k], `${M.METALS[k].name} ingots`, bars[k], n]), [gemUrl[0], 'Gems', m.gems, r.gems], [rareUrl, 'Static ore', m.rare, r.rare], [woodUrl, 'Wood', m.wood, r.wood ?? 0], [hideUrl, 'Hide', m.hide, r.hide ?? 0], [boneUrl, 'Bone', m.bone, r.bone ?? 0]]
   const key = r.name + note + need.map((q) => q[2]).join()
   if (key === costKeys[id]) return
   costKeys[id] = key
@@ -162,13 +173,23 @@ function updatePicks() {
     cost('p-rings', M.RINGS[m.ring], '1 ring takes', m.bars.map((n, k) => n + m.stock[k]))
   }
   if (shows('armory', 'wares')) {
-    warePicks.forEach((q, k) => { q.note.textContent = `$${fmt(M.warePrice(m, k))}`; q.el.setAttribute('aria-pressed', String(k === m.ware)) })
+    warePicks.forEach((q, k) => { q.el.hidden = k >= M.WOOD_WARES && !m.forester; q.note.textContent = `$${fmt(M.warePrice(m, k))}`; q.el.setAttribute('aria-pressed', String(k === m.ware)) })
     cost('p-wares', M.WARES[m.ware], '1 piece takes', m.bars)
     const st = M.wareState(m)
     $('ware-switch').setAttribute('aria-checked', String(m.wareOn))
-    $('ware-switch').querySelector('small')!.textContent = !m.wareOn ? 'Off: only makes your own gear' : st === 'full' ? 'On: rack is full' : st === 'need' ? 'On: waiting for ingots' : 'On: sells to customers'
+    $('ware-switch').querySelector('small')!.textContent = !m.wareOn ? 'Off: only makes your own gear' : st === 'full' ? 'On: rack is full' : st === 'need' ? 'On: waiting for materials' : 'On: sells to customers'
   }
+  if (shows('farm', 'sow')) sowPicks.forEach((q, k) => { q.note.textContent = `$${M.CROPS[k].price}, ${Math.round(M.ripeSec(m, k))}s`; q.el.setAttribute('aria-pressed', String(k === m.sow)) })
+  const flip = (id: string, on: boolean, text: string) => { $(id).setAttribute('aria-checked', String(on)); $(id).querySelector('small')!.textContent = text }
+  $('fuel-switch').hidden = !(shows('forge', 'fuel') && m.forester)
+  $('crop-switch').hidden = !shows('farm', 'crops')
+  $('meat-switch').hidden = !shows('butcher', 'meat')
+  $('p-land').hidden = !$('p-land').querySelector('button:not([hidden])')
+  flip('fuel-switch', m.fuelOn, m.fuelOn ? 'On: 1 wood for each ingot' : `Off: 1 wood makes an ingot ${Math.round((1 - M.FUEL) * 100)}% faster`)
+  flip('crop-switch', m.cropSell, !m.cropSell ? 'Off: keeps every crop' : m.butcher ? `On: keeps ${M.KEEP_CROPS} of each for the beasts` : `On: ${M.BASKET} at a time`)
+  flip('meat-switch', m.meatSell, m.meatSell ? `On: $${M.MEAT_PRICE} each` : 'Off: keeps the meat')
   if (!shows('armory', 'gear')) return
+  $('p-armour').hidden = !m.butcher
   gearPicks.forEach((q, k) => { q.note.textContent = m.own[k] ? 'Yours' : M.GEAR[k].kind; q.el.classList.toggle('have', m.own[k] > 0); q.el.setAttribute('aria-pressed', String(k === design)) })
   const g = M.GEAR[design], st = M.gearState(m, design), el = $('make-gear') as HTMLButtonElement
   cost('p-make', g, g.kind, m.bars)
@@ -208,6 +229,7 @@ function openPanel(b: Shown) {
   $('p-smelt').hidden = !shows('forge', 'smelt')
   $('p-rings').hidden = !shows('jeweler', 'rings')
   $('p-wares').hidden = !shows('armory', 'wares')
+  $('p-sow').hidden = !shows('farm', 'sow')
   $('p-make').hidden = !shows('armory', 'gear')
   $('p-tabs').hidden = b !== 'armory' && b !== 'gear'
   tabs.forEach((el, i) => el.setAttribute('aria-pressed', String(b === (i ? 'gear' : 'armory'))))
@@ -241,10 +263,12 @@ function fillCells(b: Shown) {
   $('p-res').replaceChildren()
   if (b !== 'resources' && b !== 'raid') return
   type Cell = [string, string, () => number, (() => string)?]
-  const gear = M.GEAR.map((g, k): Cell => [url('gear' + k, 20), g.name, () => m.own[k]])
+  const gear = M.GEAR.slice(0, m.butcher ? undefined : M.ARMOUR).map((g, k): Cell => [url('gear' + k, 20), g.name, () => m.own[k]])
   const groups: [string, Cell[]][] = b === 'raid' ? [['Your gear', gear]] : [
     ['Ore', [...M.METALS.map((q, k): Cell => [nugUrl[k], q.name, () => Math.floor(m.ore[k])]), [rareUrl, 'Static ore', () => m.rare], [gemUrl[0], 'Gems', () => m.gems]]],
     ['Ingots', M.METALS.map((q, k): Cell => [barUrl[k], q.name, () => m.bars[k], () => `${m.bars[k]} of ${M.maxBars(m)}`])],
+    ...(m.forester ? [['From the land', [[woodUrl, 'Wood', () => m.wood, () => `${m.wood} of ${M.maxWood(m)}`], ...(m.farm ? M.CROPS.map((c, k): Cell => [cropUrl[k], c.name, () => m.crops[k]]) : []),
+      ...(m.butcher ? [[meatUrl, 'Meat', () => m.meat], [hideUrl, 'Hide', () => m.hide], [boneUrl, 'Bone', () => m.bone]] as Cell[] : [])]] as [string, Cell[]]] : []),
     ['Goods', [[url('ring1', 8), 'Rings for sale', () => m.rings.length], [url('ware1', 20), 'Goods for sale', () => m.goods.length]]],
     ...(m.own.some((n) => n) ? [['Gear kept', gear] as [string, Cell[]]] : []),
   ]
@@ -326,6 +350,7 @@ $('smelt-buy').addEventListener('click', () => {
 })
 $('smelt-switch').addEventListener('click', () => { m.smeltAutoOn = !m.smeltAutoOn; update(); save() })
 $('ware-switch').addEventListener('click', () => { m.wareOn = !m.wareOn; update(); save() })
+for (const [id, key] of [['fuel-switch', 'fuelOn'], ['crop-switch', 'cropSell'], ['meat-switch', 'meatSell']] as const) $(id).addEventListener('click', () => { m[key] = !m[key]; update(); save() })
 $('worm-buy').addEventListener('click', () => {
   if (!M.hireWorm(m)) return
   view.sparks(60, 4, [0.6, 0.5, 0.45], 40)
@@ -378,23 +403,26 @@ const INFO: Record<M.Building, { name: string; text: string }> = {
   forge: { name: 'Forge', text: 'Smelts ore into ingots' },
   jeweler: { name: 'Jeweler', text: 'Ingots + gems into rings' },
   armory: { name: 'Weaponsmith', text: 'Ingots into tools and weapons' },
+  forester: { name: 'Forester', text: 'Cuts sap trees for wood' },
+  farm: { name: 'Farm', text: 'Grows crops to sell or feed' },
+  butcher: { name: 'Slaughterer', text: 'Beasts into meat, hide and bone' },
 }
 const cards = M.BUILDINGS.map((b) => {
   const el = document.createElement('button')
   el.type = 'button'
   el.className = 'card'
-  el.innerHTML = `<b>${INFO[b].name}</b><small>${INFO[b].text}</small><span><img src="${gemUrl[0]}" alt="Gems"><i></i>${M.BUILD_COST[b].bars ? `<img src="${barUrl[0]}" alt="Ingots"><i></i>` : ''}</span>`
+  el.innerHTML = `<b>${INFO[b].name}</b><small>${INFO[b].text}</small><span><img src="${gemUrl[0]}" alt="Gems"><i></i>${M.BUILD_COST[b].bars ? `<img src="${barUrl[0]}" alt="Ingots"><i></i>` : ''}${M.BUILD_COST[b].wood ? `<img src="${woodUrl}" alt="Wood"><i></i>` : ''}</span>`
   el.addEventListener('click', () => build(b))
   $('cards').append(el)
   return { b, el, cost: [...el.querySelectorAll('i')] }
 })
-const priceOf = (b: M.Building) => { const c = M.BUILD_COST[b]; return [`${Math.min(m.gems, c.gems)}/${c.gems}`, `${Math.min(M.allBars(m), c.bars)}/${c.bars}`] }
+const priceOf = (b: M.Building) => { const c = M.BUILD_COST[b]; return [`${Math.min(m.gems, c.gems)}/${c.gems}`, `${Math.min(M.allBars(m), c.bars)}/${c.bars}`, `${Math.min(m.wood, c.wood)}/${c.wood}`] }
 function build(b: M.Building) {
   if (!M.build(m, b)) return
   view.raise(b)
   view.setBuilt(m)
   if (isPage(shown)) openPanel(shown)
-  if (view.narrow) view.town(b); else view.home()
+  if (view.narrow || PLACE[b].x < 0) view.town(b); else view.home()
   update()
   save()
 }
@@ -405,7 +433,7 @@ function tip(text: string) {
   tipT = 3.5
 }
 function about(b: M.Building) {
-  if (!m[b]) { if (!M.canBuild(m, b)) tip(`${INFO[b].name}: ${priceOf(b)[0]} gems${M.BUILD_COST[b].bars ? `, ${priceOf(b)[1]} ingots` : ''}`); else build(b); return }
+  if (!m[b]) { if (!M.canBuild(m, b)) tip(`${INFO[b].name}: ${priceOf(b)[0]} gems${M.BUILD_COST[b].bars ? `, ${priceOf(b)[1]} ingots` : ''}${M.BUILD_COST[b].wood ? `, ${priceOf(b)[2]} wood` : ''}`); else build(b); return }
   if (b !== 'jeweler') { openPanel(b); return }
   const q = M.jewelerState(m)
   if (M.makeRing(m)) { view.sparks(PLACE.jeweler.x + 67, -18, [1, 0.8, 0.45], 16); $('tip').hidden = true; update(); save() }
@@ -484,11 +512,35 @@ function collected(g: M.Gem) {
   save()
 }
 
+function chop(i: number) {
+  const ev = M.tapTree(m, i)
+  if (ev) view.chop(i)
+  happened(ev, 'The shed is full of wood')
+}
+/** Show what came in from the land; null means there was no room. */
+function happened(ev: M.Event[] | null, full: string) {
+  if (!ev) { tip(full); return }
+  for (const e of ev) {
+    if (e.type === 'wood') { rise(`+${e.n}`, e.x, -40); view.sparks(e.x, -14, [0.7, 1, 0.35], 14); view.ping('forester') }
+    else if (e.type === 'crop') { rise(`+${e.n}`, e.x, -30); view.sparks(e.x, -14, [0.5, 0.65, 1], 12); view.ping('farm') }
+    else if (e.type === 'meat') { rise(`+${e.n}`, PLACE.butcher.x + 74, -40); view.sparks(PLACE.butcher.x + 74, -18, [1, 0.35, 0.4], 18); view.ping('butcher') }
+  }
+}
+function rise(text: string, x: number, y: number) {
+  const p = view.toScreen(x, y)
+  if (p.x > 0 && p.x < innerWidth) float(text, p.x, p.y, true)
+}
+
 /** Whatever a tap at this point would do: a gem, a building or the drill. */
 function target(x: number, y: number, touch: boolean): (() => void) | null {
   const p = view.toWorld(x, y), slack = (touch ? 14 : 4) / view.cam.zoom
   const g = gemAt(x, y, touch)
   if (g) return () => collect(g.id)
+  if (p.y < 4) {
+    if (m.forester && p.y > -66) { const i = M.TREE_X.findIndex((q, k) => Math.abs(p.x - q) < 13 + slack / 2 && m.trees[k].grow >= 1); if (i >= 0) return () => chop(i) }
+    if (m.farm && p.y > -28 - slack) { const i = M.PLOT_X.findIndex((q, k) => Math.abs(p.x - q) < 11 && M.ripe(m, k)); if (i >= 0) return () => happened(M.reap(m, i), 'The silo is full of these') }
+    if (m.butcher && p.y > -20 - slack) { const b = m.pen.find((q) => q.fed < 1 && Math.abs(p.x - q.x) < 11 + slack); if (b) return () => { if (M.feed(m, b)) view.sparks(b.x, -12, [0.6, 0.72, 1], 10); else tip('No crops to feed it') } }
+  }
   for (const b of M.BUILDINGS) { const q = PLACE[b]; if ((m[b] || M.offered(m, b)) && p.x > q.x && p.x < q.x + q.w && p.y > -q.h && p.y < 0) return () => about(b) }
   if (view.onDrill(p.x, p.y, slack)) return () => drill(x, y)
   return null
@@ -562,6 +614,7 @@ function frame(t: number) {
       else if (e.type === 'ring') view.sparks(PLACE.jeweler.x + 54, -20, RING_RGB[e.kind].map((v) => v / 255), 20)
       else if (e.type === 'seen') { view.announce(e.building, m); tip(`New building: ${INFO[e.building].name}`); update(); save() }
       else if (e.type === 'worm') collected(e.gem)
+      else if (e.type === 'wood' || e.type === 'crop' || e.type === 'meat') happened([e], '')
       else if (e.type === 'gear') { view.sparks(PLACE.armory.x + 87, -20, [0.3, 1, 0.65], 26); view.ping('armory'); if (e.keep) tip(`${M.GEAR[e.gear].name} finished. It's yours`) }
       else if (e.type === 'sale') sold(e.x, e.paid)
       else if (e.type === 'drop') view.sparks(M.SPOT.jeweler, -8, [1, 0.7, 0.3], 8)

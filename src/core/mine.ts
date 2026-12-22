@@ -3,10 +3,14 @@
 // bars + gems -> the chosen ring, one per click. The weaponsmith keeps making the chosen goods to sell; your own gear is a separate
 // set of designs, made to order. Customers buy. A hired worm fetches gems.
 // Upgrades are few and capped: the game grows sideways (more to make and do), not by ever bigger numbers.
+// The forester, farm and slaughterer live in land.ts.
+import { BASKET, baskets, CROPS, FUEL, type Land, loadLand, MEAT_PRICE, newLand, workLand } from './land'
+export * from './land'
 
 export interface Gem { id: number; x: number; y: number; kind: number; age: number }
 export type Place = 'drill' | Building
 export type UpgradeId = 'motor' | 'bit' | 'scanner' | 'sensor' | 'heat' | 'moulds' | 'rack' | 'cut' | 'hands' | 'counter' | 'anvil' | 'temper' | 'stand'
+  | 'saw' | 'roots' | 'shed' | 'soil' | 'seed' | 'silo' | 'pen' | 'blade' | 'cold'
 /** Bought with cash. Price = base x growth^level. */
 export interface Upgrade { id: UpgradeId; at: Place; name: string; base: number; growth: number; max: number }
 export const UPGRADES: Upgrade[] = [
@@ -23,10 +27,19 @@ export const UPGRADES: Upgrade[] = [
   { id: 'anvil', at: 'armory', name: 'Faster assembly', base: 150, growth: 1.6, max: 5 },
   { id: 'temper', at: 'armory', name: 'Better temper', base: 200, growth: 1.7, max: 5 },
   { id: 'stand', at: 'armory', name: 'Wider rack', base: 120, growth: 1.8, max: 3 },
+  { id: 'saw', at: 'forester', name: 'Sharper saw', base: 120, growth: 1.6, max: 5 },
+  { id: 'roots', at: 'forester', name: 'Deeper roots', base: 150, growth: 1.7, max: 4 },
+  { id: 'shed', at: 'forester', name: 'Bigger shed', base: 100, growth: 1.8, max: 3 },
+  { id: 'soil', at: 'farm', name: 'Richer soil', base: 150, growth: 1.6, max: 5 },
+  { id: 'seed', at: 'farm', name: 'Fuller harvest', base: 300, growth: 2.2, max: 2 },
+  { id: 'silo', at: 'farm', name: 'Bigger silo', base: 120, growth: 1.8, max: 3 },
+  { id: 'pen', at: 'butcher', name: 'Bigger pen', base: 250, growth: 2, max: 2 },
+  { id: 'blade', at: 'butcher', name: 'Quicker blades', base: 200, growth: 1.6, max: 5 },
+  { id: 'cold', at: 'butcher', name: 'Cold room', base: 150, growth: 1.8, max: 3 },
 ]
-export type Building = 'forge' | 'jeweler' | 'armory'
-export type Shop = 'jeweler' | 'armory'
-export const BUILDINGS: Building[] = ['forge', 'jeweler', 'armory']
+export type Building = 'forge' | 'jeweler' | 'armory' | 'forester' | 'farm' | 'butcher'
+export type Shop = 'jeweler' | 'armory' | 'farm' | 'butcher'
+export const BUILDINGS: Building[] = ['forge', 'jeweler', 'armory', 'forester', 'farm', 'butcher']
 
 /** The four metals. Rarer ones dig and smelt slower. cash and gems open the vein, in this order. */
 export interface Metal { name: string; rate: number; smelt: number; lot: number; cash: number; gems: number }
@@ -37,7 +50,7 @@ export const METALS: Metal[] = [
   { name: 'Umbrite', rate: 0.3, smelt: 2, lot: 8, cash: 1500, gems: 20 },
 ]
 /** Anything crafted. bars follows METALS; rare is static ore. */
-export interface Recipe { name: string; bars: number[]; gems: number; rare: number }
+export interface Recipe { name: string; bars: number[]; gems: number; rare: number; wood?: number; hide?: number; bone?: number }
 export interface Ware extends Recipe { price: number }
 export const RINGS: Ware[] = [
   { name: 'Gold band', bars: [1, 0, 0, 0], gems: 1, rare: 0, price: 25 },
@@ -55,9 +68,14 @@ export const WARES: Ware[] = [
   { name: 'Glass knife', bars: [0, 0, 2, 0], gems: 0, rare: 0, price: 130 },
   { name: 'Barbed spear', bars: [0, 1, 2, 0], gems: 0, rare: 0, price: 165 },
   { name: 'Umbral axe', bars: [0, 1, 0, 2], gems: 0, rare: 0, price: 250 },
+  { name: 'Thorn club', bars: [0, 1, 0, 0], gems: 0, rare: 0, wood: 4, price: 75 },
+  { name: 'Sap bow', bars: [1, 1, 0, 0], gems: 0, rare: 0, wood: 6, price: 125 },
+  { name: 'Hollow staff', bars: [0, 0, 1, 0], gems: 1, rare: 0, wood: 8, price: 170 },
 ]
+/** Goods from this one on need the forester's wood. */
+export const WOOD_WARES = 6
 /** Your own gear: never sold, one of each. */
-export interface Gear extends Recipe { kind: 'Tool' | 'Weapon' }
+export interface Gear extends Recipe { kind: 'Tool' | 'Weapon' | 'Head' | 'Body' | 'Feet' }
 export const GEAR: Gear[] = [
   { name: 'Drift pick', kind: 'Tool', bars: [0, 5, 0, 0], gems: 0, rare: 0 },
   { name: 'Split blade', kind: 'Weapon', bars: [0, 5, 0, 0], gems: 5, rare: 0 },
@@ -65,16 +83,21 @@ export const GEAR: Gear[] = [
   { name: 'Halo', kind: 'Weapon', bars: [5, 0, 4, 0], gems: 8, rare: 0 },
   { name: 'Void lance', kind: 'Weapon', bars: [0, 4, 0, 5], gems: 10, rare: 0 },
   { name: 'Static maul', kind: 'Tool', bars: [0, 0, 5, 5], gems: 5, rare: 10 },
+  { name: 'Bone mask', kind: 'Head', bars: [0, 2, 0, 0], gems: 0, rare: 0, hide: 4, bone: 10 },
+  { name: 'Hide coat', kind: 'Body', bars: [0, 0, 2, 0], gems: 0, rare: 0, hide: 14, bone: 4 },
+  { name: 'Stalker boots', kind: 'Feet', bars: [2, 0, 0, 0], gems: 3, rare: 0, hide: 8, bone: 4 },
 ]
+/** Gear from this one on is armour, made from the slaughterer's hide and bone. */
+export const ARMOUR = 6
 /** A piece in work: one of GEAR when keep is set, else one of WARES. t counts from the moment the robot leaves. */
 export interface Job { gear: number; keep: boolean; t: number }
 /** leg: 'load' waits at the forge, 'go' carries a bar over, 'back' walks home. */
 export interface Runner { x: number; metal: number; leg: 'load' | 'go' | 'back' }
 export interface Customer { id: number; x: number; look: number; shop: Shop; item: number; state: 'in' | 'wait' | 'out'; t: number }
 /** Lifetime counts for the stats page. */
-export const COUNTS = ['time', 'taps', 'dug', 'smelted', 'rings', 'gear', 'gearSold', 'earned'] as const
+export const COUNTS = ['time', 'taps', 'dug', 'smelted', 'rings', 'gear', 'gearSold', 'earned', 'wood', 'crops', 'cropsSold', 'beasts', 'meat', 'meatSold'] as const
 export type Count = (typeof COUNTS)[number]
-export interface Mine {
+export interface Mine extends Land {
   st: Record<Count, number>
   /** Buildings that have shown up, so they can be built. */
   seen: Record<Building, boolean>
@@ -83,7 +106,7 @@ export interface Mine {
   gems: number; gemsFound: number; field: Gem[]; nextGem: number; nextId: number
   /** Static ore, the rare one: how much is held, and how much was ever dug up. */
   rare: number; rareFound: number
-  money: number; sold: number; forge: boolean; jeweler: boolean; armory: boolean
+  money: number; sold: number; forge: boolean; jeweler: boolean; armory: boolean; forester: boolean; farm: boolean; butcher: boolean
   /** Bars waiting at the forge, by metal, and at the jeweler. */
   bars: number[]; stock: number[]
   /** The forge picks its own metal, filling every rack: bought, and switched on. */
@@ -108,7 +131,7 @@ export interface Mine {
   /** Upgrade levels bought. */
   up: Record<UpgradeId, number>
 }
-export type Event = { type: 'seen'; building: Building } | { type: 'gem'; gem: Gem } | { type: 'static' } | { type: 'worm'; gem: Gem } | { type: 'bar' } | { type: 'drop' } | { type: 'ring'; kind: number } | { type: 'gear'; gear: number; keep: boolean } | { type: 'sale'; x: number; paid: number }
+export type Event = { type: 'wood'; x: number; n: number } | { type: 'crop'; x: number; k: number; n: number } | { type: 'meat'; n: number } | { type: 'seen'; building: Building } | { type: 'gem'; gem: Gem } | { type: 'static' } | { type: 'worm'; gem: Gem } | { type: 'bar' } | { type: 'drop' } | { type: 'ring'; kind: number } | { type: 'gear'; gear: number; keep: boolean } | { type: 'sale'; x: number; paid: number }
 
 export const ORE_PER_SEC = 1
 /** Ore for each click on the drill. */
@@ -134,9 +157,12 @@ export const FIRST_AREA = { x: 92, top: 34, bottom: 150 }
 export type Solid = (x: number, y: number) => boolean
 
 /** Gems, and ingots of any metal. The forge is the only source of ingots, so it can't cost any. */
-export const BUILD_COST: Record<Building, { gems: number; bars: number }> = { forge: { gems: 5, bars: 0 }, jeweler: { gems: 5, bars: 5 }, armory: { gems: 5, bars: 5 } }
+export const BUILD_COST: Record<Building, { gems: number; bars: number; wood: number }> = {
+  forge: { gems: 5, bars: 0, wood: 0 }, jeweler: { gems: 5, bars: 5, wood: 0 }, armory: { gems: 5, bars: 5, wood: 0 },
+  forester: { gems: 5, bars: 5, wood: 0 }, farm: { gems: 5, bars: 5, wood: 10 }, butcher: { gems: 5, bars: 5, wood: 15 },
+}
 /** What makes each building show up. */
-export const SHOWS_AT = { dug: 20, smelted: 5, gems: 5, money: 500 }
+export const SHOWS_AT = { dug: 20, smelted: 5, gems: 5, money: 500, gearSold: 5, wood: 20, crops: 20 }
 /** Gems for a jeweler that works by itself. */
 export const AUTO_COST = 50
 export const BAR_ORE = 10
@@ -156,22 +182,25 @@ export const FETCH_SEC = 9
 export const GEAR_SEC = 12
 export const MAX_GOODS = 3
 /** Spots along the street (world x). */
-export const SPOT = { forge: 214, jeweler: 246, queue: { jeweler: [322, 341, 360], armory: [518, 537, 556] }, edge: 690 }
+export const SPOT = { forge: 214, jeweler: 246, queue: { jeweler: [322, 341, 360], armory: [518, 537, 556], farm: [-458, -477, -496], butcher: [-684, -703, -722] }, edge: 690, west: -850 }
+/** Where a shop's customers come from and go to. */
+export const edge = (s: Shop) => (s === 'farm' || s === 'butcher' ? SPOT.west : SPOT.edge)
 /** Seconds a customer looks at the ring before buying it. */
 export const BROWSE_SEC = 1
 const WALK = { runner: 24, customer: 34 }
 
 export const newMine = (): Mine => ({
-  st: { time: 0, taps: 0, dug: 0, smelted: 0, rings: 0, gear: 0, gearSold: 0, earned: 0 },
-  seen: { forge: false, jeweler: false, armory: false },
+  ...newLand(),
+  st: { time: 0, taps: 0, dug: 0, smelted: 0, rings: 0, gear: 0, gearSold: 0, earned: 0, wood: 0, crops: 0, cropsSold: 0, beasts: 0, meat: 0, meatSold: 0 },
+  seen: { forge: false, jeweler: false, armory: false, forester: false, farm: false, butcher: false },
   ore: [0, 0, 0, 0], vein: 0, veins: 1, gems: 0, gemsFound: 0, field: [], nextGem: FIRST_GEM, nextId: 1,
-  rare: 0, rareFound: 0, money: 0, sold: 0, forge: false, jeweler: false, armory: false, bars: [0, 0, 0, 0], melt: 0, hot: 0, stock: [0, 0, 0, 0],
+  rare: 0, rareFound: 0, money: 0, sold: 0, forge: false, jeweler: false, armory: false, forester: false, farm: false, butcher: false, bars: [0, 0, 0, 0], melt: 0, hot: 0, stock: [0, 0, 0, 0],
   smeltAuto: false, smeltAutoOn: false, ring: 0, making: 0, ware: 0, wareOn: true, wait: null, worm: null,
   rings: [], smelt: -1, craft: -1,
   auto: false, autoOn: false,
-  runner: { x: SPOT.forge, metal: 0, leg: 'load' }, customers: [], next: { jeweler: 3, armory: 3 },
+  runner: { x: SPOT.forge, metal: 0, leg: 'load' }, customers: [], next: { jeweler: 3, armory: 3, farm: 3, butcher: 3 },
   job: null, goods: [], own: GEAR.map(() => 0),
-  up: { motor: 0, bit: 0, scanner: 0, sensor: 0, heat: 0, moulds: 0, rack: 0, cut: 0, hands: 0, counter: 0, anvil: 0, temper: 0, stand: 0 },
+  up: { motor: 0, bit: 0, scanner: 0, sensor: 0, heat: 0, moulds: 0, rack: 0, cut: 0, hands: 0, counter: 0, anvil: 0, temper: 0, stand: 0, saw: 0, roots: 0, shed: 0, soil: 0, seed: 0, silo: 0, pen: 0, blade: 0, cold: 0 },
 })
 export const perSec = (m: Mine) => (ORE_PER_SEC + m.up.motor) * METALS[m.vein].rate
 export const perTap = (m: Mine) => ORE_PER_TAP + m.up.bit
@@ -180,7 +209,7 @@ export const gemSpeed = (m: Mine) => 1 + 0.15 * m.up.scanner
 export const staticChance = (m: Mine) => STATIC_CHANCE + 0.005 * m.up.sensor
 export const barOre = (m: Mine) => BAR_ORE - m.up.moulds
 /** Seconds for one bar: of the metal in the furnace, or the one chosen next. */
-export const smeltSec = (m: Mine) => SMELT_SEC * METALS[m.smelt < 0 ? m.melt : m.hot].smelt * 0.87 ** m.up.heat
+export const smeltSec = (m: Mine) => SMELT_SEC * METALS[m.smelt < 0 ? m.melt : m.hot].smelt * 0.87 ** m.up.heat * ((m.smelt < 0 ? m.fuelOn && m.wood > 0 : m.fueled) ? FUEL : 1)
 export const maxBars = (m: Mine) => MAX_BARS + 2 * m.up.rack
 export const craftSec = (m: Mine) => CRAFT_SEC * 0.87 ** m.up.hands
 export const ringPrice = (m: Mine, k = m.ring) => Math.round(RINGS[k].price * (1 + 0.2 * m.up.cut))
@@ -223,9 +252,7 @@ export function loadMine(raw: unknown): Mine {
   m.rareFound = Math.floor(num(r.rareFound))
   m.money = num(r.money)
   m.sold = Math.floor(num(r.sold))
-  m.forge = r.forge === true
-  m.jeweler = r.jeweler === true
-  m.armory = r.armory === true
+  for (const b of BUILDINGS) m[b] = r[b] === true
   for (const b of BUILDINGS) m.seen[b] = m[b] || (r.seen as Record<string, unknown> | undefined)?.[b] === true
   m.auto = r.auto === true
   m.autoOn = m.auto && r.autoOn === true
@@ -255,6 +282,7 @@ export function loadMine(raw: unknown): Mine {
   m.stock = each(r.stock).map((n, k) => Math.min(MAX_STOCK, Math.floor(n) + (k === carried ? 1 : 0)))
   m.rings = (Array.isArray(r.rings) ? r.rings.slice(0, maxRings(m)) : []).map((k) => Math.floor(num(k)) % RINGS.length)
   m.smelt = num(r.smelt, -1)
+  loadLand(m, r)
   m.craft = num(r.craft, -1)
   for (const g of Array.isArray(r.field) ? r.field.slice(0, MAX_FIELD) : []) {
     if (g && Number.isFinite(g.x) && Number.isFinite(g.y)) {
@@ -304,15 +332,19 @@ function reveal(m: Mine, ev: Event[]) {
     forge: m.st.dug >= at.dug,
     jeweler: m.forge && m.st.smelted >= at.smelted && m.gemsFound >= at.gems,
     armory: m.jeweler && m.money >= at.money,
+    forester: m.armory && m.st.gearSold >= at.gearSold,
+    farm: m.forester && m.st.wood >= at.wood,
+    butcher: m.farm && m.st.crops >= at.crops,
   }
   for (const b of BUILDINGS) if (due[b] && !m.seen[b]) { m.seen[b] = true; ev.push({ type: 'seen', building: b }) }
 }
 export const allBars = (m: Mine) => m.bars.reduce((a, n) => a + n, 0)
 export const offered = (m: Mine, b: Building) => !m[b] && m.seen[b]
-export const canBuild = (m: Mine, b: Building) => offered(m, b) && m.gems >= BUILD_COST[b].gems && allBars(m) >= BUILD_COST[b].bars
+export const canBuild = (m: Mine, b: Building) => offered(m, b) && m.gems >= BUILD_COST[b].gems && allBars(m) >= BUILD_COST[b].bars && m.wood >= BUILD_COST[b].wood
 export function build(m: Mine, b: Building): boolean {
   if (!canBuild(m, b)) return false
   m.gems -= BUILD_COST[b].gems
+  m.wood -= BUILD_COST[b].wood
   // plainest metal first
   let due = BUILD_COST[b].bars
   m.bars = m.bars.map((n) => { const k = Math.min(n, due); due -= k; return n - k })
@@ -331,7 +363,7 @@ function work(m: Mine, dt: number, rnd: () => number, ev: Event[]) {
   if (m.forge) {
     if (m.smelt < 0 && m.smeltAutoOn) m.melt = autoMetal(m)
     const k = m.melt
-    if (m.smelt < 0 && m.bars[k] < maxBars(m) && m.ore[k] >= barOre(m)) { m.ore[k] -= barOre(m); m.hot = k; m.smelt = 0 }
+    if (m.smelt < 0 && m.bars[k] < maxBars(m) && m.ore[k] >= barOre(m)) { m.ore[k] -= barOre(m); m.hot = k; m.fueled = m.fuelOn && m.wood > 0; if (m.fueled) m.wood--; m.smelt = 0 }
     if (m.smelt >= 0 && (m.smelt += dt) >= smeltSec(m)) { m.smelt = -1; m.bars[m.hot]++; m.st.smelted++; ev.push({ type: 'bar' }) }
   }
   if (m.forge && m.jeweler) {
@@ -350,12 +382,15 @@ function work(m: Mine, dt: number, rnd: () => number, ev: Event[]) {
   }
   if (m.armory && m.wareOn && wareState(m) === 'ok') { pay(m, WARES[m.ware]); m.job = { gear: m.ware, keep: false, t: 0 } }
   if (m.armory) serve(m, 'armory', dt, rnd, ev)
+  workLand(m, dt, rnd, ev)
+  if (m.farm) serve(m, 'farm', dt, rnd, ev)
+  if (m.butcher) serve(m, 'butcher', dt, rnd, ev)
   if (m.jeweler) {
     jewel(m, dt, ev)
     serve(m, 'jeweler', dt, rnd, ev)
   }
-  for (const o of m.customers) if (o.state === 'out') walk(o, SPOT.edge, WALK.customer * dt)
-  m.customers = m.customers.filter((c) => c.state !== 'out' || c.x < SPOT.edge)
+  for (const o of m.customers) if (o.state === 'out') walk(o, edge(o.shop), WALK.customer * dt)
+  m.customers = m.customers.filter((c) => c.state !== 'out' || c.x !== edge(c.shop))
 }
 
 /** The open metal with the most room and enough ore. */
@@ -370,8 +405,8 @@ function wanted(m: Mine): number {
   RINGS[m.ring].bars.forEach((n, k) => { if (n && m.bars[k] > 0 && m.stock[k] < MAX_STOCK && (best < 0 || m.stock[k] < m.stock[best])) best = k })
   return best
 }
-const pay = (m: Mine, q: Recipe) => { q.bars.forEach((n, i) => { m.bars[i] -= n }); m.gems -= q.gems; m.rare -= q.rare }
-const affords = (m: Mine, q: Recipe) => q.bars.every((n, i) => m.bars[i] >= n) && m.gems >= q.gems && m.rare >= q.rare
+const pay = (m: Mine, q: Recipe) => { q.bars.forEach((n, i) => { m.bars[i] -= n }); m.gems -= q.gems; m.rare -= q.rare; m.wood -= q.wood ?? 0; m.hide -= q.hide ?? 0; m.bone -= q.bone ?? 0 }
+const affords = (m: Mine, q: Recipe) => q.bars.every((n, i) => m.bars[i] >= n) && m.gems >= q.gems && m.rare >= q.rare && m.wood >= (q.wood ?? 0) && m.hide >= (q.hide ?? 0) && m.bone >= (q.bone ?? 0)
 
 /** The worm crawls to the nearest gem, turning in curves, and works it loose. */
 function crawl(m: Mine, dt: number, ev: Event[]) {
@@ -412,16 +447,19 @@ function jewel(m: Mine, dt: number, ev: Event[]) {
   if (m.autoOn) makeRing(m)
 }
 
+/** What a shop has for sale, one entry for each customer. */
+const onSale = (m: Mine, shop: Shop): number[] => (shop === 'jeweler' ? m.rings : shop === 'armory' ? m.goods : shop === 'farm' ? baskets(m) : m.meatSell ? Array<number>(m.meat).fill(0) : [])
+
 /** One shop's line of customers. */
 function serve(m: Mine, shop: Shop, dt: number, rnd: () => number, ev: Event[]) {
-  const items = shop === 'jeweler' ? m.rings : m.goods, spots = SPOT.queue[shop]
+  const items = onSale(m, shop), spots = SPOT.queue[shop]
   // One customer per finished thing, so nobody waits for something that isn't there.
   const line = m.customers.filter((c) => c.shop === shop && c.state !== 'out')
   if (line.length < Math.min(items.length, spots.length)) {
     m.next[shop] -= dt
     if (m.next[shop] <= 0) {
       m.next[shop] = CUSTOMER_EVERY[0] + rnd() * (CUSTOMER_EVERY[1] - CUSTOMER_EVERY[0])
-      const c: Customer = { id: m.nextId++, x: SPOT.edge, look: Math.floor(rnd() * LOOKS), shop, item: items[line.length], state: 'in', t: 0 }
+      const c: Customer = { id: m.nextId++, x: edge(shop), look: Math.floor(rnd() * LOOKS), shop, item: items[line.length], state: 'in', t: 0 }
       m.customers.push(c)
       line.push(c)
     }
@@ -525,13 +563,17 @@ export function sellStatic(m: Mine): number {
 
 /** Sell to the customer at the counter. Returns the price paid, or 0. */
 function sell(m: Mine, c: Customer): number {
-  const ring = c.shop === 'jeweler', items = ring ? m.rings : m.goods, i = items.indexOf(c.item)
-  if (i < 0) return 0
-  items.splice(i, 1)
+  const { shop } = c, items = onSale(m, shop)
+  // what they came for is gone (used up elsewhere, or no longer for sale): take something else, or leave
+  if (!items.includes(c.item)) { if (!items.length) { c.state = 'out'; c.item = -1; return 0 } c.item = items[0] }
   c.state = 'out'
-  const paid = ring ? ringPrice(m, c.item) : warePrice(m, c.item)
+  const k = c.item
+  let paid: number
+  if (shop === 'jeweler') { m.rings.splice(m.rings.indexOf(k), 1); paid = ringPrice(m, k); m.sold++ }
+  else if (shop === 'armory') { m.goods.splice(m.goods.indexOf(k), 1); paid = warePrice(m, k); m.st.gearSold++ }
+  else if (shop === 'farm') { m.crops[k] -= BASKET; paid = CROPS[k].price * BASKET; m.st.cropsSold += BASKET }
+  else { m.meat--; paid = MEAT_PRICE; m.st.meatSold++ }
   earn(m, paid)
-  if (ring) m.sold++; else m.st.gearSold++
   return paid
 }
 

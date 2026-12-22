@@ -66,7 +66,7 @@ export const METAL_RGB: RGB[] = [[255, 200, 74], [150, 192, 232], [70, 232, 146]
 export const RING_RGB: RGB[] = [GEM_RGB[0], GEM_RGB[1], GEM_RGB[2], GEM_RGB[3], [255, 150, 90], [224, 240, 255]]
 
 export function buildAtlas() {
-  const { c, g } = canvas(512, 512)
+  const { c, g } = canvas(512, 1024)
   const r = rng(7)
   const s: Record<string, Spr> = {}
   let cx = 1, cy = 1, row = 0
@@ -400,6 +400,7 @@ export function buildAtlas() {
     9: '.##.|#..#|#..#|.###|...#|..#.|.#..', '.': '.|.|.|.|.|.|#', K: '#..#|#..#|#.#.|##..|#.#.|#..#|#..#', M: '#...#|##.##|#.#.#|#.#.#|#...#|#...#|#...#',
     B: '###.|#..#|#..#|###.|#..#|#..#|###.', T: '#####|..#..|..#..|..#..|..#..|..#..|..#..',
     ore: '...###...|.##...##.|#...#...#|#..#....#|#...##..#|.#.....#.|..#####..', bar: '........|..#####.|.#.....#|.#######|#.......#|#.......#|#########',
+    wood: '.######.|#..#...#|#..#...#|#..#...#|.######.', crop: '...#...|.#.#.#.|..###..|...#...|...#...|...#...|.#####.', meat: '.##.....|###.....|.###....|...#....|....###.|.....###|.....##.',
     gem: '.#####.|#.#.#.#|#######|.#.#.#.|.#.#.#.|..###..|...#...', gear: '.......#|......##|.....##.|#...##..|##.##...|.###....|.####...|##..#...', static: '#..#..#|.#.#.#.|..###..|#######|..###..|.#.#.#.|#..#..#',
   }
   for (const [n, art] of Object.entries(CUTS)) {
@@ -416,6 +417,151 @@ export function buildAtlas() {
     p.px(0, 0, 13, 7, [96, 92, 96]); p.px(1, 1, 12, 6, [196, 192, 188]); p.px(1, 1, 11, 5, lit ? [52, 54, 58] : [134, 130, 130])
     for (const x of [2, 5, 8]) if (lit) p.glow(x, 3, 2, 1, [58, 150, 88]); else p.px(x, 3, 2, 1, [58, 54, 58])
   })
+  // ---- the land left of the drill
+  const SAP: RGB = [190, 255, 90], BLU: RGB = [120, 150, 255], RED: RGB = [255, 70, 84], BARK: RGB = [94, 80, 92], WOODY: RGB = [150, 116, 96]
+  // Forester: a leaning concrete lodge, open at the front for the logs, a neon tree on the roof.
+  add('forester', 64, 70, (p) => {
+    p.block(4, 30, 56, 40, [126, 126, 118]); p.block(0, 21, 64, 11, [164, 166, 158], 0); p.px(4, 32, 56, 2, INK)
+    p.px(8, 39, 27, 31, INK); p.px(9, 40, 25, 30, [44, 46, 46]); for (let j = 0; j < 30; j += 6) p.px(9, 40 + j, 25, 1, [44, 46, 46], 0.65)
+    p.px(8, 38, 27, 2, STEEL, 1.1); p.hazard(40, 63, 17, 2)
+    p.px(3, 23, 21, 6, INK); p.px(4, 24, 19, 4, [40, 48, 36])
+    p.px(43, 17, 3, 5, INK)
+    for (const [x, y, w, h] of [[42, 6, 5, 14], [34, 0, 21, 5], [31, 4, 27, 6], [36, 9, 17, 4]]) p.px(x, y, w, h, INK)
+    neon(p, WOODY, 44, 18, 44, 8); neon(p, WOODY, 44, 13, 39, 9); neon(p, WOODY, 44, 11, 50, 7)
+    neon(p, SAP, 39, 10, 33, 8, 34, 3, 41, 1, 48, 1, 55, 3, 56, 8, 50, 10); neon(p, SAP, 39, 5, 42, 5); neon(p, SAP, 47, 4, 50, 4)
+  })
+  // Farm: a glasshouse with lit panes and a silo, the stand on the left.
+  add('farm', 72, 64, (p) => {
+    p.block(54, 6, 17, 58, [134, 136, 146], 8); p.block(51, 2, 21, 7, CONC, 0); p.px(57, 13, 11, 14, INK); p.glow(58, 14, 9, 1, BLU)
+    p.block(2, 30, 54, 34, [130, 132, 140]); p.block(0, 25, 58, 8, [164, 166, 172], 0)
+    // glass roof
+    for (let j = 0; j < 14; j++) { const w = 26 + j * 2; p.px(29 - (w >> 1), 11 + j, w, 1, INK); if (j) p.px(30 - (w >> 1), 11 + j, w - 2, 1, [56, 74, 96], 0.8 + j * 0.03) }
+    for (const x of [15, 22, 29, 36, 43]) p.line(29 + Math.round((x - 29) * 0.62), 12, x, 24, 1, STEEL, 0.9)
+    neon(p, BLU, 17, 11, 41, 11); for (const [x, c] of [[19, 0], [26, 2], [33, 0], [40, 2]] as const) p.glow(x, 20, 2, 2, GEM_RGB[c])
+    p.px(5, 37, 27, 14, INK); p.px(6, 38, 25, 13, [48, 50, 64]); p.glow(6, 37, 25, 1, [200, 214, 255])
+    p.block(3, 50, 31, 14, [116, 116, 126], 0); p.px(3, 48, 31, 3, INK); p.px(4, 48, 29, 2, [168, 160, 156]); p.hazard(5, 60, 27, 2)
+    p.px(3, 26, 21, 6, INK); p.px(4, 27, 19, 4, [38, 42, 54])
+  })
+  // Slaughterer: a windowless block with a cold counter on the left and the work room on the right.
+  add('butcher', 88, 74, (p) => {
+    p.block(4, 27, 80, 47, [128, 122, 126]); p.block(0, 18, 88, 11, [164, 158, 160], 0); p.px(4, 29, 80, 2, INK)
+    p.block(8, 6, 13, 13, [120, 116, 120], 0); p.px(10, 9, 9, 1, INK); p.px(10, 12, 9, 1, INK)
+    p.px(7, 35, 27, 21, INK); p.px(8, 36, 25, 20, [54, 48, 62]); p.glow(8, 36, 25, 1, [255, 214, 222]); p.px(8, 40, 25, 1, STEEL)
+    p.block(5, 56, 31, 18, [118, 112, 118], 0); p.px(5, 54, 31, 3, INK); p.px(6, 54, 29, 2, [176, 168, 176]); p.hazard(7, 70, 27, 2)
+    p.px(55, 33, 28, 41, INK); p.px(56, 34, 26, 40, [48, 40, 46]); for (let j = 0; j < 40; j += 6) p.px(56, 34 + j, 26, 1, [48, 40, 46], 0.65)
+    p.px(56, 38, 26, 1, STEEL, 0.9); for (const x of [60, 68, 76]) p.px(x, 39, 1, 3, STEEL)
+    p.px(3, 20, 21, 6, INK); p.px(4, 21, 19, 4, [54, 36, 42])
+    // sign: a broad blade
+    for (const x of [48, 66]) p.px(x, 13, 3, 6, INK)
+    for (let j = 0; j < 15; j++) p.px(43, j, 33 - (j > 10 ? (j - 10) * 2 : 0), 1, INK); p.px(29, 1, 15, 6, INK)
+    neon(p, RED, 44, 1, 74, 1, 74, 9, 70, 13, 44, 13, 44, 1); neon(p, BLU, 48, 10, 68, 10); neon(p, RED, 30, 2, 42, 2); neon(p, RED, 30, 5, 42, 5); p.glow(70, 4, 2, 2, [255, 190, 196])
+  })
+  // sap trees: three shapes in three ages, twisted trunks with lit sap in the bark and lanterns at the tips
+  for (let v = 0; v < 3; v++) [[16, 22], [28, 40], [42, 66]].forEach(([w, h], a) => {
+    const n = `sap${v}${a}`
+    add(n, w, h, (p) => {
+      const q = rng(71 + v * 17), tips: [number, number, number][] = [], T = w / 42
+      const dot = (x: number, y: number, c: RGB | null, k = 1) => { x = Math.round(x); y = Math.round(y); if (x < 1 || y < 1 || x > w - 2 || y > h - 1) return; if (c) p.px(x, y, 1, 1, c, k); else p.glow(x, y, 1, 1, SAP) }
+      // a branch heads for its own direction and wobbles around it, so it never curls back
+      const br = (x: number, y: number, an: number, l: number, t: number, deep: number) => {
+        const ph = q() * 6
+        for (let i = 0; i < l; i++) {
+          const A = an + Math.sin(i * 0.22 / T + ph) * (deep ? 0.35 : 0.22)
+          x += Math.cos(A); y += Math.sin(A)
+          const W = Math.max(1, Math.round(t * (1 - (i / l) * 0.45)))
+          for (let j = 0; j < W; j++) dot(x - W / 2 + j, y, BARK, j === 0 ? 1.45 : j === W - 1 && W > 2 ? 0.62 : 0.9)
+          if (W > 2 && i % 6 < 3) dot(x, y, null)
+        }
+        if (deep < 2) { const n = deep ? 2 : 3; for (let i = 0; i < n; i++) br(x, y, -1.57 + (i - (n - 1) / 2) * (deep ? 0.8 : 0.95) + (an + 1.57) * 0.6, l * (deep ? 0.62 : 0.5), t * 0.55, deep + 1) }
+        else tips.push([x, y, q()])
+      }
+      br(w / 2, h, -1.57 + (v - 1) * 0.1, h * 0.42, 5.6 * T, 0)
+      // flat clouds of leaves over the tips, with sap dripping underneath
+      const R = 6.5 * T, leaf = (x: number, y: number) => tips.some(([X, Y]) => ((x - X) / (R * 1.25)) ** 2 + ((y - Y) / (R * 0.62)) ** 2 < 1 + Math.sin(x * 1.7 + y) * 0.2)
+      for (let y = 1; y < h; y++) for (let x = 1; x < w - 1; x++) if (leaf(x, y)) dot(x, y, [62, 92, 66], !leaf(x, y - 1) ? 1.6 : !leaf(x, y + 1) ? 0.55 : 0.85 + r() * 0.3)
+      if (a) for (const [x, y, k] of tips) { const X = Math.max(3, Math.min(w - 4, x + (k - 0.5) * R)); for (let j = 0; j < 1 + a; j++) dot(X, y + R * 0.6 + j, null); if (k > 0.4) dot(X - 3, y - 1, null) }
+    })
+    outline(n)
+  })
+  add('stump', 14, 8, (p) => { p.block(3, 2, 8, 6, BARK, 0); p.px(4, 2, 6, 2, WOODY, 1.2); p.glow(6, 2, 2, 1, SAP); p.px(1, 6, 12, 2, INK); p.px(2, 6, 10, 1, BARK) })
+  // Crops: a trough, then three kinds in three ages.
+  add('bed', 20, 7, (p) => { p.block(0, 1, 20, 6, [124, 122, 126], 0); p.px(2, 0, 16, 3, INK); p.px(2, 1, 16, 1, [84, 62, 56]); for (const x of [4, 9, 14]) p.px(x, 0, 2, 1, [96, 72, 62]) })
+  const STEM: RGB = [92, 122, 96], ORB = (p: Pen, x: number, y: number, R: number, c: RGB) => { for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) if (Math.hypot(i, j) < R + 0.4) { if (i + j < 0 && Math.hypot(i, j) > R - 1.2) p.glow(x + i, y + j, 1, 1, c); else p.px(x + i, y + j, 1, 1, c, i + j > 1 ? 0.42 : 0.7) } }
+  for (let a = 0; a < 3; a++) {
+    add('crop0' + a, 18, 22, (p) => { // capped glowers
+      for (const [x, h, w] of ([[[8, 4, 1]], [[5, 6, 2], [11, 8, 2]], [[4, 9, 3], [13, 11, 3], [9, 15, 4]]] as [number, number, number][][])[a]) { p.px(x, 21 - h, 1, h, [196, 204, 210], 0.9); for (let j = 0; j < w; j++) p.glow(x - j - (a ? 1 : 0), 20 - h - w + j + 1, j * 2 + (a ? 3 : 1), 1, j ? GEM_RGB[0] : [200, 248, 255]) }
+    })
+    add('crop1' + a, 18, 22, (p) => { // bent stalks with a lantern each
+      for (const [x, h, d] of ([[[8, 5, 1]], [[6, 10, -1], [11, 9, 1]], [[8, 18, -1], [10, 15, 1]]] as [number, number, number][][])[a]) { p.px(x, 21 - h, 1, h, STEM); for (let i = 1; i < 2 + a * 1.5; i++) p.px(x + d * i, 21 - h, 1, 1, STEM, 1.3); if (a) { const X = x + d * (a === 2 ? 4 : 2), Y = 22 - h; ORB(p, X, Y + a + 1, a, [255, 128, 96]) } p.px(x - d, 24 - h, 1, 1, STEM, 1.5) }
+    })
+    add('crop2' + a, 18, 22, (p) => { // a dark melon floating on tendrils
+      const R = [1, 3, 5][a], y = [16, 13, 8][a]
+      for (const d of [-1, 1]) for (let j = y + R; j < 21; j++) p.px(Math.round(8 + d * (1 + Math.sin((j - y) * 0.6 + d) * (1 + a))), j, 1, 1, [104, 88, 128], 1.1)
+      ORB(p, 8, y, R, GEM_RGB[3]); if (a === 2) { p.glow(5, 8, 7, 1, [214, 184, 255]); p.glow(8, 5, 1, 7, [214, 184, 255]) }
+    })
+    for (const k of [0, 1, 2]) outline(`crop${k}${a}`)
+  }
+  // things you hold: seen in the menus and carried about
+  const ICONS: Record<string, (p: Pen) => void> = {
+    log: (p) => { p.line(3, 10, 9, 4, 4, BARK); p.line(3, 10, 9, 4, 1, BARK, 1.5); for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) if (Math.hypot(i - 2, j - 2) < 2.6) p.px(9 + i, 3 + j, 1, 1, WOODY, 1.15); p.glow(11, 5, 1, 1, SAP); p.glow(5, 9, 1, 1, SAP) },
+    icrop0: (p) => { p.px(7, 8, 2, 6, [196, 204, 210]); for (let j = 0; j < 5; j++) p.glow(7 - j, 3 + j, 2 + j * 2, 1, j ? GEM_RGB[0] : [200, 248, 255]) },
+    icrop1: (p) => { p.px(8, 2, 1, 3, STEM); p.px(9, 2, 3, 1, STEM, 1.3); ORB(p, 8, 9, 4, [255, 128, 96]); p.glow(7, 8, 2, 3, [255, 214, 170]) },
+    icrop2: (p) => { ORB(p, 8, 8, 5, GEM_RGB[3]); p.glow(5, 8, 7, 1, [214, 184, 255]); p.glow(8, 5, 1, 7, [214, 184, 255]) },
+    meat: (p) => { shape(p, [176, 74, 96], (x, y) => Math.abs(x - 8) < 6 - Math.abs(y - 8) * 0.4 && Math.abs(y - 8) < 4.6, 16, 15); p.px(4, 8, 8, 1, [236, 176, 186]); p.px(5, 6, 5, 1, [236, 176, 186]); p.glow(11, 9, 1, 2, RED) },
+    hide: (p) => { shape(p, [150, 124, 142], (x, y) => (Math.abs(x - 8) < 4.2 && y > 2 && y < 14) || (Math.abs(x - 8) < 6.6 && (Math.abs(y - 4) < 1.6 || Math.abs(y - 12) < 1.6)), 16, 15); p.glow(8, 5, 1, 1, RED); p.glow(8, 8, 1, 1, RED); p.glow(8, 11, 1, 1, RED) },
+    bone: (p) => { p.line(5, 10, 10, 5, 2, [226, 222, 210]); for (const [x, y] of [[3, 9], [5, 12], [9, 3], [12, 5]]) { p.px(x, y, 3, 3, [226, 222, 210], 1.05); p.px(x + 2, y + 2, 1, 1, [226, 222, 210], 0.7) } },
+  }
+  for (const [n, draw] of Object.entries(ICONS)) { add(n, 16, 16, draw); outline(n) }
+  add('billet', 9, 4, (p) => { p.px(0, 0, 9, 4, INK); p.px(1, 1, 6, 2, BARK); p.px(1, 1, 6, 1, BARK, 1.4); p.px(7, 1, 1, 2, WOODY, 1.3) })
+  add('cube', 7, 6, (p) => { p.px(0, 0, 7, 6, INK); p.px(1, 1, 5, 4, [176, 74, 96]); p.px(1, 1, 5, 1, [236, 160, 176]); p.px(2, 3, 3, 1, [220, 130, 148]) })
+  // cuts wood: a tall tripod with a saw disc for a head
+  creature('cutter', (p, d, up) => {
+    leg(p, [112, 118, 96], 8, 12, d - 2); leg(p, [112, 118, 96], 8, 12, 3 - d); leg(p, [112, 118, 96], 8, 13, -d, 0.7)
+    shape(p, [112, 118, 96], (x, y) => Math.abs(x - 8) + Math.abs(y + up - 12) < 4.4)
+    for (let y = 0; y < 13; y++) for (let x = 5; x < 17; x++) { const D = Math.hypot(x - 11, y + up - 6), A = Math.atan2(y + up - 6, x - 11); if (D < 4.2 + (Math.floor(A * 2.6 + d + 20) % 2)) p.px(x, y, 1, 1, STEEL, D > 3.4 ? 1.7 : 1.1) }
+    p.glow(10, 5 - up, 2, 2, SAP)
+  })
+  // tends the plots: a floating pot with long thin arms
+  creature('farmer', (p, d, up) => {
+    const c: RGB = [98, 112, 168]
+    p.line(4, 12 - up, 2, 19 + Math.sign(d), 1, c, 0.8); p.line(13, 12 - up, 15, 19 - Math.sign(d), 1, c, 1.2)
+    shape(p, c, (x, y) => { const v = y + up; return (v > 7 && v < 17 && Math.abs(x - 8) < 5.6 - Math.max(0, v - 12) * 0.8) || (v === 7 && Math.abs(x - 8) < 6.4) })
+    p.px(8, 3 - up, 1, 4, STEM); p.px(6, 4 - up, 2, 1, STEM, 1.4); p.px(9, 3 - up, 2, 1, STEM, 1.4); p.glow(8, 2 - up, 1, 1, BLU)
+    p.glow(6, 11 - up, 2, 2, [210, 222, 255]); p.glow(11, 11 - up, 2, 2, [210, 222, 255])
+  })
+  // works at the block: a tall split slab, two loose blades hanging beside it
+  creature('carver', (p, d, up) => {
+    shape(p, [104, 72, 88], (x, y) => { const v = y + up; return v > 2 && v < 21 && ((x > 3 && x < 8 && v > 4) || (x > 8 && x < 13)) })
+    p.glow(8, 6 - up, 1, 11, RED); p.glow(10, 7 - up, 1, 3, [255, 190, 196])
+    const q = Math.sign(d); p.px(14, 8 + q - up, 2, 7, STEEL, 1.5); p.px(1, 11 - q - up, 2, 6, STEEL, 1.3)
+  })
+  // the beasts: a shaggy dome on many short legs, a row of lights along its back
+  for (const [n, w, h] of [['calf', 15, 11], ['beast', 25, 18]] as const) for (let f = 0; f < 2; f++) {
+    add(n + f, w, h, (p) => {
+      const cx = (w - 1) / 2, H = h - 5
+      for (let i = 0; i < 5; i++) { const x = 3 + Math.round((i * (w - 7)) / 4); p.px(x + ((i + f) % 2), H, 1, h - H - 1, [96, 74, 92], i % 2 ? 0.8 : 1.2) }
+      shape(p, [132, 100, 122], (x, y) => ((x - cx) / (cx - 1)) ** 2 + ((y - H) / (H - 1.5)) ** 2 < 1 + Math.sin(x * 2.1) * 0.12 && y <= H + (x % 3 ? 1 : 0), w - 1, h - 1)
+      p.px(w - 6, H - 3, 4, 3, INK); p.glow(w - 5, H - 2, 1, 1, [255, 214, 170]); p.glow(w - 3, H - 2, 1, 1, [255, 214, 170])
+      for (let i = 0; i < (n === 'beast' ? 4 : 2); i++) p.glow(Math.round(4 + i * 3.6), Math.round(H * (0.62 - Math.sin((i + 1) * 0.7) * 0.3)), 1, 1, RED)
+    })
+    outline(n + f)
+  }
+  add('slabtable', 21, 9, (p) => { p.px(0, 0, 21, 4, INK); p.px(1, 0, 19, 2, [176, 168, 176]); p.glow(3, 3, 15, 1, RED); p.px(3, 4, 4, 5, INK); p.px(14, 4, 4, 5, INK); p.px(4, 4, 2, 5, STEEL, 0.8); p.px(15, 4, 2, 5, STEEL, 0.8) })
+  add('fence', 20, 14, (p) => { p.block(0, 1, 4, 13, CONC, 0); p.px(4, 4, 16, 2, INK); p.px(4, 4, 16, 1, STEEL, 1.1); p.px(4, 9, 16, 2, INK); p.px(4, 9, 16, 1, STEEL, 0.9) })
+  // goods from wood, and armour from hide and bone
+  const wooden: ((p: Pen) => void)[] = [
+    (p) => { diag(p, (a, c) => (a > -11 && Math.abs(c) < 1 + Math.max(0, a + 2) * 0.32 && a < 9.5 ? WOODY : null)); for (const [x, y] of [[9, 6], [13, 3], [12, 11], [16, 8], [15, 5]]) p.px(x, y, 2, 1, [226, 222, 210], 1.05); p.glow(12, 7, 2, 1, SAP); p.glow(10, 9, 1, 1, SAP) },
+    (p) => { arc(p, 5, 14, 12.5, 262, 368, 3, WOODY, null); for (let i = 0; i < 13; i++) p.glow(4 + i, 2 + i, 1, 1, SAP); p.line(3, 16, 13, 6, 1, STEEL, 1.4); p.px(13, 5, 2, 2, STEEL, 1.7) },
+    (p) => { p.line(2, 18, 11, 9, 2, BARK); p.line(2, 18, 11, 9, 1, BARK, 1.5); arc(p, 13, 6, 5.6, 120, 420, 2.4, WOODY, null); ORB(p, 13, 6, 2, GEM_RGB[2]); p.glow(7, 13, 1, 1, SAP) },
+  ]
+  wooden.forEach((draw, k) => { add('ware' + (6 + k), 20, 20, draw); outline('ware' + (6 + k)) })
+  const BONE: RGB = [220, 214, 200], HIDE: RGB = [126, 96, 116]
+  const armour: ((p: Pen) => void)[] = [
+    (p) => { shape(p, BONE, (x, y) => { const a = Math.abs(x - 9.5); return (y > 3 && y < 12 && a < 6.6) || (y >= 12 && y < 18 && a < 6.6 - (y - 11) * 0.8) || (y < 8 && a > 4.4 && a < 7.4 - (7 - y) * 0.3 && y > 0) }, 19, 19); p.px(5, 8, 4, 3, INK); p.px(11, 8, 4, 3, INK); p.glow(6, 9, 2, 1, RED); p.glow(12, 9, 2, 1, RED); p.px(9, 12, 2, 3, BONE, 0.45) },
+    (p) => { shape(p, HIDE, (x, y) => { const a = Math.abs(x - 9.5); return (y > 2 && y < 18 && a < 4.6 + (y > 12 ? (y - 12) * 0.35 : 0)) || (y > 2 && y < 11 && a < 8.4 - (y - 3) * 0.1 && a > 5.2) }, 19, 19); p.px(8, 2, 4, 3, INK); for (const y of [6, 9, 12]) { p.px(6, y, 3, 1, BONE); p.px(11, y, 3, 1, BONE) } p.glow(9, 5, 2, 11, GEM_RGB[2]); p.px(2, 3, 4, 2, BONE, 0.95); p.px(14, 3, 4, 2, BONE, 0.8) },
+    (p) => { for (const o of [0, 8]) { shape(p, HIDE, (x, y) => (x > 2 + o && x < 7 + o && y > 3 && y < 17) || (x > 2 + o && x < 10 + o && y > 12 && y < 17), 19, 18); p.px(3 + o, 6, 4, 1, BONE); p.px(3 + o, 9, 4, 1, BONE); p.glow(3 + o, 16, 6, 1, YEL) } },
+  ]
+  armour.forEach((draw, k) => { add('gear' + (6 + k), 20, 20, draw); outline('gear' + (6 + k)) })
   const PALE: RGB = [232, 244, 255]
   add('static', 9, 9, (p) => { for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) { const d = Math.abs(x - 4) + Math.abs(y - 4) * 0.9; if (d < 3.4) { if (r() < 0.72) p.glow(x, y, 1, 1, PALE); else p.px(x, y, 1, 1, [70, 76, 98]) } else if (d < 4.6) p.px(x, y, 1, 1, INK) } })
   add('staticicon', 14, 13, (p) => {

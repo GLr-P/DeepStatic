@@ -84,10 +84,10 @@ describe('mine', () => {
     expect(again.up).toEqual(m.up)
   })
   it('every upgrade makes its number better', () => {
-    const read = (m: M.Mine) => [M.perSec(m), M.perTap(m), M.gemSpeed(m), M.staticChance(m), -M.smeltSec(m), -M.barOre(m), M.maxBars(m), M.ringPrice(m), -M.craftSec(m), M.maxRings(m), -M.gearSec(m), M.warePrice(m, 0), M.maxGoods(m)]
+    const read = (m: M.Mine) => [M.perSec(m), M.perTap(m), M.gemSpeed(m), M.staticChance(m), -M.smeltSec(m), -M.barOre(m), M.maxBars(m), M.ringPrice(m), -M.craftSec(m), M.maxRings(m), -M.gearSec(m), M.warePrice(m, 0), M.maxGoods(m), -M.chopSec(m), -M.growSec(m), M.maxWood(m), -M.ripeSec(m, 0), M.cropGet(m, 0), M.maxCrops(m), M.maxPen(m), -M.carveSec(m), M.maxMeat(m)]
     M.UPGRADES.forEach((u, i) => {
       const m = M.newMine(), before = read(m)
-      m.forge = m.jeweler = m.armory = true
+      for (const b of M.BUILDINGS) m[b] = true
       m.money = 1e6
       expect(M.buyUpgrade(m, u.id)).toBe(true)
       expect(read(m)[i]).toBeGreaterThan(before[i])
@@ -105,7 +105,7 @@ describe('mine', () => {
     const m = M.newMine()
     expect(M.build(m, 'forge')).toBe(false)
     m.gems = 13
-    m.seen = { forge: true, jeweler: true, armory: true }
+    Object.assign(m.seen, { forge: true, jeweler: true, armory: true })
     m.bars[0] = 5
     expect(M.build(m, 'forge') && M.build(m, 'jeweler')).toBe(true)
     expect(M.build(m, 'forge')).toBe(false)
@@ -123,7 +123,7 @@ describe('mine', () => {
   it('stops when shelves are full and never overspends', () => {
     const m = M.newMine()
     m.gems = 100
-    m.seen = { forge: true, jeweler: true, armory: true }
+    Object.assign(m.seen, { forge: true, jeweler: true, armory: true })
     m.bars[0] = 5
     M.build(m, 'forge'); M.build(m, 'jeweler')
     run(m, 900)
@@ -166,7 +166,7 @@ describe('mine', () => {
   it('keeps the shops, and a bar being carried, through a save', () => {
     const m = M.newMine()
     m.gems = 20
-    m.seen = { forge: true, jeweler: true, armory: true }
+    Object.assign(m.seen, { forge: true, jeweler: true, armory: true })
     m.bars[0] = 5
     M.build(m, 'forge'); M.build(m, 'jeweler')
     m.bars[0] = 1
@@ -329,6 +329,104 @@ describe('mine', () => {
     expect(seen).toEqual(['forge', 'jeweler', 'armory'])
     m.money = 0
     expect(M.offered(M.loadMine(JSON.parse(JSON.stringify(m))), 'armory')).toBe(true)
+  })
+  it('unlocks the forester, farm and slaughterer one after another, paid partly in wood', () => {
+    const m = M.newMine()
+    m.forge = m.jeweler = m.armory = true
+    m.wareOn = false
+    m.gems = 50; m.bars[0] = 5
+    m.st.gearSold = 5
+    run(m, 1)
+    expect([m.seen.forester, m.seen.farm]).toEqual([true, false])
+    m.bars[0] = 5 // the runner may have taken one
+    expect(M.build(m, 'forester')).toBe(true)
+    run(m, 150)
+    expect(m.seen.farm).toBe(true)
+    m.bars[0] = 5; m.wood = 9
+    expect(M.build(m, 'farm')).toBe(false)
+    m.wood = 12
+    expect(M.build(m, 'farm')).toBe(true)
+    expect(m.wood).toBe(2)
+    m.st.crops = 20
+    run(m, 1)
+    expect(m.seen.butcher).toBe(true)
+  })
+  it('grows trees and fells them by hand or by the woodcutter, up to the room there is', () => {
+    const m = M.newMine()
+    expect(M.tapTree(m, 0)).toBeNull()
+    m.forester = true
+    for (let i = 0; i < M.TAPS_PER_TREE; i++) expect(m.wood + (M.tapTree(m, 0) ? 0 : 99)).toBe(0)
+    expect([m.wood, m.trees[0].grow]).toEqual([2, 0])
+    expect(M.tapTree(m, 0)).toBeNull() // still growing
+    run(m, 400)
+    expect(m.wood).toBe(M.maxWood(m))
+    expect(M.tapTree(m, 0)).toBeNull()
+  })
+  it('burns one wood for each ingot to smelt it faster', () => {
+    const m = M.newMine()
+    m.forge = true; m.fuelOn = true; m.wood = 1; m.ore[0] = 100
+    run(m, M.SMELT_SEC * M.FUEL + 0.2)
+    expect([m.bars[0], m.wood]).toEqual([1, 0])
+    run(m, M.SMELT_SEC * M.FUEL + 0.2)
+    expect(m.bars[0]).toBe(1) // out of wood: back to the usual time
+    run(m, 4)
+    expect(m.bars[0]).toBe(2)
+  })
+  it('grows, sells and keeps crops', () => {
+    const m = M.newMine()
+    m.farm = true; m.cropSell = false; m.sow = 1
+    expect(M.reap(m, 0)).toBeNull()
+    run(m, 15.2)
+    expect(M.reap(m, 3)).toMatchObject([{ k: 0, n: 2 }])
+    expect(m.plots[3].k).toBe(1) // the chosen crop goes in next
+    run(m, 600)
+    expect(m.crops[1]).toBe(M.maxCrops(m))
+    m.crops = [5, 0, 0]; m.plots.forEach((p) => { p.t = -1e6 })
+    m.cropSell = true
+    run(m, 60)
+    expect([m.crops[0], m.money]).toEqual([0, 5 * M.CROPS[0].price])
+    m.butcher = true
+    m.crops = [14, 0, 0]
+    expect(M.baskets(m)).toEqual([]) // the beasts' share stays
+  })
+  it('feeds beasts and turns them into meat, hide and bone', () => {
+    const m = M.newMine()
+    m.butcher = true; m.meatSell = false
+    run(m, 60)
+    expect([m.pen.length, m.meat]).toEqual([2, 0]) // nothing to eat
+    m.crops = [0, 0, 20]
+    run(m, 60)
+    expect(m.meat).toBeGreaterThanOrEqual(3)
+    expect(m.hide).toBe((m.meat / 3) * 2)
+    run(m, 600)
+    m.crops = [0, 0, 20]
+    run(m, 600)
+    expect(m.meat).toBe(M.maxMeat(m))
+    m.meatSell = true
+    run(m, 40)
+    expect(m.money).toBeGreaterThanOrEqual(M.MEAT_PRICE)
+    const a = M.loadMine(JSON.parse(JSON.stringify(m)))
+    expect([a.butcher, a.meat, a.hide, a.pen.length]).toEqual([true, m.meat, m.hide, m.pen.length])
+  })
+  it('sends a customer home when what they came for is gone', () => {
+    const m = M.newMine()
+    m.butcher = true; m.meat = 1
+    run(m, 5)
+    expect(m.customers.length).toBe(1)
+    m.meat = 0
+    run(m, 30)
+    expect([m.customers.length, m.money]).toEqual([0, 0])
+  })
+  it('makes armour from hide and bone', () => {
+    const m = M.newMine()
+    m.armory = true; m.wareOn = false
+    m.bars = [5, 5, 5, 5]; m.hide = 14; m.bone = 3
+    expect(M.gearState(m, M.ARMOUR + 1)).toBe('need')
+    m.bone = 4
+    expect(M.makeGear(m, M.ARMOUR + 1)).toBe(true)
+    expect([m.hide, m.bone]).toEqual([0, 0])
+    run(m, 22)
+    expect(m.own[M.ARMOUR + 1]).toBe(1)
   })
   it('caps time away and survives bad saves', () => {
     const m = M.newMine()
