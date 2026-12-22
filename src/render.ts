@@ -14,22 +14,24 @@ interface Target { tex: WebGLTexture; fb: WebGLFramebuffer; w: number; h: number
 
 /** Height of the ground at x (same formula as in the terrain shader). */
 export function groundY(x: number) {
-  const t = Math.min(1, Math.max(0, x < 0 ? (-x - 760) / 140 : (x - 570) / 170)), a = t * t * (3 - 2 * t)
+  const t = Math.min(1, Math.max(0, x < 0 ? (-x - 915) / 80 : (x - 570) / 170)), a = t * t * (3 - 2 * t)
   return Math.floor(a * (-14 * Math.sin(x * 0.011 + 1) - 9 * Math.sin(x * 0.027 + 2.3) - 3 * Math.sin(x * 0.071)))
 }
 /** Where each building stands: left edge and size (world pixels). */
-export const TAG = { drill: { x: 0, y: -141 }, forge: { x: 165, y: -82 }, jeweler: { x: 276, y: -76 }, armory: { x: 456, y: -86 }, forester: { x: -146, y: -76 }, farm: { x: -412, y: -70 }, butcher: { x: -630, y: -80 } }
+export const TAG = { drill: { x: 0, y: -141 }, forge: { x: 165, y: -92 }, jeweler: { x: 276, y: -92 }, armory: { x: 456, y: -98 }, forester: { x: -166, y: -96 }, farm: { x: -484, y: -86 }, butcher: { x: -766, y: -100 } }
 /** Where each count is scraped into its building, and the little menu plate beside it. */
-export const MARK = { drill: { x: -84, y: -20, bx: -50, by: -27 }, forge: { x: 130, y: -37, bx: 189, by: -46 }, jeweler: { x: 261, y: -47, bx: 304, by: -47 }, armory: { x: 437, y: -59, bx: 490, by: -59 }, forester: { x: -140, y: -32, bx: -139, by: -21 }, farm: { x: -412, y: -28, bx: -412, by: -17 }, butcher: { x: -637, y: -38, bx: -636, by: -27 } }
-export const PLACE = { forge: { x: 126, w: 78, h: 134 }, jeweler: { x: 232, w: 88, h: 118 }, armory: { x: 404, w: 104, h: 100 }, forester: { x: -178, w: 64, h: 120 }, farm: { x: -448, w: 72, h: 104 }, butcher: { x: -674, w: 88, h: 96 } }
+export const PLACE = { forge: { x: 126, w: 78, h: 134 }, jeweler: { x: 232, w: 88, h: 130 }, armory: { x: 404, w: 104, h: 112 }, forester: { x: -214, w: 96, h: 124 }, farm: { x: -520, w: 92, h: 106 }, butcher: { x: -818, w: 104, h: 112 } }
+/** Where each building's panel hangs (from its left edge, and its top above the ground): gauge, lamps, count and menu plate. */
+const PANEL: Record<M.Building, [number, number]> = { forge: [34, -57], jeweler: [40, -57], armory: [8, -69], forester: [56, -56], farm: [14, -50], butcher: [36, -60] }
+export const MARK = { drill: { x: -84, y: -20, bx: -50, by: -27 }, ...Object.fromEntries((Object.entries(PANEL) as [M.Building, [number, number]][]).map(([b, [X, Y]]) => [b, { x: PLACE[b].x + X + 3, y: Y + 11, bx: PLACE[b].x + X + 26, by: Y + 12 }])) } as Record<M.Place, { x: number; y: number; bx: number; by: number }>
 /** The buildings left of the drill, going outward, and the stretch each one covers. */
-const WEST: [M.Building, number, number][] = [['forester', -278, -104], ['farm', -500, -282], ['butcher', -728, -506]]
+const WEST: [M.Building, number, number][] = [['forester', -318, -104], ['farm', -592, -316], ['butcher', -894, -606]]
 /** Each building's neon. */
 const NEON = { drill: [0.26, 0.86, 1], forge: [1, 0.42, 0.12], jeweler: [1, 0.26, 0.78], armory: [0.24, 1, 0.6], violet: [0.55, 0.36, 1], forester: [0.6, 1, 0.24], farm: [0.38, 0.52, 1], butcher: [1, 0.2, 0.26] }
 const METAL = METAL_RGB.map((c) => c.map((v) => v / 255))
 const GEM = GEM_RGB.map((c) => c.map((v) => v / 255))
 /** Where each building's level mast stands: on the roofline. */
-const MAST: Record<M.Place, [number, number]> = { drill: [-84, -41], forge: [PLACE.forge.x + 75, -50], jeweler: [PLACE.jeweler.x + 70, -99], armory: [PLACE.armory.x + 61, -100], forester: [PLACE.forester.x + 60, -56], farm: [PLACE.farm.x + 46, -55], butcher: [PLACE.butcher.x + 82, -56] }
+const MAST: Record<M.Place, [number, number]> = { drill: [-84, -41], forge: [PLACE.forge.x + 75, -62], jeweler: [PLACE.jeweler.x + 66, -110], armory: [PLACE.armory.x + 61, -112], forester: [PLACE.forester.x + 77, -123], farm: [PLACE.farm.x + 56, -52], butcher: [PLACE.butcher.x + 72, -63] }
 const rand = (a: number, b: number) => a + Math.random() * (b - a)
 
 export class Renderer {
@@ -205,20 +207,20 @@ export class Renderer {
       const low = Math.max(groundY(x - q.w * 0.35), groundY(x), groundY(x + q.w * 0.35))
       this.props.push({ s, x: Math.round(x - q.w / 2), y: low - q.h + 2, flip: r() > 0.5, until, after })
     }
-    for (const dir of [-1, 1]) for (let x = dir < 0 ? 790 : 600; x < 1010; x += 30 + r() * 54) {
+    for (const dir of [-1, 1]) for (let x = dir < 0 ? 935 : 600; x < 1010; x += 30 + r() * 54) {
       const k = r()
       put(k < 0.36 ? 'tree' + Math.floor(r() * 4) : k < 0.46 ? 'ruin0' : k < 0.56 ? 'ruin1' : k < 0.68 ? 'slab' : k < 0.94 ? 'rock' + Math.floor(r() * 3) : 'sign', x * dir)
     }
     put('rock1', 584)
     // ruins and dead trees on the left, cleared as each building's place is marked out
-    for (const [s, x] of [['sign', -112], ['tree1', -134], ['rock0', -122], ['ruin1', -186], ['tree2', -236], ['rock2', -262]] as const) put(s, x, 'forester')
-    for (const [s, x] of [['slab', -312], ['tree0', -350], ['ruin0', -410], ['rock1', -456], ['tree3', -480]] as const) put(s, x, 'farm')
-    for (const [s, x] of [['rock2', -535], ['tree2', -570], ['ruin1', -626], ['slab', -668], ['tree1', -712], ['sign', -742]] as const) put(s, x, 'butcher')
-    for (const x of [-98, 104, 218, -279, 386, -503, 572, -752, 900, -930]) put('lamp', x)
+    for (const [s, x] of [['sign', -124], ['tree1', -146], ['rock0', -134], ['ruin1', -200], ['tree2', -256], ['rock2', -296]] as const) put(s, x, 'forester')
+    for (const [s, x] of [['slab', -340], ['tree0', -380], ['ruin0', -440], ['rock1', -500], ['tree3', -560]] as const) put(s, x, 'farm')
+    for (const [s, x] of [['rock2', -640], ['tree2', -680], ['ruin1', -730], ['slab', -790], ['tree1', -840], ['sign', -870]] as const) put(s, x, 'butcher')
+    for (const x of [-106, 104, 218, 386, -600, 572, -940, 900]) put('lamp', x)
     // the town's clutter: always there by the rig, the rest once its building stands
-    for (const [s, x, after] of [['crates', 92], ['barrel', 116], ['pipes', 66], ['dish', -112], ['barrel', 208, 'forge'], ['cone', 222, 'forge'], ['pole', 362, 'jeweler'], ['bench', 376, 'jeweler'],
-      ['vending', 340, 'jeweler'], ['dumpster', 530, 'armory'], ['barrel', 548, 'armory'], ['crates', 590, 'armory'], ['pole', 616, 'armory'], ['bench', -150, 'forester'], ['barrel', -124, 'forester'],
-      ['pole', -288, 'farm'], ['crates', -392, 'farm'], ['barrel', -432, 'farm'], ['vending', -486, 'butcher'], ['dumpster', -600, 'butcher'], ['pole', -770, 'butcher'], ['cone', -744, 'butcher']] as [string, number, M.Building?][]) put(s, x, undefined, after)
+    for (const [s, x, after] of [['crates', 92], ['barrel', 116], ['pipes', 66], ['barrel', 208, 'forge'], ['cone', 222, 'forge'], ['pole', 362, 'jeweler'], ['bench', 376, 'jeweler'],
+      ['vending', 340, 'jeweler'], ['dumpster', 530, 'armory'], ['barrel', 548, 'armory'], ['crates', 590, 'armory'], ['pole', 616, 'armory'],
+      ['pole', -318, 'farm'], ['crates', -578, 'farm'], ['barrel', -588, 'farm'], ['vending', -614, 'butcher'], ['dumpster', -884, 'butcher'], ['pole', -915, 'butcher'], ['cone', -870, 'butcher']] as [string, number, M.Building?][]) put(s, x, undefined, after)
     for (let x = -1010; x < 1010; x += 5 + r() * 16) if (Math.abs(x) > 60) this.props.push({ s: 'grass' + Math.floor(r() * 3), x: Math.round(x), y: groundY(x + 4) - 6, flip: r() > 0.5 })
   }
 
@@ -264,23 +266,18 @@ export class Renderer {
   /** The shops, close up: the forge and jeweler, or the weaponsmith. */
   town(b?: M.Building) {
     const west = WEST.find((q) => q[0] === b)
-    if (west && !this.tight) { this.touched = true; this.look(...this.west); return }
     this.look(...(west ? [west[1], west[2]] as const : b === 'armory' ? [396, 578] as const : [118, this.built.jeweler ? 386 : 218] as const))
   }
   /** Frame the street between two points. */
   private look(l: number, r: number) {
-    this.want = { x: (l + r) / 2, y: 10, zoom: Math.min(this.h / 260, this.w / (r - l + 6)) }
+    this.want = { x: (l + r) / 2, y: -38, zoom: Math.min(this.h / 300, this.w / (r - l + 6)) }
     this.clamp(this.want)
   }
-  /** Everything left of the drill that has shown up, with the drill at the edge. */
-  private get west(): [number, number] { return [WEST.filter((q) => this.built[q[0]]).at(-1)?.[1] ?? -107, 60] }
-  /** True when the left side doesn't fit on screen in one piece. */
-  private get tight() { const [l, r] = this.west; return this.w / (r - l) < 1.3 }
   /** The places worth a look: drill (and shops), then on small screens each shop, then the left side. */
   nextStop() {
     const left = WEST.filter((q) => this.built[q[0]])
     const stops = [() => this.home(), ...(this.narrow ? [() => this.town(), ...(this.built.armory ? [() => this.town('armory')] : [])] : []),
-      ...(!left.length ? [] : this.tight ? left.map((q) => () => this.town(q[0])) : [() => this.look(...this.west)])]
+      ...left.map((q) => () => this.town(q[0]))]
     const now = this.want, at = stops.findIndex((go) => { go(); return Math.abs(this.want.x - now.x) < 12 && Math.abs(this.want.zoom / now.zoom - 1) < 0.1 })
     const next = (at + 1) % stops.length
     this.touched = next > 0 // so a resize keeps this view
@@ -365,6 +362,14 @@ export class Renderer {
   }
   private light(x: number, y: number, r: number, c: number[], k = 1) { this.lights.push([x, y, r, c[0] * k, c[1] * k, c[2] * k]) }
 
+  /** A building's panel: the job gauge and up to two lamps (the count and menu plate go on it in marks()). */
+  private panel(b: M.Building, k: number, c: number[], a: 'off' | 'red' | 'amber', z?: 'off' | 'red' | 'amber') {
+    const [X, Y] = PANEL[b], x = PLACE[b].x + X
+    this.spr('panel', x, Y, { em: 0.2 })
+    this.gauge(x + 3, Y + 4, 18, k, c)
+    this.lamp(x + 25, Y + 3, a)
+    if (z) this.lamp(x + 32, Y + 3, z)
+  }
   /** A slot in a wall that fills up as the work gets done. */
   private gauge(x: number, y: number, w: number, k: number, c: number[]) {
     const n = Math.round(w * Math.max(0, Math.min(1, k)))
@@ -472,7 +477,7 @@ export class Renderer {
     if (m.forge && this.risen.forge >= 1) {
       const x = PLACE.forge.x, on = m.smelt >= 0, fl = 0.85 + Math.random() * 0.3
       const hum = on ? 0.9 + 0.1 * Math.sin(t * 7) : 0.45
-      this.tube(x + 27, -48, 49, 1, NEON.forge, hum); this.tube(x, 0, 78, 1, NEON.forge, hum * 0.8)
+      this.tube(x, 0, 78, 1, NEON.forge, hum * 0.8)
       this.spr('neonflame', x + 11, -62 + (on && t % 0.5 < 0.25 ? 1 : 0), { tint: [hum, hum, hum], em: 0.6 * hum }); this.light(x + 15, -56, 34, NEON.forge, 0.5 * hum)
       this.spr('fire' + (Math.floor(t * 9) % 3), x + 38, -15 + (on ? 0 : 5), { h: on ? 11 : 6, em: on ? 0.8 : 0.4 })
       this.light(x + 43, -12, on ? 66 : 40, [1.5, 0.66, 0.2], (on ? 0.42 : 0.28) * fl)
@@ -490,15 +495,12 @@ export class Renderer {
       if (press) { this.light(x + 69, -11, 20, [1.4, 0.6, 0.2], 0.3); if (Math.random() < dt * 5) this.sparks(x + 69 + rand(-6, 6), -12, [1, 0.72, 0.3], 1) }
       m.bars.forEach((n, k) => { for (let i = 0; i < Math.min(3, n); i++) this.spr('bar' + k, x + 4 + k * 5, -12 - i * 3) })
       this.spr('crate', x + 1, -9)
-      this.gauge(x + 34, -44, 22, on ? m.smelt / M.smeltSec(m) : 0, [1, 0.6, 0.2])
-      this.spr('cutore', x + 3, -46)
-      this.lamp(x + 15, -45, on ? 'off' : m.bars[m.melt] < M.maxBars(m) ? 'red' : 'off')
-      this.lamp(x + 25, -36, m.bars[m.melt] >= M.maxBars(m) ? 'amber' : 'off')
+      this.panel('forge', on ? m.smelt / M.smeltSec(m) : 0, [1, 0.6, 0.2], on ? 'off' : m.bars[m.melt] < M.maxBars(m) ? 'red' : 'off', m.bars[m.melt] >= M.maxBars(m) ? 'amber' : 'off')
       if (on && Math.random() < dt * 4) this.part({ x: x + 15 + rand(-3, 3), y: 2 - PLACE.forge.h, vx: rand(4, 10), vy: rand(-18, -11), g: 0, life: rand(2, 3.4), puff: true, c: [0.62, 0.58, 0.6] })
     }
     if (m.jeweler && this.risen.jeweler >= 1) {
       const x = PLACE.jeweler.x, on = m.craft >= 0
-      this.tube(x + 1, -50, 34, 1, NEON.jeweler); this.tube(x + 57, -50, 30, 1, NEON.jeweler); this.tube(x, 0, 88, 1, NEON.jeweler, 0.8)
+      this.tube(x, 0, 88, 1, NEON.jeweler, 0.8)
       this.tube(x + 7, -34, 1, 32, NEON.violet, 0.7); this.tube(x + 82, -34, 1, 32, NEON.violet, 0.7)
       this.spr('gemmer' + (t % 1.2 < 0.6 ? 2 : 0), x + 47, -31 + (on ? Math.round(Math.sin(t * 9)) : 0))
       this.spr('counter', x + 30, -13)
@@ -507,20 +509,17 @@ export class Renderer {
       if (on) { this.spr('crucible', x + 63, -19, { em: 0.7 }); this.light(x + 67, -18, 34, [1.5, 0.8, 0.3], 0.8 + Math.random() * 0.3); if (Math.random() < dt * 9) this.sparks(x + 67, -19, [1, 0.8, 0.45], 1) }
       m.rings.slice(0, 7).forEach((k, i) => this.spr('ring' + k, x + 32 + i * 6, -8, { em: 0.45 }))
       this.light(x + 55, -28, 46, [1.1, 0.8, 0.55], 0.32)
-      this.light(x + 46, -64, 46, [1.2, 0.32, 0.95], 0.26 + 0.05 * Math.sin(t * 9))
-      this.gauge(x + 4, -45, 15, on ? m.craft / M.craftSec(m) : 0, [1, 0.4, 0.85])
-      this.lamp(x + 22, -46, m.gems < M.RINGS[m.ring].gems ? 'red' : 'off')
-      this.spr('cutbar', x + 9, -37)
-      this.lamp(x + 21, -36, M.RINGS[m.ring].bars.some((n, k) => m.stock[k] < n) ? 'red' : 'off')
+      this.light(x + 46, -120, 46, [1.2, 0.32, 0.95], 0.26 + 0.05 * Math.sin(t * 9))
+      this.panel('jeweler', on ? m.craft / M.craftSec(m) : 0, [1, 0.4, 0.85], m.gems < M.RINGS[m.ring].gems ? 'red' : 'off', M.RINGS[m.ring].bars.some((n, k) => m.stock[k] < n) ? 'red' : 'off')
       this.lamp(x + 73, -9, m.rings.length >= M.maxRings(m) ? 'amber' : 'off')
       // the big gem flashes when it's waiting for a click
     }
     if (m.armory && this.risen.armory >= 1) {
       const x = PLACE.armory.x, j = m.job, done = j ? (j.t - M.FETCH_SEC) / M.gearSec(m) : -1, on = done >= 0
       const buzz = Math.sin(t * 31) * Math.sin(t * 2.3) > 0.9 ? 0.5 : 1
-      this.tube(x + 2, -49, 100, 1, NEON.armory, 0.9); this.tube(x, 0, 104, 1, NEON.armory, 0.8)
+      this.tube(x, 0, 104, 1, NEON.armory, 0.8)
       this.tube(x + 60, -45, 1, 43, NEON.violet, 0.8); this.tube(x + 98, -45, 1, 43, NEON.violet, 0.8)
-      this.light(x + 56, -70, 62, NEON.armory, 0.34 * buzz); this.light(x + 26, -70, 40, NEON.violet, 0.3)
+      this.light(x + 56, -84, 62, NEON.armory, 0.34 * buzz); this.light(x + 26, -84, 40, NEON.violet, 0.3)
       this.light(x + 33, -34, 34, [0.6, 0.8, 1], 0.4)
       const step = Math.min(15, 28 / Math.max(1, m.goods.length - 1))
       m.goods.forEach((k, i) => this.spr('ware' + k, x + 9 + i * step, -43 + (i % 2), { em: 0.5 }))
@@ -536,8 +535,7 @@ export class Renderer {
         this.spr('dot', x + 78, scan, { w: 18, h: 1, tint: NEON.armory, glow: 0.3, a: 0.6 })
         if (Math.random() < dt * 7) this.sparks(x + 87 + rand(-6, 6), scan, NEON.armory, 1)
       }
-      this.gauge(x + 4, -58, 19, on ? done : 0, NEON.armory)
-      this.lamp(x + 26, -58, m.goods.length >= M.maxGoods(m) ? 'amber' : 'off')
+      this.panel('armory', on ? done : 0, NEON.armory, m.goods.length >= M.maxGoods(m) ? 'amber' : 'off')
       // his own robot: over to the forge, back with the metal, then home beside the door
       const home = x - 7, bench = x + 68, far = M.SPOT.forge + 6, q = j ? j.t / M.FETCH_SEC : 9, leg = (home - far) / (home - far + bench - far)
       const rx = q < leg ? home + (far - home) * (q / leg) : q < 1 ? far + (bench - far) * ((q - leg) / (1 - leg)) : j ? Math.max(home, bench - ((j.t - M.FETCH_SEC) / M.pace(m, 'armory')) * 34) : home
@@ -565,8 +563,8 @@ export class Renderer {
   private wires(m: M.Mine) {
     const t = this.t, H = (b: M.Building) => m[b] && this.risen[b] >= 1
     const runs: [number, number, number, number, M.Building, number][] = [
-      [PLACE.jeweler.x + 86, -54, 366, -58, 'jeweler', 0], [366, -58, PLACE.armory.x + 2, -62, 'jeweler', 1], [PLACE.armory.x + 102, -62, 620, -58, 'armory', 2],
-      [PLACE.forester.x + 2, -52, -284, -58, 'farm', 3], [-292, -58, PLACE.farm.x + 70, -48, 'farm', 0], [PLACE.butcher.x + 2, -52, -766, -58, 'butcher', 1],
+      [PLACE.jeweler.x + 86, -58, 366, -58, 'jeweler', 0], [366, -58, PLACE.armory.x + 5, -70, 'jeweler', 1], [PLACE.armory.x + 99, -70, 620, -58, 'armory', 2],
+      [PLACE.forester.x + 1, -32, -322, -58, 'farm', 3], [-322, -58, PLACE.farm.x + 90, -62, 'farm', 0], [PLACE.butcher.x + 3, -78, -918, -58, 'butcher', 1],
     ]
     const bulbs: [number, number, number][] = [[1, 0.5, 0.85], [0.4, 1, 0.65], [1, 0.62, 0.3], [0.5, 0.7, 1]]
     for (const [x0, y0, x1, y1, b, k] of runs) {
@@ -579,45 +577,45 @@ export class Renderer {
       }
     }
   }
-  /** What moves on the buildings' new tops. */
+  /** What moves up on the buildings; each has something on the building it comes from. */
   private tops(m: M.Mine) {
-    const t = this.t, up = (b: M.Building) => m[b] && this.risen[b] >= 1, top = (b: M.Building) => 1 - PLACE[b].h
+    const t = this.t, up = (b: M.Building) => m[b] && this.risen[b] >= 1
     const blink = (x: number, y: number, ph: number) => { if ((t + ph) % 2.2 < 0.18) { this.spr('dot', x, y, { w: 2, h: 2, tint: [1, 0.25, 0.2], glow: 0.6 }); this.light(x + 1, y + 1, 14, [1, 0.25, 0.2], 0.5) } }
-    if (up('forge')) { // furnace glow through the sawtooth glazing, a warning light on the chimney
-      const x = PLACE.forge.x, y = top('forge'), on = m.smelt >= 0
-      blink(x + 14, y - 2, 0)
-      for (let i = 0; i < 3; i++) this.light(x + 31 + i * 16, y + 77, 20, [1.4, 0.6, 0.22], (on ? 0.32 : 0.12) * (0.85 + 0.15 * Math.sin(t * 9 + i * 2)))
+    if (up('forge')) { // furnace glow through the roof glazing and the furnace room's vents, a warning light on the chimney
+      const x = PLACE.forge.x, on = m.smelt >= 0
+      blink(x + 14, -136, 0)
+      for (let i = 0; i < 3; i++) this.light(x + 31 + i * 16, -69, 20, [1.4, 0.6, 0.22], (on ? 0.32 : 0.12) * (0.85 + 0.15 * Math.sin(t * 9 + i * 2)))
+      for (const dx of [8, 21]) this.light(x + dx, -44, 10, [1.3, 0.6, 0.2], on ? 0.25 : 0.1)
     }
     if (up('jeweler')) { // light through the rose window shifts through the gem colours
-      const x = PLACE.jeweler.x, y = top('jeweler'), k = (t * 0.25) % 4, a = Math.floor(k), f = k - a
+      const x = PLACE.jeweler.x, k = (t * 0.25) % 4, a = Math.floor(k), f = k - a
       const c = [0, 1, 2].map((i) => GEM[a][i] * (1 - f) + GEM[(a + 1) % 4][i] * f)
-      this.light(x + 44, y + 44, 34, c, 0.32 + 0.05 * Math.sin(t * 2))
-      for (const dx of [18, 70]) this.light(x + dx, y + 62, 12, [1.1, 0.8, 0.5], 0.2)
+      this.light(x + 44, -85, 34, c, 0.32 + 0.05 * Math.sin(t * 2))
+      for (const dx of [18, 70]) this.light(x + dx, -66, 12, [1.1, 0.8, 0.5], 0.2)
+      this.light(x + 20, -47, 14, [1.1, 0.8, 0.5], 0.22)
     }
     if (up('armory')) { // a watch light in the keep's slit, a warning light on top
-      const x = PLACE.armory.x, y = top('armory')
-      this.light(x + 52, y + 16, 18, NEON.armory, 0.3 + 0.05 * Math.sin(t * 1.5))
-      blink(x + 51, y - 2, 1.1)
+      const x = PLACE.armory.x
+      this.light(x + 52, -95, 18, NEON.armory, 0.3 + 0.05 * Math.sin(t * 1.5))
+      blink(x + 51, -114, 1.1)
     }
-    if (up('forester')) {
-      const x = PLACE.forester.x, y = top('forester')
-      this.light(x + 13, y + 13, 30, [1.2, 0.8, 0.4], 0.3 + 0.06 * Math.sin(t * 7) * Math.sin(t * 2.3))
-      const sw = Math.sin(t * 1.7) * 2
-      this.spr('dot', Math.round(x + 25 + sw * 0.3), y + 20, { w: 1, h: 3, tint: [0.2, 0.2, 0.22] }); this.spr('dot', Math.round(x + 24 + sw), y + 23, { w: 3, h: 3, tint: [1, 0.8, 0.4], glow: 0.5 }); this.light(x + 25 + sw, y + 24, 12, [1, 0.8, 0.4], 0.3)
-      if (Math.random() < 0.01) this.part({ x: x + 13 + rand(-12, 12), y: y + rand(-4, 10), vx: rand(-8, 8), vy: rand(-4, 4), g: 0, c: [0.7, 1, 0.35], glow: 0.7, life: rand(1.5, 3) })
+    if (up('forester')) { // the lookout's lamp, and a lantern swinging from its corner
+      const x = PLACE.forester.x, sw = Math.sin(t * 1.7) * 2
+      this.light(x + 76, -106, 30, [1.2, 0.8, 0.4], 0.3 + 0.06 * Math.sin(t * 7) * Math.sin(t * 2.3))
+      this.spr('dot', Math.round(x + 93 + sw * 0.3), -99, { w: 1, h: 3, tint: [0.2, 0.2, 0.22] }); this.spr('dot', Math.round(x + 92 + sw), -96, { w: 3, h: 3, tint: [1, 0.8, 0.4], glow: 0.5 }); this.light(x + 93 + sw, -95, 12, [1, 0.8, 0.4], 0.3)
     }
-    if (up('farm')) {
-      const x = PLACE.farm.x + 28, y = top('farm') + 15, sp = t * 1.4
+    if (up('farm')) { // the windmill turns; a light on the silo
+      const x = PLACE.farm.x + 35, y = -99, sp = t * 1.4
       for (let b = 0; b < 3; b++) { const an = sp + b * 2.094; for (let r = 2; r < 14; r++) this.spr('dot', Math.round(x + Math.cos(an) * r), Math.round(y + Math.sin(an) * r), { w: r < 9 ? 2 : 1, h: r < 9 ? 2 : 1, tint: [0.09, 0.09, 0.11] }); this.spr('dot', Math.round(x + Math.cos(an) * 14), Math.round(y + Math.sin(an) * 14), { tint: NEON.farm, glow: 0.4 }) }
       this.spr('dot', x - 1, y - 1, { w: 3, h: 3, tint: [0.5, 0.52, 0.56] })
-      blink(PLACE.farm.x + 61, top('farm') - 1, 0.6)
+      blink(PLACE.farm.x + 80, -104, 0.6)
     }
-    if (up('butcher')) { // the condenser fan turns and cold air spills down; a level light on the tank
-      const x = PLACE.butcher.x, y = top('butcher'), an = t * 9
-      for (const s of [0, Math.PI]) for (let r = 1; r < 4; r++) this.spr('dot', Math.round(x + 28 + Math.cos(an + s) * r), Math.round(y + 34 + Math.sin(an + s) * r), { tint: [0.1, 0.1, 0.12] })
-      if (Math.random() < 0.05) this.part({ x: x + 28 + rand(-5, 5), y: y + 39, vx: rand(1, 5), vy: rand(2, 6), g: 0, life: rand(1.5, 2.5), puff: true, c: [0.62, 0.72, 0.8] })
-      this.light(x + 17, y + 26, 10, [0.4, 0.85, 1], 0.2)
-      blink(x + 10, y - 1, 1.6)
+    if (up('butcher')) { // the condenser fan turns and cold air spills down; the tank's level light
+      const x = PLACE.butcher.x, an = t * 9
+      for (const o of [0, Math.PI]) for (let r = 1; r < 4; r++) this.spr('dot', Math.round(x + 13 + Math.cos(an + o) * r), Math.round(-85 + Math.sin(an + o) * r), { tint: [0.1, 0.1, 0.12] })
+      if (Math.random() < 0.05) this.part({ x: x + 13 + rand(-5, 5), y: -78, vx: rand(1, 5), vy: rand(2, 6), g: 0, life: rand(1.5, 2.5), puff: true, c: [0.62, 0.72, 0.8] })
+      this.light(x + 99, -55, 10, [0.4, 0.85, 1], 0.2)
+      blink(x + 94, -113, 1.6)
     }
   }
 
@@ -635,21 +633,20 @@ export class Renderer {
         if (a) this.light(X, -s.h * 0.7, a * 24, NEON.forester, 0.3 + 0.05 * Math.sin(t * 1.4 + i * 2))
         if (a === 2 && Math.random() < dt * 0.8) this.part({ x: X + rand(-16, 16), y: -s.h * rand(0.6, 0.9), vx: rand(-3, 3), vy: rand(3, 8), g: 0, c: [0.7, 1, 0.35], glow: 0.6, life: rand(2, 4) })
       })
-      this.tube(x + 1, -38, 62, 1, NEON.forester, 0.75); this.tube(x, 0, 64, 1, NEON.forester, 0.7)
-      this.light(x + 44, -61, 44, NEON.forester, 0.3); this.light(x + 21, -20, 30, [1.1, 0.8, 0.5], 0.3)
+      this.tube(x, 0, 96, 1, NEON.forester, 0.7)
+      this.light(x + 30, -46, 44, NEON.forester, 0.3); this.light(x + 21, -20, 30, [1.1, 0.8, 0.5], 0.3)
       const n = Math.ceil((m.wood / M.maxWood(m)) * 12)
       for (let i = 0; i < n; i++) this.spr('billet', x + 9 + (i % 3 | 0) * 8 + (Math.floor(i / 3) % 2), -4 - Math.floor(i / 3) * 4)
-      this.gauge(x + 5, -45, 17, at >= 0 ? m.trees[at].cut : 0, NEON.forester)
-      this.lamp(x + 27, -46, m.wood >= M.maxWood(m) ? 'amber' : 'off')
+      this.panel('forester', at >= 0 ? m.trees[at].cut : 0, NEON.forester, m.wood >= M.maxWood(m) ? 'amber' : 'off')
       this.walker('cutter', c.x, at >= 0 || c.x !== M.HOME.cutter, at >= 0)
       if (sawing && Math.random() < dt * 14) this.part({ x: M.TREE_X[at] + 3, y: rand(-20, -14), vx: rand(8, 40), vy: rand(-30, 0), c: Math.random() < 0.4 ? [0.75, 1, 0.4] : [0.66, 0.5, 0.42], glow: Math.random() < 0.4 ? 0.6 : 0, life: rand(0.3, 0.7) })
     }
     if (m.farm && this.risen.farm >= 1) {
       const x = PLACE.farm.x, f = m.farmer, busy = f.at >= 0
-      this.tube(x + 1, -34, 56, 1, NEON.farm, 0.8); this.tube(x, 0, 72, 1, NEON.farm, 0.7)
-      this.light(x + 29, -50, 40, NEON.farm, 0.4); this.light(x + 18, -20, 32, [0.8, 0.9, 1.2], 0.3)
+      this.tube(x, 0, 92, 1, NEON.farm, 0.7)
+      this.light(x + 40, -30, 44, NEON.farm, 0.35); this.light(x + 18, -20, 32, [0.8, 0.9, 1.2], 0.3)
       const held = Math.max(...m.crops) / M.maxCrops(m)
-      this.spr('dot', x + 58, -38 - Math.round(11 * held), { w: 9, h: 1 + Math.round(11 * held), tint: NEON.farm.map((v) => v * 0.6), glow: 0.12 })
+      this.spr('dot', x + 76, -39 - Math.round(12 * held), { w: 11, h: 1 + Math.round(12 * held), tint: NEON.farm.map((v) => v * 0.6), glow: 0.12 })
       const show = m.crops.map((n, k) => (n ? k : -1)).filter((k) => k >= 0)
       show.forEach((k, i) => this.spr('icrop' + k, x + 2 + i * 8, -28, { em: 0.45 }))
       m.plots.forEach((q, i) => {
@@ -658,16 +655,15 @@ export class Renderer {
         this.spr('bed', X - 10, -6)
         this.light(X, -14, 16 + a * 10, c, 0.2 + a * 0.12 + (a === 2 ? 0.06 * Math.sin(t * 2.4 + i) : 0))
       })
-      this.gauge(x + 5, -36, 17, Math.max(...m.plots.map((q) => q.t / M.ripeSec(m, q.k))), NEON.farm)
-      this.lamp(x + 27, -37, m.crops.some((n) => n >= M.maxCrops(m)) ? 'amber' : 'off')
+      this.panel('farm', Math.max(...m.plots.map((q) => q.t / M.ripeSec(m, q.k))), NEON.farm, m.crops.some((n) => n >= M.maxCrops(m)) ? 'amber' : 'off')
       this.walker('farmer', f.x, busy || f.x !== M.HOME.farmer, !busy)
       if (busy && f.t > 0 && Math.random() < dt * 14) this.part({ x: M.PLOT_X[f.at] + rand(-7, 7), y: rand(-18, -8), vx: rand(-6, 6), vy: rand(-26, -10), g: 30, c: [0.6, 0.72, 1], glow: 0.7, life: rand(0.3, 0.7) })
     }
     if (m.butcher && this.risen.butcher >= 1) {
       const x = PLACE.butcher.x, on = m.carve >= 0, done = on ? m.carve / M.carveSec(m) : 0
-      this.tube(x + 1, -45, 86, 1, NEON.butcher, 0.75); this.tube(x, 0, 88, 1, NEON.butcher, 0.7)
+      this.tube(x, 0, 104, 1, NEON.butcher, 0.7)
       this.tube(x + 54, -40, 1, 38, NEON.violet, 0.6)
-      this.light(x + 58, -66, 46, NEON.butcher, 0.28); this.light(x + 20, -26, 32, [1.1, 0.75, 0.85], 0.32)
+      this.light(x + 58, -84, 46, NEON.butcher, 0.28); this.light(x + 20, -26, 32, [1.1, 0.75, 0.85], 0.32)
       for (let i = 0; i < Math.min(8, m.meat); i++) this.spr('cube', x + 9 + (i % 4) * 6, i < 4 ? -25 : -31)
       this.spr('carver' + (on ? 1 + (Math.floor(t * 5) % 4) : 0), x + 54, -25 + Math.round(Math.sin(t * 2)))
       this.spr('slabtable', x + 64, -9)
@@ -677,9 +673,8 @@ export class Renderer {
         this.light(x + 74, -18, 30, NEON.butcher, 0.4 + 0.1 * Math.sin(t * 9))
         if (Math.random() < dt * 9) this.part({ x: x + 74 + rand(-9, 9), y: rand(-24, -12), vx: rand(-4, 4), vy: rand(-22, -8), g: 0, c: NEON.butcher, glow: 0.8, life: rand(0.4, 0.9) })
       }
-      this.gauge(x + 5, -53, 17, done, NEON.butcher)
       const full = m.meat >= M.maxMeat(m)
-      this.lamp(x + 27, -53, full ? 'amber' : m.pen.some((b) => b.fed < 1) && !m.crops.some((n) => n) ? 'red' : 'off')
+      this.panel('butcher', done, NEON.butcher, full ? 'amber' : m.pen.some((b) => b.fed < 1) && !m.crops.some((n) => n) ? 'red' : 'off')
       for (let X = M.PEN.l - 8; X < M.PEN.r + 14; X += 19) this.spr('fence', X, -20, { tint: [0.6, 0.6, 0.64] })
       for (const b of m.pen) {
         const grown = b.fed >= 1, n = grown || b.fed > 0.6 ? 'beast' : 'calf', s = this.atlas.s[n + '0'], going = b.x !== b.to || (grown && !on && !full)

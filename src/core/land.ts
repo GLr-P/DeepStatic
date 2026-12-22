@@ -18,10 +18,10 @@ export interface Land {
   meat: number; hide: number; bone: number; meatSell: boolean; pen: Beast[]; nextBeast: number; carve: number
 }
 
-export const TREE_X = [-200, -228, -256]
-export const PLOT_X = [-294, -316, -338, -360]
-export const PEN = { l: -574, r: -518 }
-export const HOME = { cutter: -170, farmer: -384 }
+export const TREE_X = [-238, -266, -294]
+export const PLOT_X = [-336, -358, -380, -402]
+export const PEN = { l: -694, r: -630 }
+export const HOME = { cutter: -200, farmer: -420 }
 /** Wood comes at about what the forge's fuel and the wooden goods use. */
 export const WOOD_PER_TREE = 1
 export const GROW_SEC = 36

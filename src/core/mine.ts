@@ -194,7 +194,7 @@ export const FETCH_SEC = 9
 export const GEAR_SEC = 45
 export const MAX_GOODS = 3
 /** Spots along the street (world x). */
-export const SPOT = { forge: 214, jeweler: 246, queue: { jeweler: [322, 341, 360], armory: [518, 537, 556], farm: [-458, -477, -496], butcher: [-684, -703, -722] }, edge: 690, west: -850 }
+export const SPOT = { forge: 214, jeweler: 246, queue: { jeweler: [322, 341, 360], armory: [518, 537, 556], farm: [-530, -549, -568], butcher: [-828, -847, -866] }, edge: 690, west: -985 }
 /** Where a shop's customers come from and go to. */
 export const edge = (s: Shop) => (s === 'farm' || s === 'butcher' ? SPOT.west : SPOT.edge)
 /** Seconds a customer looks at the ring before buying it. */
