@@ -25,7 +25,17 @@ export const PLACE = { forge: { x: 126, w: 78, h: 134 }, jeweler: { x: 232, w: 8
 const PANEL: Record<M.Building, [number, number]> = { forge: [34, -57], jeweler: [40, -57], armory: [8, -69], forester: [56, -56], farm: [14, -50], butcher: [36, -60], yard: [22, -27] }
 export const MARK = { drill: { x: -84, y: -20, bx: -50, by: -27 }, ...Object.fromEntries((Object.entries(PANEL) as [M.Building, [number, number]][]).map(([b, [X, Y]]) => [b, { x: PLACE[b].x + X + 3, y: Y + 11, bx: PLACE[b].x + X + 26, by: Y + 12 }])) } as Record<M.Place, { x: number; y: number; bx: number; by: number }>
 /** The rooms below, and the beacon: left edge, floor (or ground) and size. The lift runs from the control house down past them. */
-export const ROOM_AT: Record<M.Room, { x: number; y: number; w: number; h: number }> = { crew: { x: -204, y: 152, w: 124, h: 56 }, lab: { x: 12, y: 250, w: 130, h: 64 }, trade: { x: -212, y: 346, w: 132, h: 62 }, beacon: { x: 764, y: 1, w: 72, h: 150 } }
+export const ROOM_AT: Record<M.Room, { x: number; y: number; w: number; h: number }> = { crew: { x: -204, y: 152, w: 124, h: 56 }, lab: { x: 12, y: 250, w: 130, h: 64 }, trade: { x: -212, y: 346, w: 132, h: 62 }, beacon: { x: 764, y: 1, w: 72, h: 150 }, town: { x: -526, y: 748, w: 440, h: 100 } }
+/** The cave town: left edge and width of the square and each house, from the lift outward. */
+const HOUSE_AT: [string, number][] = [['house0', -206], ['house1', -246], ['house2', -316], ['house3', -384], ['house4', -424], ['house5', -524]]
+const SQUARE = -146
+/** Where in the great cave each zone is fought (world x of arena spot 0), its colour over the ground, its light, and the light of its tear. */
+const ZONE_LOOK: { x: number; tint: number[]; c: number[]; tear: number[] }[] = [
+  { x: 60, tint: [1, 1, 1, 0], c: [1, 0.3, 0.85], tear: [1, 0.3, 0.8] },
+  { x: -800, tint: [0.35, 1.5, 1.35, 0.72], c: [0.2, 1, 0.8], tear: [0.35, 1, 0.8] },
+  { x: 690, tint: [1.25, 0.95, 0.66, 0.85], c: [0.95, 0.62, 0.32], tear: [1.1, 0.5, 0.15] },
+  { x: 370, tint: [1.5, 1.52, 1.72, 0.85], c: [0.95, 0.95, 1.15], tear: [1, 1, 1.1] },
+]
 const LIFT = { x: -81, floors: { crew: 146, lab: 244, trade: 340 } as Record<string, number> }
 /** The buildings left of the drill, going outward, and the stretch each one covers. */
 const WEST: [M.Building, number, number][] = [['forester', -318, -104], ['farm', -592, -316], ['butcher', -894, -606]]
@@ -36,14 +46,14 @@ const METAL = METAL_RGB.map((c) => c.map((v) => v / 255))
 const MAST: Record<M.Place, [number, number]> = { drill: [-84, -41], forge: [PLACE.forge.x + 75, -62], jeweler: [PLACE.jeweler.x + 66, -110], armory: [PLACE.armory.x + 84, -78], forester: [PLACE.forester.x + 77, -123], farm: [PLACE.farm.x + 56, -62], butcher: [PLACE.butcher.x + 72, -63], yard: [PLACE.yard.x + 50, -64] }
 const rand = (a: number, b: number) => a + Math.random() * (b - a)
 /** Colours of the bits each kind of Static breaks into, and of the loot orbs. */
-const BITS: Record<M.FoeKind, number[][]> = { mote: [[1, 0.3, 0.8], [1, 0.6, 0.9]], shard: [[0.35, 0.95, 1.1], [0.32, 0.2, 0.42]], wisp: [[0.35, 0.95, 1.1], [1, 0.3, 0.8]], murmur: [[1, 0.3, 0.8], [0.35, 0.95, 1.1], [0.3, 0.18, 0.4]] }
-const ORB_C: Record<M.OrbKind, number[]> = { cash: [1, 0.82, 0.3], gems: [0.35, 0.95, 1.1], static: [0.85, 0.65, 1.2], core: [1, 0.35, 0.9], gear: [1, 1, 1] }
+const BITS: Record<M.FoeKind, number[][]> = { tick: [[0.55, 1, 0.35], [0.3, 0.2, 0.4]], husk: [[0.6, 0.35, 0.22], [1, 0.6, 0.2]], flick: [[0.9, 0.9, 1], [1, 0.3, 0.8]], choir: [[0.35, 0.95, 1.1], [0.85, 0.88, 0.88]], lattice: [[1, 0.55, 0.2], [0.6, 0.36, 0.24]], signal: [[1, 1, 1], [1, 0.3, 0.8]], mote: [[1, 0.3, 0.8], [1, 0.6, 0.9]], shard: [[0.35, 0.95, 1.1], [0.32, 0.2, 0.42]], wisp: [[0.35, 0.95, 1.1], [1, 0.3, 0.8]], murmur: [[1, 0.3, 0.8], [0.35, 0.95, 1.1], [0.3, 0.18, 0.4]] }
+const ORB_C: Record<M.OrbKind, number[]> = { cash: [1, 0.82, 0.3], gems: [0.35, 0.95, 1.1], static: [0.85, 0.65, 1.2], core: [1, 0.35, 0.9], gear: [1, 1, 1], trophy: [1.1, 0.8, 0.35] }
 /** Colour of each loot tier (0 to 1), and how it tints the hero's gear. The Static tier flickers instead. */
 export const TIER_C: number[][] = [[0.75, 0.76, 0.8], [0.42, 0.9, 0.48], [0.32, 0.7, 1.1], [0.72, 0.5, 1.15], [1.15, 0.68, 0.2], [1.1, 0.35, 0.85]]
 /** Tint for a slot's look. The Static's own gear keeps most of its violet. */
 export const tintOf = (w: number) => (TINT[w % 10] ?? TINT[0]).map((v) => (w >= 10 ? 1 + (v - 1) * 0.3 : v))
 /** What a slot shows: its tier, plus 10 for gear salvaged from the Static, which has its own colours. */
-export const look = (i?: M.Item) => (i ? i.tier + (i.base >= M.DROP_BASE ? 10 : 0) : -1)
+export const look = (i?: M.Item) => (i ? i.tier + (i.base >= M.DROP_BASE && i.base < M.LEGEND_BASE ? 10 : 0) : -1)
 const TINT: number[][] = [[1, 1, 1], [0.85, 1.12, 0.88], [0.75, 0.95, 1.25], [1.02, 0.82, 1.28], [1.28, 1.02, 0.66], [1.2, 0.8, 1.2]]
 
 export class Renderer {
@@ -297,7 +307,7 @@ export class Renderer {
   nextStop() {
     const left = WEST.filter((q) => this.built[q[0]])
     const stops = [() => this.home(), ...(this.narrow ? [() => this.town(), ...(this.built.armory ? [() => this.town('armory')] : []), ...(this.built.yard ? [() => this.town('yard')] : [])] : []),
-      ...(this.rooms.beacon ? [() => this.lookAt('beacon')] : []), ...left.map((q) => () => this.town(q[0])), ...(this.rooms.crew ? [() => this.lookAt('below')] : [])]
+      ...(this.rooms.beacon ? [() => this.lookAt('beacon')] : []), ...left.map((q) => () => this.town(q[0])), ...(this.rooms.crew ? [() => this.lookAt('below')] : []), ...(this.rooms.town ? [() => this.lookAt('town')] : [])]
     const now = this.want, at = stops.findIndex((go) => { go(); return Math.hypot(this.want.x - now.x, this.want.y - now.y) < 12 && Math.abs(this.want.zoom / now.zoom - 1) < 0.1 })
     const next = (at + 1) % stops.length
     this.touched = next > 0 // so a resize keeps this view
@@ -616,12 +626,16 @@ export class Renderer {
   /** The run being fought, if any. */
   raid: M.Run | null = null
   /** World x of arena spot 0, and the cave floor under each spot (smoothed). */
-  readonly RX = 60
+  get RX() { return ZONE_LOOK[this.zone].x }
+  private zone = 0
+  /** On to another part of the cave: the floor there is another one. */
+  private setZone(z: number) { if (z !== this.zone) { this.zone = z; this.floors = [] } }
   private floors: number[] = []
   private rv = { anim: 0, lastX: 0, tear: 0, flash: 0, landed: false, shots: [] as { x0: number; y0: number; x1: number; y1: number; t: number; dur: number; kind: string }[], arcs: [] as { pts: number[][]; life: number }[], rings: [] as { x: number; y: number; r: number; v: number; life: number; max: number; c: number[] }[] }
   /** Start drawing a run: the hero hops out of the shaft. */
   beginRaid(r: M.Run | null) {
     this.raid = r
+    this.setZone(r?.area.look ?? 0)
     this.rv = { ...this.rv, anim: 0, lastX: r?.x ?? 0, tear: 1, flash: 0, landed: false, shots: [], arcs: [], rings: [] }
     if (!r) { this.touched = false; this.home() }
   }
@@ -644,13 +658,13 @@ export class Renderer {
   /** Where a foe's middle is (world). */
   foeSpot(kind: M.FoeKind, pos: number) {
     const h = this.atlas.s[kind + '0'].h
-    return { x: this.RX + pos, y: kind === 'wisp' ? this.floorAt(pos) - 24 : this.floorAt(pos) - h / 2 }
+    return { x: this.RX + pos, y: kind === 'wisp' ? this.floorAt(pos) - 24 : kind === 'signal' ? this.floorAt(pos) - 38 : this.floorAt(pos) - h / 2 }
   }
   get heroSpot() { const r = this.raid!; return { x: this.RX + r.x, y: this.floorAt(r.x) - 11 } }
   private raidCam() {
     // the floor sits above the ability buttons
     const zoom = Math.min(this.h / 200, this.w / (this.w < 720 ? 222 : 262)), low = Math.max(this.w < 720 ? 250 : 230, this.h * 0.36)
-    this.want = { x: this.RX + (this.w < 720 ? 116 : 118), y: this.floorAt(118) - (this.h / 2 - low) / zoom, zoom }
+    this.want = { x: this.RX + (this.w < 720 ? 116 : 118), y: (this.zone ? Math.max(this.floorAt(118), this.floorAt(150), this.floorAt(180), this.floorAt(205)) : this.floorAt(118)) - (this.h / 2 - low) / zoom, zoom }
     this.clamp(this.want)
   }
   /** Broken signal: bits that fall, bounce on the floor and fade. */
@@ -658,6 +672,45 @@ export class Renderer {
     for (let i = 0; i < n; i++) this.part({ x, y, vx: rand(-v, v), vy: rand(-v * 1.5, -8), g: 260, c: cs[i % cs.length], glow: 0.75, life: rand(0.6, 1.7), size: Math.random() < 0.25 ? 2 : 1, fl: fl + rand(-1, 1) })
   }
   private ring(x: number, y: number, r: number, v: number, life: number, c: number[]) { this.rv.rings.push({ x, y, r, v, life, max: life, c }) }
+  /** The cave roof over a spot. */
+  private roofAt(x: number) { let y = Math.round(S.caveAt(x).mid); while (y > 400 && this.open(x, y - 1)) y--; return y }
+  /** What stands in this part of the cave, behind the fight. */
+  private scenery(dt: number) {
+    const t = this.t, z = this.zone, s = this.atlas.s, X = this.RX, fy = (p: number) => this.floorAt(p)
+    // things stand on the lowest bit of ground under them, so nothing floats
+    const stand = (n: string, p: number, o: { flip?: boolean; em?: number; tint?: number[] } = {}) => { const w = s[n].w; let y = 0; for (let i = 2; i < w - 2; i += 3) y = Math.max(y, fy(p + i)); y = Math.round(y); for (let i = 1; i < w - 1; i += 4) { let low = y; for (let k = 0; k < 4; k++) low = Math.max(low, this.caveFloor(X + p + i + k)); if (low > y) this.spr('foot', X + p + i, y, { sh: Math.min(60, low - y + 1), tint: z === 3 ? [1.7, 1.7, 1.75] : z === 2 ? [0.95, 0.72, 0.6] : [0.6, 0.85, 0.85] }) }
+      this.spr(n, X + p, y - s[n].h + 2, o); return y - s[n].h + 2 }
+    if (z === 1) {
+      for (const [p, n] of [[-34, 'rack'], [2, 'rack'], [66, 'dish'], [128, 'rack'], [148, 'rack'], [230, 'dish'], [282, 'rack']] as [number, string][]) {
+        const y = stand(n, p, { flip: p === 230 })
+        if (n === 'rack') { for (let k = 0; k < 5; k++) if (Math.sin(t * (1.6 + k * 0.4) + p + k * 2.3) > 0.3) this.spr('dot', X + p + 11 + (k % 2) * 2, y + 6 + k * 5, { tint: k % 3 ? [0.3, 1, 0.75] : [1, 0.6, 0.2], glow: 0.9 }); this.light(X + p + 9, y + 14, 26, [0.2, 1, 0.8], 0.45) }
+        else this.light(X + p + (p === 230 ? 39 : 7), y + 9, 24, [0.3, 1, 0.85], 0.5 + 0.3 * Math.sin(t * 3 + p))
+      }
+      // black water fills every dip up to one level
+      const lv = Math.round(this.waterLevel())
+      for (let p = -60; p < 300; p++) {
+        const d = this.caveFloor(X + p) - lv
+        if (d < 1) continue
+        this.spr('dot', X + p, lv, { h: d, tint: [0.02, 0.2, 0.2], a: 0.82 })
+        if (Math.sin(p * 0.31 + t * 1.3) + Math.sin(p * 0.13 - t * 0.8) > 0.5) this.spr('dot', X + p, lv, { tint: [0.35, 1, 0.9], glow: 0.35, a: 0.8 })
+        if ((p * 7) % 23 === 0 && d > 2) this.spr('dot', X + p + Math.round(Math.sin(t + p) * 2), lv + 2, { w: 3, h: 1, tint: [0.2, 0.75, 0.7], glow: 0.2, a: 0.6 })
+      }
+      if (Math.random() < dt * 5) { const p = rand(-40, 280); this.part({ x: X + p, y: this.roofAt(X + p) + 2, vy: 10, g: 220, c: [0.4, 0.95, 0.9], glow: 0.4, life: 1.5, fl: Math.min(lv, fy(p)) }) }
+    } else if (z === 2) {
+      stand('bigcog', -46); stand('smelter', 20, { tint: [0.8, 0.8, 0.85] }); stand('bigcog', 74, { flip: true }); stand('smelter', 138, { flip: true, tint: [0.7, 0.7, 0.75] }); stand('bigcog', 262)
+      for (const p of [20, 138]) { const y = fy(p + 20), k = 0.8 + 0.2 * Math.sin(t * 9 + p) * Math.sin(t * 5.3); this.light(X + p + 20, y - 8, 60, [1.3, 0.66, 0.26], k * 0.8); if (Math.random() < dt * 7) this.part({ x: X + p + rand(12, 28), y: y - 14, vx: rand(-14, 14), vy: rand(-50, -16), g: 10, c: [1, 0.6, 0.2], glow: 0.9, life: rand(0.5, 1.6) }); const cx = X + p + (p === 20 ? 10 : 30); if (Math.random() < dt * 5) this.part({ x: cx + rand(-3, 3), y: y - 52, vx: rand(-3, 5), vy: rand(-20, -10), g: 0, puff: true, c: [0.42, 0.32, 0.28], life: rand(1.4, 3) }) }
+    } else if (z === 3) {
+      for (const p of [-38, 22, 142, 288]) stand('pillar', p)
+      const y = stand('whitedoor', 88); this.light(X + 101, y + 40, 30, [1, 0.6, 0.9], 0.7); stand('whitedoor', 242)
+      for (const p of [-10, 56, 120, 172, 244]) { // strip lights on two wires from the roof; one of them flickers
+        const top = this.roofAt(X + p + 15), ly = Math.min(fy(p) - 96, top + 44), on = p !== 120 || Math.sin(t * 23) + Math.sin(t * 7.1) > -0.6
+        for (const w of [4, 25]) this.spr('dot', X + p + w, top, { h: Math.max(1, ly - top), tint: [0.3, 0.3, 0.36] })
+        this.spr('strip', X + p, ly, { em: on ? 1 : 0.1 }); if (on) this.light(X + p + 15, ly + 12, 84, [0.85, 0.87, 1.1], 0.75)
+      }
+    }
+  }
+  /** Knee deep at the lowest spot. */
+  private waterLevel() { let low = 0; for (let p = 0; p < 240; p += 4) low = Math.max(low, this.floorAt(p)); return low - 11 }
   /** Effects for what just happened in the fight. */
   raidFx(e: M.RaidEvent) {
     const r = this.raid
@@ -668,7 +721,7 @@ export class Renderer {
       this.bits(p.x, p.y, e.crit ? 10 : 4, c, fl(e.x), e.crit ? 80 : 50)
       if (e.crit) { this.shake = Math.max(this.shake, 0.35); this.sparks(p.x, p.y, [1, 0.95, 0.7], 8) }
     } else if (e.type === 'die') {
-      const p = this.foeSpot(e.kind, e.x), big = e.kind === 'murmur'
+      const p = this.foeSpot(e.kind, e.x), big = M.isBoss(e.kind)
       this.bits(p.x, p.y, big ? 220 : 24, BITS[e.kind].concat([[1, 1, 1]]), fl(e.x), big ? 150 : 70)
       this.ring(p.x, p.y, 4, big ? 160 : 70, big ? 0.9 : 0.4, [1, 0.4, 0.9])
       this.shake = Math.max(this.shake, big ? 1.6 : 0.4); if (big) this.rv.flash = 1
@@ -691,6 +744,12 @@ export class Renderer {
       this.shake = 1.8; this.rv.flash = 0.5
       for (let i = 0; i < 70; i++) { const x = H.x + rand(-60, 60); this.part({ x, y: fl(x - this.RX), vx: rand(-30, 30), vy: rand(-140, -40), c: Math.random() < 0.5 ? [0.45, 0.32, 0.55] : [1, 0.35, 0.45], glow: 0.3, life: rand(0.8, 1.8), size: Math.random() < 0.4 ? 2 : 1, fl: fl(x - this.RX) }) }
     } else if (e.type === 'wave' || e.type === 'summon') this.rv.tear = 1.5
+    else if (e.type === 'deeper') { this.setZone(e.look); this.rv = { ...this.rv, tear: 2, flash: 1.2, shots: [], arcs: [], rings: [], lastX: r.x }; this.raidCam(); this.cam = { ...this.want } }
+    else if (e.type === 'song' || e.type === 'hush') { const p = this.foeSpot('choir', e.x); if (e.type === 'song') { this.ring(p.x, p.y - 8, 6, 90, 0.8, [0.35, 1, 1]); this.shake = Math.max(this.shake, 0.3) } else { this.ring(p.x, p.y - 8, 40, -80, 0.4, [1, 1, 1]); this.bits(p.x, p.y - 8, 40, BITS.choir, fl(e.x), 90); this.shake = 0.8 } }
+    else if (e.type === 'shell') { const p = this.foeSpot('lattice', e.x); if (e.up) this.ring(p.x, p.y, 44, -90, 0.45, [1, 0.6, 0.3]); else { this.bits(p.x, p.y, 90, [[0.5, 0.4, 0.38], [0.6, 0.36, 0.24], [1, 0.6, 0.2]], fl(e.x), 120); this.ring(p.x, p.y, 6, 130, 0.5, [1, 0.7, 0.35]); this.shake = 1.2 } }
+    else if (e.type === 'blink') for (let k = 0; k < 20; k++) this.part({ x: this.RX + e.to + ((e.from - e.to) * k) / 20, y: fl(e.to) - rand(2, 22), g: 0, vx: rand(-4, 4), c: k % 3 ? [0.9, 0.9, 1] : [1, 0.3, 0.8], glow: 0.8, life: rand(0.15, 0.45) })
+    else if (e.type === 'rise') { this.ring(H.x, H.y, 4, 120, 0.8, [0.5, 1, 0.5]); this.rv.flash = 0.6; for (let i = 0; i < 60; i++) this.part({ x: H.x + rand(-10, 10), y: H.y + 10, vx: rand(-20, 20), vy: rand(-90, -20), g: 20, c: i % 4 ? [0.4, 1, 0.45] : [1, 0.6, 0.8], glow: 0.8, life: rand(0.6, 1.6) }) }
+    else if (e.type === 'burst') { this.ring(H.x + 6, H.y + 4, 4, 150, 0.35, [1, 0.7, 0.35]); this.shake = Math.max(this.shake, 0.6) }
     else if (e.type === 'boss') { this.rv.tear = 3; this.shake = 1.2 }
     else if (e.type === 'eat') for (let i = 0; i < 18; i++) this.part({ x: H.x + rand(-6, 6), y: H.y + rand(-6, 8), vx: rand(-6, 6), vy: rand(-30, -10), g: 0, c: [0.5, 1, 0.45], glow: 0.7, life: rand(0.6, 1.2) })
     else if (e.type === 'grab') { const p = this.orbSpot(e.orb); this.ring(p.x, p.y, 2, 60, 0.3, e.orb.item ? TIER_C[e.orb.item.tier] : ORB_C[e.orb.kind]); this.sparks(p.x, p.y, e.orb.item ? TIER_C[e.orb.item.tier] : ORB_C[e.orb.kind], e.orb.item ? 24 : 10) }
@@ -713,37 +772,54 @@ export class Renderer {
     const r = this.raid
     if (!r) return
     const t = this.t, s = this.atlas.s, RX = this.RX, v = this.rv, fy = (p: number) => this.floorAt(p)
+    this.scenery(dt)
+    const Z = ZONE_LOOK[this.zone]
     // the tear the Static come out of
     const tx = RX + M.ARENA.spawn + 6, ty = fy(M.ARENA.spawn)
     v.tear *= Math.exp(-dt * 2)
     for (let y = ty - 54; y < ty; y++) {
       const j = Math.sin(y * 0.7 + t * 9) * (1.5 + v.tear) + Math.sin(y * 0.21 - t * 4) * 3, k = 1 - Math.abs(y - (ty - 27)) / 29
-      if (Math.random() < 0.85) this.spr('dot', tx + j, y, { w: v.tear > 0.5 ? 2 : 1, tint: Math.random() < 0.3 ? [1, 1, 1] : [1, 0.3, 0.8], glow: 0.9, a: Math.max(0.15, k) })
+      if (Math.random() < 0.85) this.spr('dot', tx + j, y, { w: v.tear > 0.5 ? 2 : 1, tint: Math.random() < 0.3 ? [1, 1, 1] : Z.tear, glow: 0.9, a: Math.max(0.15, k) })
     }
-    this.light(tx, ty - 27, 80, [1, 0.3, 0.85], 0.9 + 0.2 * Math.sin(t * 7) + v.tear * 0.5)
-    if (Math.random() < dt * (10 + v.tear * 30)) this.part({ x: tx + rand(-3, 3), y: ty - rand(4, 52), vx: rand(-40, 4), vy: rand(-20, 10), g: 80, c: Math.random() < 0.4 ? [0.4, 1, 1] : [1, 0.3, 0.8], glow: 0.8, life: rand(0.4, 1.2), fl: ty })
+    this.light(tx, ty - 27, 80, Z.c, 0.9 + 0.2 * Math.sin(t * 7) + v.tear * 0.5)
+    if (Math.random() < dt * (10 + v.tear * 30)) this.part({ x: tx + rand(-3, 3), y: ty - rand(4, 52), vx: rand(-40, 4), vy: rand(-20, 10), g: 80, c: Math.random() < 0.4 ? [0.4, 1, 1] : Z.tear, glow: 0.8, life: rand(0.4, 1.2), fl: ty })
     // the Static
     for (const f of r.foes) {
-      const boss = f.kind === 'murmur', sp = f.kind + (boss ? (f.wind > 0 ? 2 : Math.floor(t * 1.6) % 2) : (Math.floor(t * 6 + f.id) % 2)), q = s[sp]
+      const boss = M.isBoss(f.kind), sp = f.kind + (boss ? (f.wind > 0 ? 2 : f.song > 0 ? 3 : Math.floor(t * 1.6) % 2) : (Math.floor(t * 6 + f.id) % 2)), q = s[sp]
       const x = RX + f.x - (q.w >> 1)
       let y = fy(f.x) - q.h + 1
       if (f.kind === 'wisp') y = fy(f.x) - 32 + Math.round(Math.sin(t * 3 + f.id) * 3)
+      if (f.kind === 'husk' && f.stun <= 0 && Math.sin(t * 6 + f.id) > 0.9 && Math.random() < 0.3) this.part({ x: RX + f.x - 10, y: fy(f.x) - 1, vx: rand(-8, 4), vy: rand(-14, -4), c: [0.6, 0.45, 0.35], life: 0.4, fl: fy(f.x) })
       if (f.kind === 'mote' && f.stun <= 0) y -= Math.abs(Math.round(Math.sin(t * 9 + f.id) * 3))
       if (boss) { y += Math.round(Math.sin(t * 1.6) * 1); if (f.wind > 0) y += Math.round(rand(-1, 1)) }
       const glow = f.hurt * 0.9
       if (f.hurt > 0.3 || Math.random() < 0.05) { this.spr(sp, x - 1, y, { tint: [1, 0.2, 0.6], a: 0.45, glow: 0.4 }); this.spr(sp, x + 1, y, { tint: [0.2, 1, 1], a: 0.45, glow: 0.4 }) }
       if (Math.random() < 0.06) { const cut = 1 + Math.floor(Math.random() * (q.h - 2)); this.spr(sp, x + Math.round(rand(-3, 3)), y, { sh: cut, glow }); this.spr(sp, x, y + cut, { sy: cut, sh: q.h - cut, glow }) }
       else this.spr(sp, x, y, { glow })
-      const c = f.kind === 'wisp' || f.kind === 'shard' ? [0.35, 0.95, 1.1] : [1, 0.3, 0.8]
+      const c = f.kind === 'murmur' ? [1, 0.3, 0.8] : f.kind === 'signal' ? [1, 0.75, 1] : BITS[f.kind][f.kind === 'husk' ? 1 : 0]
       this.light(RX + f.x, y + (boss ? 18 : q.h / 2), boss ? 100 : 26, c, boss ? 0.7 : 0.3)
       if (f.stun > 0) for (let k = 0; k < 3; k++) { const a = t * 6 + k * 2.1; this.spr('dot', RX + f.x + Math.cos(a) * 6, y - 3 + Math.sin(a) * 2, { tint: [1, 1, 0.6], glow: 0.8 }) }
       if (f.burnT > 0 && Math.random() < dt * 20) this.part({ x: RX + f.x + rand(-4, 4), y: y + rand(0, q.h), vy: rand(-30, -10), g: 0, c: [1, 0.55, 0.2], glow: 0.9, life: rand(0.2, 0.5) })
       if (boss) {
-        // the screen: static noise, turning into hot bars as it winds up
-        const k = f.wind > 0 ? 1 - f.wind / M.BIG.wind : 0
-        for (let n = 0; n < 34; n++) this.spr('dot', x + 14 + Math.floor(Math.random() * 22), y + 12 + Math.floor(Math.random() * 16), { tint: Math.random() < 0.5 ? [1, 1, 1] : Math.random() < 0.5 ? [1, 0.3, 0.8] : [0.4, 1, 1], glow: 0.5 + k * 0.5, a: 0.5 + Math.random() * 0.5 })
+        const k = f.wind > 0 ? 1 - f.wind / M.BIG.wind : 0, mur = f.kind === 'murmur'
+        if (f.kind === 'choir' && f.song > 0) { // the song: rings of sound from each mouth, and light flowing back into it
+          for (const [mx, my, o] of [[14, 16, 0], [28, 12, 0.33], [42, 16, 0.66]]) { const u = (t * 0.9 + o) % 1; for (let n = 0; n < 22; n++) { const a = (n / 22) * 6.283; this.spr('dot', x + mx + Math.cos(a) * (4 + u * 26), y + my + Math.sin(a) * (4 + u * 26), { tint: [0.4, 1, 1.05], glow: 0.8, a: 1 - u }) } }
+          if (Math.random() < 0.6) this.part({ x: RX + f.x + rand(-26, 26), y: fy(f.x), vy: rand(-50, -20), g: 0, c: [0.5, 1, 0.6], glow: 0.8, life: rand(0.4, 0.9) })
+          this.light(RX + f.x, y + 14, 110, [0.4, 1, 1.05], 0.8)
+        }
+        if (f.kind === 'lattice') { // plates over the cage: they fall away one after another
+          if (f.shell > 0) this.spr('shellplate', x, y, { glow: glow * 0.6, a: 1 }); else this.light(RX + f.x, y + 21, 56, [1.2, 0.7, 0.32], 0.5 + 0.2 * Math.sin(t * 13))
+          if (Math.random() < dt * 14) this.part({ x: RX + f.x + rand(-5, 5), y: y + 22, vx: rand(-10, 10), vy: rand(-30, -8), g: -10, c: [1, 0.6, 0.2], glow: 0.9, life: rand(0.3, 0.9) })
+        }
+        if (f.kind === 'signal') { // brighter the longer it lives
+          const p = Math.min(1, f.age / 60)
+          this.light(RX + f.x, y + 14, 60 + 70 * p, [1, 0.8, 1.1], 0.5 + 0.9 * p)
+          for (let n = 0; n < 3 + 14 * p; n++) if (Math.random() < 0.4) { const a = Math.random() * 6.283, d = rand(13, 18 + 16 * p); this.spr('dot', x + 23 + Math.cos(a) * d, y + 14 + Math.sin(a) * d, { w: Math.random() < 0.3 ? 4 : 1, h: 1, tint: n % 2 ? [1, 0.4, 0.85] : [1, 1, 1], glow: 0.8 }) }
+        }
+        // the Murmur's screen: static noise, turning into hot bars as it winds up
+        if (mur) for (let n = 0; n < 34; n++) this.spr('dot', x + 14 + Math.floor(Math.random() * 22), y + 12 + Math.floor(Math.random() * 16), { tint: Math.random() < 0.5 ? [1, 1, 1] : Math.random() < 0.5 ? [1, 0.3, 0.8] : [0.4, 1, 1], glow: 0.5 + k * 0.5, a: 0.5 + Math.random() * 0.5 })
         if (k > 0) {
-          for (let b = 0; b < 4; b++) this.spr('dot', x + 14, y + 12 + Math.floor(Math.random() * 16), { w: 22, h: 1, tint: [1, 0.35 + 0.65 * k, 0.4 + 0.6 * k], glow: 0.9, a: 0.4 + k * 0.6 })
+          if (mur) for (let b = 0; b < 4; b++) this.spr('dot', x + 14, y + 12 + Math.floor(Math.random() * 16), { w: 22, h: 1, tint: [1, 0.35 + 0.65 * k, 0.4 + 0.6 * k], glow: 0.9, a: 0.4 + k * 0.6 })
           const open = f.wind <= M.BIG.window, rad = 10 + 46 * (f.wind / M.BIG.wind), cx = RX + f.x, cy = y + 22
           for (let n = 0; n < 36; n++) { const a = (n / 36) * 6.283 + t; this.spr('dot', cx + Math.cos(a) * rad, cy + Math.sin(a) * rad * 0.8, { w: open ? 2 : 1, h: open ? 2 : 1, tint: open ? [1, 1, 1] : [1, 0.25, 0.3], glow: 1 }) }
           this.light(cx, cy, 70 + 40 * k, open ? [1, 1, 1] : [1, 0.2, 0.25], 0.35 + k * 0.4)
@@ -754,8 +830,10 @@ export class Renderer {
     v.anim = Math.max(0, v.anim - dt)
     let hx = RX + r.x - 12, hy = fy(r.x) - 22
     if (r.phase === 'drop') {
-      const k = Math.min(1, r.t / 1.1), x0 = -12, y0 = S.caveAt(0).mid - S.caveAt(0).half + 6
-      hx = Math.round(x0 + (hx - x0) * k); hy = Math.round(y0 + (hy - y0) * k * k - Math.sin(k * Math.PI) * 26)
+      // out of the shaft; deeper zones are reached on a rope from the roof
+      const k = Math.min(1, r.t / 1.1), far = this.zone > 0, x0 = far ? hx : -12, top = far ? this.roofAt(hx + 12) : S.caveAt(0).mid - S.caveAt(0).half, y0 = top + 6
+      if (far) this.spr('dot', hx + 12, top, { w: 1, h: Math.max(1, Math.round(y0 + (hy - y0) * k * k - top)), tint: [0.62, 0.55, 0.42] })
+      hx = Math.round(x0 + (hx - x0) * k); hy = Math.round(y0 + (hy - y0) * k * k - (far ? 0 : Math.sin(k * Math.PI) * 26))
       if (k >= 1 && !v.landed) { v.landed = true; this.shake = 0.8; for (let i = 0; i < 26; i++) this.part({ x: hx + 12 + rand(-10, 10), y: fy(r.x), vx: rand(-50, 50), vy: rand(-50, -10), c: [0.5, 0.4, 0.6], life: rand(0.4, 1), fl: fy(r.x) }) }
     }
     const moving = Math.abs(r.x - v.lastX) > 0.01
@@ -764,16 +842,19 @@ export class Renderer {
     const first = r.foes.length ? r.foes.reduce((a, b) => (a.x < b.x ? a : b)) : null
     const f = v.anim > 0 ? 2 : first && first.x - r.x <= M.STYLE[r.style].range && r.swing < 0.25 ? 1 : 0
     if (r.phase === 'lost') { this.hero(hx, hy + 2, 0, r.style, this.looks(m), { a: 0.6 }); if (Math.random() < dt * 4) this.sparks(hx + 12, hy + 10, [0.5, 0.9, 1], 3) }
-    else this.hero(hx, hy, f, r.style, this.looks(m), { glow: r.frenzy > 0 ? 0.25 : 0, dim: r.foes.some((q) => q.kind === 'murmur' && q.x - r.x < 60) ? 0.5 : 0.68 })
+    else this.hero(hx, hy, f, r.style, this.looks(m), { glow: r.frenzy > 0 ? 0.25 : 0, dim: r.foes.some((q) => M.isBoss(q.kind) && q.x - r.x < 60) ? 0.5 : 0.68 })
     this.light(hx + 12, hy + 10, 46, [0.5, 0.95, 1.05], 0.2)
     if (r.shield > 0) for (let n = 0; n < 28; n++) { const a = (n / 28) * 6.283 + t * 2; this.spr('dot', hx + 12 + Math.cos(a) * 14, hy + 12 + Math.sin(a) * 14, { tint: [0.45, 0.75, 1.2], glow: 0.8, a: 0.6 }) }
     if (r.frenzy > 0 && Math.random() < dt * 30) this.part({ x: hx + 12 + rand(-6, 6), y: hy + rand(4, 22), vy: rand(-30, -10), g: 0, c: [1, 0.3, 0.2], glow: 0.9, life: 0.4 })
     if (r.mark > 0) this.spr('dot', hx + 11, hy - 3, { w: 3, h: 2, tint: [1, 0.85, 0.4], glow: 1 })
     if (r.turret > 0 || r.mods.sentry) { const x = hx + 24, y = fy(r.x + 14) - 11; this.spr('turret', x, y); this.light(x + 11, y + 3, 16, [0.4, 1, 1.1], 0.6) }
+    // whoever wades is behind a thin sheet of water
+    if (this.zone === 1) { const lv = Math.round(this.waterLevel()); for (let p = Math.floor(r.x) - 50; p < 250; p++) { const d = this.caveFloor(RX + p) - lv; if (d > 0) this.spr('dot', RX + p, lv, { h: d, tint: [0.05, 0.42, 0.4], a: 0.3 }) } }
     // loot orbs: tap them before they fade
     for (const o of r.orbs) {
       if (o.life < 2 && Math.floor(t * 8) % 2) continue
       const p = this.orbSpot(o), c = o.item ? TIER_C[o.item.tier] : ORB_C[o.kind], z = o.kind === 'core' ? 5 : 3, y = p.y + Math.round(Math.sin(t * 3 + o.id) * 1.5)
+      if (o.kind === 'trophy') { for (let n = 0; n < 40; n++) this.spr('dot', p.x - 1, y - 9 - n, { w: 3, tint: c, glow: 0.8, a: (1 - n / 40) * 0.7 }); this.spr('trophy' + o.n, p.x - 8, y - 10, { em: 0.7 }) } else
       if (o.item) { // gear lies there as itself, under a beam in its tier's colour
         const b = 16 + 12 * o.item.tier
         for (let n = 0; n < b; n++) this.spr('dot', p.x - (o.item.tier > 2 ? 1 : 0), y - 10 - n, { w: o.item.tier > 2 ? 3 : 1, tint: c, glow: 0.8, a: (1 - n / b) * 0.7 })
@@ -866,7 +947,7 @@ export class Renderer {
     }
   }
   /** How far each room has been dug (0 to 1), and where the lift is. */
-  private dugOut: Record<M.Room, number> = { crew: 1, lab: 1, trade: 1, beacon: 1 }
+  private dugOut: Record<M.Room, number> = { crew: 1, lab: 1, trade: 1, beacon: 1, town: 1 }
   private cab = { y: 0, to: 0, wait: 2 }
   private roomT = 0
   /** A room breaks through, or the beacon goes up. */
@@ -880,6 +961,7 @@ export class Renderer {
   lookAt(r: M.Room | 'below') {
     this.touched = true
     if (r === 'below') this.want = { x: -34, y: 215, zoom: Math.min(this.h / 340, this.w / 372) }
+    else if (r === 'town') this.want = { x: -300, y: this.caveFloor(-300) - 46, zoom: Math.min(this.h / 210, this.w / (this.w < 720 ? 250 : 470)) }
     else { const q = ROOM_AT[r]; this.want = { x: q.x + q.w / 2, y: q.y - q.h / 2 + (this.h > this.w ? 40 : 14), zoom: Math.min(this.h / (q.h * 2.4), this.w / (q.w + 24)) } }
     this.clamp(this.want)
   }
@@ -891,21 +973,23 @@ export class Renderer {
       if (m.dug[r]) { this.dugOut[r] = Math.min(1, this.dugOut[r] + dt / 1.2); continue }
       if (!M.roomOffered(m, r)) continue
       const q = ROOM_AT[r], ok = M.canPay(m, M.ROOM[r].cost)
-      this.spr(r, q.x, q.y - q.h, { tint: ok ? [0.4, 1, 1.15].map((v) => v * (0.85 + 0.2 * Math.sin(t * 4))) : [0.26, 0.42, 0.5], glow: ok ? 0.22 : 0.03, a: -1 })
+      const blue = r === 'town' ? 'square' : r, bx = r === 'town' ? SQUARE : q.x, by = r === 'town' ? this.ground(SQUARE, 62) - 44 : q.y - q.h
+      this.spr(blue, bx, by, { tint: ok ? [0.4, 1, 1.15].map((v) => v * (0.85 + 0.2 * Math.sin(t * 4))) : [0.26, 0.42, 0.5], glow: ok ? 0.22 : 0.03, a: -1 })
     }
-    const deep = (['trade', 'lab', 'crew'] as const).find((r) => m.dug[r])
+    const deep = (['town', 'trade', 'lab', 'crew'] as const).find((r) => m.dug[r])
     if (deep) { // the shaft, with its counterweight cable and the cab
-      const foot = LIFT.floors[deep]
+      const foot = deep === 'town' ? this.ground(LIFT.x, 16) : LIFT.floors[deep]
+      if (deep === 'town') LIFT.floors.town = foot
       for (let y = 2; y < foot; y += 16) this.spr('liftshaft', LIFT.x, y, { sh: Math.min(16, foot - y) })
       if (m.dug.lab && this.dugOut.lab > 0.3) this.spr('tunnel', -66, LIFT.floors.lab - 21)
-      const stops = [22, ...(['crew', 'lab', 'trade'] as const).filter((r) => m.dug[r]).map((r) => LIFT.floors[r])], cab = this.cab
+      const stops = [22, ...(['crew', 'lab', 'trade', 'town'] as const).filter((r) => m.dug[r]).map((r) => LIFT.floors[r])], cab = this.cab
       if (Math.abs(cab.to - cab.y) < 0.5) { cab.y = cab.to || 22; if ((cab.wait -= dt) <= 0) { cab.to = stops[Math.floor(Math.random() * stops.length)]; cab.wait = rand(2, 6) } } else cab.y += Math.sign(cab.to - cab.y) * Math.min(Math.abs(cab.to - cab.y), dt * 46)
       const y = Math.round(cab.y)
       this.spr('dot', LIFT.x + 7, 2, { w: 1, h: Math.max(0, y - 22), tint: [0.5, 0.5, 0.56] })
       this.spr('liftcab', LIFT.x + 1, y - 20); this.light(LIFT.x + 8, y - 14, 34, [1.2, 0.95, 0.6], 0.5)
       if (m.dug.lab) this.light(-39, LIFT.floors.lab - 12, 34, [1.2, 0.9, 0.5], 0.55)
     }
-    for (const r of ['crew', 'lab', 'trade', 'beacon'] as const) if (m.dug[r]) { const q = ROOM_AT[r], k = 1 - (1 - this.dugOut[r]) ** 3, h = Math.max(1, Math.round(q.h * k)); this.spr(r, q.x, r === 'beacon' ? q.y - h : q.y - q.h, { sh: h }) }
+    for (const r of ['crew', 'lab', 'trade', 'beacon'] as const) if (m.dug[r]) { const q = ROOM_AT[r]; if (r === 'beacon' && this.raid) continue; const k = 1 - (1 - this.dugOut[r]) ** 3, h = Math.max(1, Math.round(q.h * k)); this.spr(r, q.x, r === 'beacon' ? q.y - h : q.y - q.h, { sh: h }) }
     if (dug('crew')) {
       const { x, y, h } = ROOM_AT.crew, top = y - h, sway = Math.sin(t * 0.8) * 1.5, fire = 0.75 + 0.25 * Math.sin(t * 11) * Math.sin(t * 7.3)
       this.light(x + 99 + sway, top + 24, 62, [1.3, 0.95, 0.5], 0.95); this.light(x + 112, top + 41, 34, [1.4, 0.6, 0.2], 0.8 * fire); this.light(x + 40, top + 26, 50, [1.1, 0.8, 0.5], 0.35)
@@ -945,6 +1029,7 @@ export class Renderer {
       this.spr('trader' + bob, x + 53, top + 21, { sh: 21 }) // behind the counter: only what shows above it
       if (m.offers.some((o) => o.item && !o.sold)) { const o = m.offers.find((q) => q.item && !q.sold)!, c = TIER_C[o.item!.tier]; this.spr('dot', x + 50, top + 39, { w: 2, h: 3, tint: c, glow: 0.7 }); this.light(x + 51, top + 40, 16, c, 0.5) }
     }
+    if (dug('town')) this.caveTown(dt, m)
     if (dug('beacon')) {
       const { x, y, h } = ROOM_AT.beacon, top = y - h, beat = (t * 0.5) % 1, sway = Math.sin(t * 0.7) * 1.2, c = [1, 0.4, 0.85]
       const px = Math.round(x + 36 + sway), py = top + 56 + Math.round(Math.sin(t * 0.9) * 2)
@@ -958,6 +1043,48 @@ export class Renderer {
       this.tube(x, 0, 72, 1, c, 0.6)
       if (Math.random() < dt * 6) this.part({ x: x + rand(26, 46), y: y - 16, vx: rand(-3, 3), vy: rand(-22, -8), g: 0, c, glow: 0.8, life: rand(0.5, 1.3) })
     }
+  }
+  /** Lowest ground in the cave under something this wide: nothing hangs in the air. */
+  private groundMemo = new Map<number, number>()
+  private caveFloor(x: number) {
+    x = Math.round(x)
+    let y = this.groundMemo.get(x)
+    if (y === undefined) { y = Math.round(S.caveAt(x).mid); while (y < LIMIT.bottom && this.open(x, y + 1)) y++; this.groundMemo.set(x, ++y) }
+    return y
+  }
+  /** The highest ground under it: it stands there, and stone footings fill the rest. */
+  private ground(x: number, w: number) { let y = 9999; for (let i = 0; i < w; i += 2) y = Math.min(y, this.caveFloor(x + i)); return y }
+  private footed(n: string, x: number, h?: number) {
+    const w = this.atlas.s[n].w, y = this.ground(x, w)
+    for (let i = 1; i < w - 1; i += 4) { let low = y; for (let k = 0; k < 4; k++) low = Math.max(low, this.caveFloor(x + i + k)); if (low > y) this.spr('foot', x + i, y, { sh: Math.min(60, low - y + 1) }) }
+    const H = this.atlas.s[n].h, k = h ?? H
+    this.spr(n, x, y + 1 - k, { sh: k })
+    return y + 1 - H
+  }
+  private raised = new Map<number, number>()
+  /** A house has just been paid for: it goes up out of the ground. */
+  raiseHouse(k: number) { this.raised.set(k, 0); const x = HOUSE_AT[k][1], w = this.atlas.s[HOUSE_AT[k][0]].w; for (let i = 0; i < 60; i++) { const px = x + rand(0, w); this.part({ x: px, y: this.caveFloor(px), vx: rand(-30, 30), vy: rand(-70, -10), c: [0.5, 0.46, 0.58], life: rand(0.5, 1.5), fl: this.caveFloor(px) }) } }
+  private caveTown(dt: number, m: M.Mine) {
+    const t = this.t, warm = [1.3, 0.9, 0.45], top = this.footed('square', SQUARE)
+    this.light(SQUARE + 19, top + 4, 62, warm, 0.95)
+    for (let k = 0; k < m.houses; k++) {
+      const [n, x] = HOUSE_AT[k], H = this.atlas.s[n].h, up = this.raised.has(k) ? Math.min(1, this.raised.get(k)! + dt / 1.4) : 1
+      if (up < 1) this.raised.set(k, up); else this.raised.delete(k)
+      const y = this.footed(n, x, Math.max(1, Math.round(H * (1 - (1 - up) ** 3))))
+      if (up < 1) continue
+      if (k === 0) { this.light(x + 19, y + 37, 40, warm, 0.7); this.light(x + 41, y + 37, 40, warm, 0.7); this.light(x + 29, y + 12, 46, [1, 0.5, 0.8], 0.45) }
+      else if (k === 1) { const sw = Math.sin(t * 2.1) * Math.max(0, Math.sin(t * 0.35)); this.spr('bell', x + 11 + Math.round(sw * 3), y + 18); this.light(x + 16, y + 26, 30, warm, 0.6); this.light(x + 16, y + 46, 22, warm, 0.5) }
+      else if (k === 2) { this.light(x + 19, y + 31, 34, warm, 0.7); this.light(x + 20, y + 2, 16, [1, 0.35, 0.3], t % 1.4 < 0.7 ? 0.7 : 0.1); if (Math.sin(t * 0.9) > 0.2 && Math.random() < dt * 40) this.part({ x: x + 44, y: y + 32, vx: rand(-26, 26), vy: rand(-40, -5), c: [1, 0.85, 0.5], glow: 1, life: rand(0.2, 0.6), fl: y + 41 }) }
+      else if (k === 3) { this.light(x + 30, y + 22, 60, [0.45, 1, 0.55], 0.7); if (Math.random() < dt * 3) this.part({ x: x + rand(12, 48), y: y + rand(12, 28), vx: rand(-3, 3), vy: rand(-5, 1), g: 0, c: [0.8, 1, 0.5], glow: 0.9, life: rand(0.8, 1.8) }) }
+      else if (k === 4) for (let j = 0; j < 7; j++) { const on = Math.max(0, Math.sin(t * 1.3 - j * 0.7)); this.spr('dot', x + 14 + ((j * 3) % 5), y + 12 + j * 6, { w: 4 + (j % 2) * 2, h: 1, tint: [1, 0.45, 0.9], glow: 0.3 + 0.7 * on, a: 0.35 + 0.65 * on }); if (j === 3) this.light(x + 17, y + 30, 40, [1, 0.4, 0.85], 0.35 + 0.4 * on) }
+      else { for (const w of [17, 29, 65, 77]) this.light(x + w, y + 32, 34, warm, 0.6); if (Math.random() < dt * 4) this.part({ x: x + 59 + rand(-1, 1), y: y - 1, vx: rand(0, 5), vy: rand(-14, -7), g: 0, puff: true, c: [0.55, 0.52, 0.62], life: rand(1.5, 3) }) }
+    }
+    // townsfolk, each on the terrace of its own house (two on the square); they walk, then stand a while
+    const folk = ['runner', 'sage', 'trader'], wide = HOUSE_AT.filter(([n], k) => k < m.houses && this.atlas.s[n].w > 50)
+    ;[['square', SQUARE] as [string, number], ...wide, ...(m.houses ? [['square', SQUARE] as [string, number]] : [])].forEach(([n, x0], i) => {
+      const w = this.atlas.s[n].w - 18, y = this.ground(x0, this.atlas.s[n].w), u = (t * 0.06 + i * 0.43) % 2, q = Math.min(1, Math.max(0, (u < 1 ? u : 2 - u) * 1.8 - 0.4)), going = q > 0 && q < 1
+      this.spr(folk[i % 3] + (going ? 1 + (Math.floor(t * 7 + i) % 4) : 0), x0 + 1 + q * w, y - 22, { flip: going ? u >= 1 : q > 0.5 })
+    })
   }
   /** What moves up on the buildings; each has something on the building it comes from. */
   private tops(m: M.Mine) {
@@ -1146,7 +1273,7 @@ export class Renderer {
     this.spr('dot', -1, -162, { w: 3, h: 2, tint: blink ? [1, 0.22, 0.2] : [0.3, 0.06, 0.07], glow: blink ? 1 : 0.05 })
 
     // the great cave: mycelium light around the rim, spores drifting up inside
-    const C = S.CAVE, tint = (x: number) => { const q = Math.min(1, Math.max(0, (x + 420) / 880)); return [0.3 + 0.7 * q, 0.88 - 0.56 * q, 1 - 0.16 * q] }
+    const C = S.CAVE, tint = (x: number) => { const q = Math.min(1, Math.max(0, (x + 420) / 880)); return this.raid && this.zone ? ZONE_LOOK[this.zone].c.map((v) => v * 0.8) : [0.3 + 0.7 * q, 0.88 - 0.56 * q, 1 - 0.16 * q] }
     for (let i = 0, x = -975; x < 1000; i++, x += 150) { const { mid, half } = S.caveAt(x), k = 0.62 + 0.12 * Math.sin(t * 0.7 + i * 1.7); this.light(x, mid - half * 0.8, 140, tint(x), k); this.light(x + 75, mid + half * 0.8, 140, tint(x + 75), k) }
     if (this.cam.y + this.h / 2 / this.cam.zoom > C.y - C.ry && Math.random() < dt * 11) {
       const x = this.cam.x + rand(-0.55, 0.55) * this.w / this.cam.zoom, { mid, half } = S.caveAt(x)
@@ -1236,6 +1363,7 @@ export class Renderer {
     gl.useProgram(P.p)
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.rt.scene.fb); gl.viewport(0, 0, w, h)
     gl.uniform2f(P.u('uOrg'), ox, oy); gl.uniform2f(P.u('uCam'), c.x, c.y); gl.uniform1f(P.u('uT'), this.t)
+    gl.uniform4fv(P.u('uZone'), this.raid ? ZONE_LOOK[this.zone].tint : [1, 1, 1, 0])
     setLights(P.u)
     bind(P.u, [['uCol', this.tex.ground], ['uNrm', this.tex.normal], ['uCity0', this.tex.city0], ['uCity1', this.tex.city1], ['uCity2', this.tex.city2]])
     gl.bindVertexArray(this.empty); gl.drawArrays(gl.TRIANGLES, 0, 3)

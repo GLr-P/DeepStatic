@@ -71,7 +71,7 @@ describe('raids', () => {
   it('parrying the big hit takes no damage and staggers the boss', () => {
     const m = ready(10), r = M.startRaid(m)!, rnd = seeded(3), ev: M.RaidEvent[] = []
     r.phase = 'boss'; r.wave = 4
-    r.foes.push({ id: 99, kind: 'murmur', x: r.x + 20, hp: 400, max: 400, cd: 9, stun: 0, burn: 0, burnT: 0, wind: 1.2, big: 0, summoned: true, hurt: 0 })
+    r.foes.push({ id: 99, kind: 'murmur', x: r.x + 20, hp: 400, max: 400, cd: 9, stun: 0, burn: 0, burnT: 0, wind: 1.2, big: 0, summoned: 1, hurt: 0, age: 0, song: 0, shell: 0 })
     expect(M.parry(r, rnd, ev)).toBe(false) // too early
     r.parryLock = 0; r.foes[0].wind = 0.3
     const hp = r.hp
@@ -93,7 +93,7 @@ describe('raids', () => {
 
   it('a run is a raid save round trip', () => {
     const m = ready()
-    m.raid = { cores: 3, broken: true, clears: 2, runs: 5, best: M.ZONES.map((_, i) => (i ? 0 : 5)), won: M.ZONES.map((_, i) => (i ? 0 : 2)), depth: 7 }
+    m.raid = { cores: 3, broken: true, clears: 2, runs: 5, best: M.ZONES.map((_, i) => (i ? 0 : 5)), won: M.ZONES.map((_, i) => (i ? 0 : 2)), depth: 7, trophies: M.ZONES.map(() => 1) }
     expect(M.loadMine(JSON.parse(JSON.stringify(m))).raid).toEqual(m.raid)
   })
 

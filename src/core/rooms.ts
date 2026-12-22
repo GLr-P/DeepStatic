@@ -5,14 +5,33 @@ import { craftLevel, type Item, newItem, refit, rollTier, stow, takeBars } from 
 import { FINDS, totalLevel } from './skills'
 import { type FxId } from './tree'
 
-export type Room = 'crew' | 'lab' | 'trade' | 'beacon'
-export const ROOMS: Room[] = ['crew', 'lab', 'trade', 'beacon']
+export type Room = 'crew' | 'lab' | 'trade' | 'beacon' | 'town'
+export const ROOMS: Room[] = ['crew', 'lab', 'trade', 'beacon', 'town']
 export interface Price { cash?: number; gems?: number; bars?: number; wood?: number; rare?: number; cores?: number }
 export const ROOM: Record<Room, { name: string; text: string; cost: Price }> = {
   crew: { name: 'Crew quarters', text: 'Two buildings in focus at once, and the rest run faster', cost: { cash: 1500, gems: 30, bars: 10, wood: 20 } },
   lab: { name: 'Research lab', text: 'One project at a time, for good', cost: { cash: 4000, gems: 45, bars: 15, rare: 10 } },
   trade: { name: 'Deep traders', text: 'They sell what the surface can\'t', cost: { cash: 9000, gems: 60, wood: 40, rare: 20 } },
   beacon: { name: 'Static beacon', text: 'Points down at the source. Opens the descent', cost: { cash: 12000, bars: 25, rare: 30, cores: 2 } },
+  town: { name: 'Cave town', text: 'The lift goes on down to the glowing cave. A place to build houses', cost: { cash: 25000, gems: 80, bars: 40, wood: 60 } },
+}
+/** Houses of the cave town, built one after another; each adds something for good. */
+export interface House { name: string; fx: Partial<Record<FxId, number>>; cost: Price }
+export const HOUSES: House[] = [
+  { name: 'Mushroom inn', fx: { offline: 0.2, awaycap: 2 }, cost: { cash: 20000, wood: 80 } },
+  { name: 'Bell tower', fx: { xp: 0.12 }, cost: { cash: 30000, bars: 60 } },
+  { name: "Tinker's yard", fx: { 'at-drill': 0.2, 'at-forge': 0.2, 'at-armory': 0.2 }, cost: { cash: 45000, bars: 60, rare: 40 } },
+  { name: 'Glass garden', fx: { 'at-farm': 0.25, 'at-forester': 0.25, 'at-butcher': 0.25 }, cost: { cash: 60000, gems: 150, wood: 80 } },
+  { name: 'Listening stone', fx: { luck: 0.3, find: 0.5, static: 0.3 }, cost: { cash: 90000, rare: 100, cores: 5 } },
+  { name: 'Long house', fx: { slots: 1, foreman: 0.1 }, cost: { cash: 150000, wood: 200, bars: 120, gems: 200, cores: 8 } },
+]
+export const canHouse = (m: Mine) => m.dug.town && !!HOUSES[m.houses] && canPay(m, HOUSES[m.houses].cost)
+export function buildHouse(m: Mine): House | null {
+  if (!canHouse(m)) return null
+  const h = HOUSES[m.houses++]
+  payPrice(m, h.cost)
+  refit(m)
+  return h
 }
 /** When each one is offered: enough skill levels all together, and the one before it dug. */
 const DUE: Record<Room, (m: Mine) => boolean> = {
@@ -20,6 +39,7 @@ const DUE: Record<Room, (m: Mine) => boolean> = {
   lab: (m) => m.dug.crew && totalLevel(m) >= 70,
   trade: (m) => m.dug.lab && totalLevel(m) >= 100,
   beacon: (m) => m.yard && m.raid.clears > 0,
+  town: (m) => m.dug.trade && m.raid.won[1] > 0,
 }
 export const roomOffered = (m: Mine, r: Room) => !m.dug[r] && DUE[r](m)
 const held = (m: Mine) => m.bars.reduce((a, n) => a + n, 0)
@@ -122,14 +142,15 @@ export function workRooms(m: Mine, dt: number, rnd: () => number = Math.random):
   refit(m)
   return id
 }
-export interface RoomState { dug: Record<Room, boolean>; done: string[]; project: { id: string; left: number } | null; offers: Offer[]; restock: number; also: Place[] }
-export const newRooms = (): RoomState => ({ dug: { crew: false, lab: false, trade: false, beacon: false }, done: [], project: null, offers: [], restock: 0, also: [] })
+export interface RoomState { dug: Record<Room, boolean>; done: string[]; project: { id: string; left: number } | null; offers: Offer[]; restock: number; also: Place[]; houses: number }
+export const newRooms = (): RoomState => ({ dug: { crew: false, lab: false, trade: false, beacon: false, town: false }, done: [], project: null, offers: [], restock: 0, also: [], houses: 0 })
 export function loadRooms(m: Mine, r: Record<string, unknown>) {
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0)
   for (const k of ROOMS) m.dug[k] = (r.dug as Record<string, unknown> | undefined)?.[k] === true
   m.done = (Array.isArray(r.done) ? r.done : []).filter((id, i, a): id is string => !!projectOf(id) && a.indexOf(id) === i)
   const p = r.project as RoomState['project']
   if (p && projectOf(p.id) && !m.done.includes(p.id)) m.project = { id: p.id, left: Math.min(num(p.left), projectOf(p.id)!.minutes * 60) }
+  m.houses = m.dug.town ? Math.min(HOUSES.length, Math.floor(num(r.houses))) : 0
   refit(m)
   if (!m.dug.trade) return
   const ok = Array.isArray(r.offers) && (r.offers as Offer[]).every((o) => o && num(o.price) && num(o.n) && (o.kind === 'gear' ? o.item && Array.isArray(o.item.roll) : ['cores', 'rare', 'gems', 'bars'].includes(o.kind)))

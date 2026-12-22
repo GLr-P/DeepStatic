@@ -19,6 +19,7 @@ import { loadTree } from './tree'
 export * from './tree'
 import { loadRooms, newRooms, type RoomState, workRooms } from './rooms'
 export * from './rooms'
+export * from './legends'
 
 export interface Gem { id: number; x: number; y: number; kind: number; age: number }
 export type Place = 'drill' | Building

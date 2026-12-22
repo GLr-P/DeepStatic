@@ -264,7 +264,7 @@ vec3 steps(vec3 c, vec2 p){ float l=max(c.r,max(c.g,c.b))+1e-4; float s=sqrt(l)*
 
 export const SCENE_FS = `#version 300 es
 precision highp float; precision highp int;
-uniform vec2 uOrg, uCam; uniform float uT; uniform sampler2D uCol, uNrm, uCity0, uCity1, uCity2;
+uniform vec2 uOrg, uCam; uniform float uT; uniform vec4 uZone; uniform sampler2D uCol, uNrm, uCity0, uCity1, uCity2;
 out vec4 o;
 ${NOISE}${LIGHT}
 const vec3 FOG=vec3(.50,.485,.50);
@@ -294,6 +294,8 @@ void main(){
       float sky=exp(-d/46.);
       vec3 amb=vec3(.82,.80,.86)*sky*(.55+.75*max(0.,-n.y+.35)) + mix(vec3(.30,.31,.38),vec3(.25,.24,.33),clamp(d/420.,0.,1.));
       amb*=.8+.5*(-n.y*.6-n.x*.4);
+      // deeper raids: this part of the cave has its own colour
+      a.rgb=mix(a.rgb,dot(a.rgb,vec3(.35,.45,.3))*uZone.rgb,uZone.a);
       vec3 c=a.rgb*light(p+.5,n,amb);
       c=mix(c,a.rgb,a.a*.85);
       float pulse=.65+.35*sin(uT*1.4+p.x*.03+p.y*.05);

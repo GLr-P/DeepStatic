@@ -66,13 +66,13 @@ function placeSpots() {
 
 // ------------------------------------------------------------------ info and upgrades
 /** 'all' is the overview: every resource and upgrade in one place. */
-type Page = 'upgrades' | 'levels' | 'hero' | 'resources' | 'skills' | 'research' | 'raid' | 'stats' | 'all' | 'dev' | 'crew' | 'trade'
+type Page = 'upgrades' | 'levels' | 'hero' | 'resources' | 'skills' | 'research' | 'raid' | 'stats' | 'all' | 'dev' | 'crew' | 'trade' | 'town'
 /** 'gear' is the weaponsmith's second page: things made for yourself. */
 type Shown = M.Place | Page | 'gear'
 /** The bottom bar, left to right: label and neon colour. */
 const PAGES: Record<Page, [string, string]> = {
   upgrades: ['Upgrades', '#5cf09a'], levels: ['Skills', '#7cffd8'], hero: ['Hero', '#ffb84a'], resources: ['Resources', '#ffc84a'], skills: ['Skill tree', '#b07cff'], research: ['Research', '#5fe4ff'],
-  raid: ['Raid', '#ff5a5a'], stats: ['Stats', '#ff9a4a'], all: ['Home', '#ff62d0'], dev: ['Dev', '#ffffff'], crew: ['Crew quarters', '#ffc06a'], trade: ['Deep traders', '#d88cff'],
+  raid: ['Raid', '#ff5a5a'], stats: ['Stats', '#ff9a4a'], all: ['Home', '#ff62d0'], dev: ['Dev', '#ffffff'], crew: ['Crew quarters', '#ffc06a'], trade: ['Deep traders', '#d88cff'], town: ['Cave town', '#8cf0d0'],
 }
 /** Dev tools: open the game with ?dev once (remembered on this device, ?dev=off forgets). */
 const DEV = (() => {
@@ -92,6 +92,7 @@ const sec = (n: number) => `${n.toFixed(1)}s`
 const bench = () => (m.job ? `${(m.job.keep ? M.GEAR : M.WARES)[m.job.gear].name} ${Math.floor((m.job.t / (M.FETCH_SEC + M.gearSec(m))) * 100)}%` : 'Nothing')
 const STATS: Record<Shown, () => [string, string][]> = {
   upgrades: () => [['Cash', `$${fmt(m.money)}`]], resources: () => [], dev: () => [],
+  town: () => [['Houses', `${m.houses} of ${M.HOUSES.length}`]],
   hero: () => [], trade: () => [['Cash', `$${fmt(m.money)}`]],
   crew: () => [['In focus', `${1 + m.also.length} of ${M.focusSlots(m)}`], ['The rest run at', `${Math.round(M.SPEED.slow * (1 + M.CREW_SPEED + M.mod(m, 'crew')) * 100)}% speed`]],
   yard: () => [['Training', M.STAT_NAME[m.train]], ['A bout every', sec(M.BOUT_SEC / M.pace(m, 'yard'))], ['XP per bout', M.focused(m, 'yard') ? fmt(Math.round(M.BOUT_XP * M.xpRate(m, 'yard'))) : 'None out of focus']],
@@ -268,6 +269,7 @@ function openPanel(b: Shown) {
   $('p-skills').hidden = b !== 'levels' && b !== 'crew'
   $('p-lab').hidden = b !== 'research' || !m.dug.lab
   $('p-trade').hidden = b !== 'trade'
+  $('p-town').hidden = b !== 'town'
   $('p-train').hidden = b !== 'yard'
   $('p-hero').hidden = b !== 'hero'
   if (b === 'hero') heroUi.open(); else heroUi.close()
@@ -358,6 +360,7 @@ function updatePanel() {
   if (shown === 'skills') treeUi.update()
   if (shown === 'research' && m.dug.lab) rooms.updateLab()
   if (shown === 'trade') rooms.updateShop()
+  if (shown === 'town') rooms.updateTown()
   if (shown === 'hero') heroUi.update()
   updateRaidPage()
   if (shown === 'levels' || shown === 'crew') for (const r of skillRows) { r.el.hidden = !M.canFocus(m, r.at) && r.at !== 'drill' && !m.seen[r.at as M.Building]; skillRow(r.el, r.at) }
@@ -465,7 +468,7 @@ function statText(g: M.Gear) {
 const trainIcon = ['gear1', 'gear14', 'gear3', 'gear7']
 const trainPicks = picks('p-train', M.TRAINS.length, (k) => url(trainIcon[k], 20), (k) => M.STAT_NAME[M.TRAINS[k]], (k) => { m.train = M.TRAINS[k] })
 $('to-hero').addEventListener('click', () => openPanel('hero'))
-const rooms = roomPages({ m, url, bar: (k) => barUrl[k], tip: (t) => tip(t), changed: () => { update(); save() }, sparks: (r) => { const q = ROOM_AT[r]; view.sparks(q.x + q.w / 2, q.y - 24, [0.5, 1, 0.9], 30) } })
+const rooms = roomPages({ m, url, bar: (k) => barUrl[k], tip: (t) => tip(t), changed: () => { update(); save() }, sparks: (r) => { const q = ROOM_AT[r]; view.sparks(q.x + q.w / 2, q.y - 24, [0.5, 1, 0.9], 30) }, raise: (k) => view.raiseHouse(k) })
 const treeUi = treePage({ m, tip: (t) => tip(t), changed: () => { update(); save() }, close: () => closePanel() })
 const heroUi = heroPage({
   m, url, tip: (t) => tip(t), changed: () => { update(); save() },
@@ -485,7 +488,7 @@ const heroUi = heroPage({
 let run: M.Run | null = null
 let raidPageKey = ''
 let ended = false
-const lootText = (l: M.Loot) => [l.cash ? '$' + fmt(l.cash) : '', l.gems ? fmt(l.gems) + (l.gems === 1 ? ' gem' : ' gems') : '', l.static ? fmt(l.static) + ' static ore' : '', l.cores ? (l.cores > 1 ? l.cores + ' boss cores' : 'a boss core') : '', l.items.length ? (l.items.length > 1 ? l.items.length + ' pieces of gear' : 'a piece of gear') : ''].filter(Boolean).join(', ')
+const lootText = (l: M.Loot) => [l.cash ? '$' + fmt(l.cash) : '', l.gems ? fmt(l.gems) + (l.gems === 1 ? ' gem' : ' gems') : '', l.static ? fmt(l.static) + ' static ore' : '', l.cores ? (l.cores > 1 ? l.cores + ' boss cores' : 'a boss core') : '', l.items.length ? (l.items.length > 1 ? l.items.length + ' pieces of gear' : 'a piece of gear') : '', ...l.trophies.map((n, z) => (n ? M.TROPHY[z] : ''))].filter(Boolean).join(', ')
 function updateRaidPage() {
   if (shown !== 'raid' || !m.yard) return
   const h = M.hero(m), bars = m.bars.reduce((t, b) => t + b, 0)
@@ -588,10 +591,15 @@ function raidEvents(ev: M.RaidEvent[]) {
     else if (e.type === 'parry') { const p = view.heroSpot; rise(e.ok ? 'Parry!' : 'Too early', p.x + 10, p.y - 20, e.ok ? 'parry' : 'hurt') }
     else if (e.type === 'eat') { const p = view.heroSpot; rise('+' + e.heal, p.x, p.y - 14, 'heal'); tip('Your hero ate some meat') }
     else if (e.type === 'cast' && (e.ability === 'mend' || e.ability === 'second')) { const p = view.heroSpot; rise('Healed', p.x, p.y - 14, 'heal') }
-    else if (e.type === 'grab') { const p = view.orbSpot(e.orb); if (e.orb.item) { const i = e.orb.item; rise(M.TIERS[i.tier].name + ' ' + nameOf(i), p.x, p.y - 8, 'loot t' + i.tier); if (i.tier > 1) tip(M.TIERS[i.tier].name + ': ' + nameOf(i)) } else rise(e.orb.kind === 'cash' ? '$' + fmt(e.orb.n) : e.orb.kind === 'gems' ? '+' + e.orb.n + ' gems' : e.orb.kind === 'static' ? '+1 static ore' : 'Boss core', p.x, p.y - 8) }
+    else if (e.type === 'grab') { const p = view.orbSpot(e.orb); if (e.orb.item) { const i = e.orb.item; rise(M.TIERS[i.tier].name + ' ' + nameOf(i), p.x, p.y - 8, 'loot t' + i.tier); if (i.tier > 1) tip(M.TIERS[i.tier].name + ': ' + nameOf(i)) } else rise(e.orb.kind === 'cash' ? '$' + fmt(e.orb.n) : e.orb.kind === 'gems' ? '+' + e.orb.n + ' gems' : e.orb.kind === 'static' ? '+1 static ore' : e.orb.kind === 'trophy' ? M.TROPHY[e.orb.n] : 'Boss core', p.x, p.y - 8) }
     else if (e.type === 'wave') tip(run.endless ? 'Floor ' + (e.wave + 1) : 'Wave ' + (e.wave + 1) + ' of ' + run.area.waves.length)
-    else if (e.type === 'boss') { $('r-boss-name').textContent = M.FOE[run.area.boss].name; tip(M.FOE[run.area.boss].name + ' crawls out of the tear') }
+    else if (e.type === 'boss') { $('r-boss-name').textContent = M.FOE[run.area.boss].name; tip(M.FOE[run.area.boss].name + '. ' + run.area.tip) }
     else if (e.type === 'summon') tip('It calls for help')
+    else if (e.type === 'song') tip('It starts to sing. Land an ability!')
+    else if (e.type === 'hush') { const p = view.foeSpot('choir', e.x); rise('Silenced', p.x, p.y - 26, 'parry') }
+    else if (e.type === 'shell') { const p = view.foeSpot('lattice', e.x); rise(e.up ? 'Shell up' : 'Cracked!', p.x, p.y - 26, e.up ? 'hurt' : 'parry') }
+    else if (e.type === 'rise') { const p = view.heroSpot; rise('Back up!', p.x, p.y - 18, 'heal') }
+    else if (e.type === 'deeper') { tip('The way down opens into ' + M.ZONES[e.look].name) }
     else if (e.type === 'stat') tip(M.STAT_NAME[e.stat] + ' level ' + e.level)
     else if (e.type === 'boon') showBoons()
   }
@@ -650,6 +658,7 @@ if (DEV) {
     ['', '+10 levels in focus', () => { const l = M.level(m, m.focus); m.xp[m.focus] = M.XP_AT[Math.min(M.MAX_LEVEL, l + 10)] }],
     ['', 'Every skill to 50', () => { for (const p of M.PLACES) m.xp[p] = Math.max(m.xp[p], M.XP_AT[50]) }], ['', 'Skills back to 1', () => { for (const p of M.PLACES) m.xp[p] = 0 }],
     ['Below', 'Dig every room', () => { for (const r of M.ROOMS) { if (!m.dug[r]) view.digOut(r); m.dug[r] = true } if (!m.offers.length) M.restock(m); view.setBuilt(m) }], ['', 'Finish the project', () => { if (m.project) m.project.left = 1 }], ['', 'Look below', () => { view.lookAt('below') }],
+    ['Raids', 'Open every zone', () => { m.raid.won = m.raid.won.map((n) => Math.max(1, n)); m.raid.clears = Math.max(1, m.raid.clears); m.dug.beacon = true }], ['', '+1 of each trophy', () => { m.raid.trophies = m.raid.trophies.map((n) => n + 1) }], ['', 'Next house', () => { if (m.dug.town && m.houses < M.HOUSES.length) { m.houses++; M.refit(m); view.raiseHouse(m.houses - 1) } }],
     ['Time', 'Skip 10 minutes', () => { M.run(m, 600) }], ['', 'Skip 1 hour', () => { M.run(m, 3600) }],
     ['', 'Away for 8 hours', () => { const r = M.offline(m, 8 * 3600); tip(`8 h away: ${fmt(r.ore)} ore, $${fmt(r.money)}, +${r.levels} levels`) }],
     ['', 'Start over', () => { if (confirm('Wipe this save and start over?')) { localStorage.removeItem(SAVE_KEY); saving = false; location.reload() } }],
@@ -699,7 +708,7 @@ for (const [id, sell] of [['sell-ore', M.sellOre], ['sell-static', M.sellStatic]
   update()
   save()
 })
-const navs = (Object.keys(PAGES) as Page[]).filter((b) => (b !== 'dev' || DEV) && b !== 'crew' && b !== 'trade').map((b) => {
+const navs = (Object.keys(PAGES) as Page[]).filter((b) => (b !== 'dev' || DEV) && b !== 'crew' && b !== 'trade' && b !== 'town').map((b) => {
   const el = document.createElement('button')
   el.type = 'button'
   el.setAttribute('aria-label', PAGES[b][0])
@@ -749,7 +758,7 @@ function digRoom(r: M.Room) {
   view.setBuilt(m)
   view.digOut(r)
   view.lookAt(r)
-  tip(`${M.ROOM[r].name}: ${r === 'crew' ? 'two buildings can be in focus now' : r === 'lab' ? 'pick a project on the Research page' : r === 'trade' ? 'tap the room to see what they sell' : 'the descent is open on the Raid page'}`)
+  tip(`${M.ROOM[r].name}: ${r === 'crew' ? 'two buildings can be in focus now' : r === 'lab' ? 'pick a project on the Research page' : r === 'trade' ? 'tap the room to see what they sell' : r === 'town' ? 'tap it to build houses' : 'the descent is open on the Raid page'}`)
   if (isPage(shown)) openPanel(shown)
   update(); save()
 }

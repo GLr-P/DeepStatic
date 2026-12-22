@@ -7,9 +7,10 @@ import { QUIRK, type QuirkId, refit } from './loot'
 import { PLACES, SKILL, totalLevel } from './skills'
 
 /** Effects only the tree has. Shares, except atk, def, hp, the paths, sentry and overheal. */
+import { LEGEND_TEXT, type LegendId } from './legends'
 export type TreeFx = Attr | 'atk' | 'def' | 'hp' | 'hpp' | 'crush' | 'frail' | 'soft' | 'cruel' | 'echo' | 'overheal' | 'sentry' | 'arc' | 'ricochet' | 'over' | 'bulk' | 'bark' | 'counter'
   | 'price' | 'xp' | 'offline' | 'awaycap' | 'slots' | 'gems' | 'static' | 'find' | `at-${Place}`
-export type FxId = QuirkId | TreeFx
+export type FxId = QuirkId | TreeFx | LegendId
 const pc = (n: number) => `${n < 0.02 ? (n * 100).toFixed(1) : Math.round(n * 100)}%`
 const TEXT: Record<Exclude<TreeFx, Attr | `at-${Place}`>, (n: number) => string> = {
   atk: (n) => `+${n} attack`, def: (n) => `+${n} defence`, hp: (n) => `+${n} health`, hpp: (n) => `${pc(n)} more health`,
@@ -23,6 +24,7 @@ const TEXT: Record<Exclude<TreeFx, Attr | `at-${Place}`>, (n: number) => string>
   offline: (n) => `The town runs ${pc(n)} faster while you're away`, gems: (n) => `Gems turn up ${pc(n)} more often`, static: (n) => `${pc(n)} more static ore`, find: (n) => `Rare finds ${pc(n)} more often`,
 }
 export function fxText(id: FxId, n: number): string {
+  if (id in LEGEND_TEXT) return LEGEND_TEXT[id as LegendId]
   if (id.startsWith('at-')) return `${SKILL[id.slice(3) as Place]} works ${pc(n)} faster`
   if ((ATTRS as string[]).includes(id)) return `+${n} ${ATTR[id as Attr].name}`
   return id in QUIRK ? QUIRK[id as QuirkId].text(pc(n)) : TEXT[id as keyof typeof TEXT](n)

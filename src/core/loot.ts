@@ -4,7 +4,8 @@ import { GEAR, type Gear, type Mine } from './mine'
 import type { GearStat } from './mine'
 import type { Attr, Slot } from './hero'
 import { level } from './skills'
-import { projectOf } from './rooms'
+import { LEGEND_BASE, LEGENDS, legendOf, setCount, SETS } from './legends'
+import { HOUSES, projectOf } from './rooms'
 import { type FxId, nodeOf } from './tree'
 
 export interface Tier { name: string; mult: number; scrap: number; weight: number }
@@ -61,9 +62,9 @@ export const DROPS: Base[] = [
   { name: 'Feedback loop', kind: 'Ring', stat: { slot: 'ring', atk: 3, attr: { arcana: 2 } } },
   { name: 'Broken dial', kind: 'Charm', stat: { slot: 'trinket', atk: 1, hp: 6, attr: { precision: 2 } } },
 ]
-export const baseOf = (b: number): Base | Gear | undefined => (b >= DROP_BASE ? DROPS[b - DROP_BASE] : GEAR[b])
+export const baseOf = (b: number): Base | Gear | undefined => (b >= LEGEND_BASE ? LEGENDS[b - LEGEND_BASE] : b >= DROP_BASE ? DROPS[b - DROP_BASE] : GEAR[b])
 /** Sprite of a base's icon. */
-export const iconOf = (b: number) => (b >= DROP_BASE ? 'drop' + (b - DROP_BASE) : 'gear' + b)
+export const iconOf = (b: number) => (b >= LEGEND_BASE ? 'legend' + (b - LEGEND_BASE) : b >= DROP_BASE ? 'drop' + (b - DROP_BASE) : 'gear' + b)
 
 /** roll: 0 to 1 for attack, defence, health and paths together with the quirk, in that order. lv: the item's level. */
 export interface Item { id: number; base: number; tier: number; lv: number; roll: number[]; quirk: QuirkId; plus: number; keep: boolean }
@@ -177,9 +178,13 @@ export function mods(m: Mine): Mods {
   let t = totals.get(m)
   if (!t) {
     t = {}
-    for (const i of m.bag) if (isWorn(m, i)) t[i.quirk] = (t[i.quirk] ?? 0) + quirkSize(i)
-    for (const id of m.tree) for (const [f, n] of Object.entries(nodeOf(id)!.fx) as [FxId, number][]) t[f] = (t[f] ?? 0) + n
-    for (const id of m.done) for (const [f, n] of Object.entries(projectOf(id)!.fx) as [FxId, number][]) t[f] = (t[f] ?? 0) + n
+    const sum = t, on = m.bag.filter((i) => isWorn(m, i))
+    const add = (fx: Mods) => { for (const [f, n] of Object.entries(fx) as [FxId, number][]) sum[f] = (sum[f] ?? 0) + n }
+    for (const i of on) { add({ [i.quirk]: quirkSize(i) }); const l = legendOf(i.base); if (l) add({ [l.id]: 1 }) }
+    for (const s of SETS) { const n = setCount(s, on); if (n > 1) add(s.two); if (n > 2) add(s.three) }
+    for (const id of m.tree) add(nodeOf(id)!.fx)
+    for (const id of m.done) add(projectOf(id)!.fx)
+    for (const h of HOUSES.slice(0, m.houses)) add(h.fx)
     totals.set(m, t)
   }
   return t

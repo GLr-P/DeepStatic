@@ -3,16 +3,16 @@ import * as M from './core/mine'
 import { fmt, fmtTime } from './format'
 import { nameOf, quirkText } from './hero-ui'
 
-interface Deps { m: M.Mine; url: (name: string, size: number) => string; bar: (k: number) => string; changed: () => void; tip: (t: string) => void; sparks: (r: M.Room) => void }
+interface Deps { m: M.Mine; url: (name: string, size: number) => string; bar: (k: number) => string; changed: () => void; tip: (t: string) => void; sparks: (r: M.Room) => void; raise: (k: number) => void }
 /** A price in words; what is missing is marked. */
 export function priceText(m: M.Mine, p: M.Price): string {
   const bits: [string, number, number | undefined][] = [['$', m.money, p.cash], ['gems', m.gems, p.gems], ['ingots', M.allBars(m), p.bars], ['wood', m.wood, p.wood], ['static ore', m.rare, p.rare], [p.cores === 1 ? 'boss core' : 'boss cores', m.raid.cores, p.cores]]
   return bits.filter(([, , n]) => n).map(([name, have, n]) => `<i class="${have < n! ? 'short' : ''}">${name === '$' ? `$${fmt(n!)}` : `${fmt(n!)} ${name}`}</i>`).join(', ')
 }
 export function roomPages(d: Deps) {
-  const { m } = d, lab = document.getElementById('p-lab')!, shop = document.getElementById('p-trade')!
-  let labKey = '', shopKey = ''
-  const effects = (p: M.Project) => Object.entries(p.fx).map(([f, n]) => M.fxText(f as M.FxId, n)).join('. ')
+  const { m } = d, lab = document.getElementById('p-lab')!, shop = document.getElementById('p-trade')!, town = document.getElementById('p-town')!
+  let labKey = '', shopKey = '', townKey = ''
+  const effects = (p: { fx: M.Project['fx'] }) => Object.entries(p.fx).map(([f, n]) => M.fxText(f as M.FxId, n)).join('. ')
   const mins = (n: number) => (n < 60 ? `${n} min` : `${n / 60} h`)
   function updateLab() {
     const now = JSON.stringify([m.done, m.project?.id, M.PROJECTS.map((p) => M.projectState(m, p))])
@@ -47,6 +47,19 @@ export function roomPages(d: Deps) {
     }
     shop.querySelector('.due-in')!.textContent = `New in ${fmtTime(Math.max(1, Math.ceil(m.restock)))}`
   }
+  function updateTown() {
+    const next = M.HOUSES[m.houses], now = JSON.stringify([m.houses, M.canHouse(m), next && priceText(m, next.cost)])
+    if (now === townKey) return
+    townKey = now
+    town.innerHTML = (next ? `<h3>Next house</h3><button type="button" class="up proj build" ${M.canHouse(m) ? '' : 'disabled'}><b>${next.name}</b><em>Build</em><small>${effects(next)}</small><small class="cost">${priceText(m, next.cost)}</small></button>` : '<p class="hero-none">Every house stands. The cave has never been this loud.</p>') +
+      (m.houses ? `<h3>Built</h3><ul class="sums">${M.HOUSES.slice(0, m.houses).map((h) => `<li><b>${h.name}</b> ${effects(h)}</li>`).join('')}</ul>` : '') +
+      (M.HOUSES.length > m.houses + 1 ? `<h3>Later</h3><ul class="sums">${M.HOUSES.slice(m.houses + 1).map((h) => `<li>${h.name}</li>`).join('')}</ul>` : '')
+  }
+  town.addEventListener('click', (e) => {
+    if (!(e.target as HTMLElement).closest('.build')) return
+    const h = M.buildHouse(m)
+    if (h) { d.raise(m.houses - 1); d.tip(`${h.name} built`); d.changed() }
+  })
   lab.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest('button')
     if (b?.dataset.id && M.research(m, b.dataset.id)) { d.sparks('lab'); d.changed() }
@@ -60,5 +73,5 @@ export function roomPages(d: Deps) {
     else if (q.do === 'scrap') d.tip(`+$${fmt(M.tradeScrap(m))}`)
     d.changed()
   })
-  return { updateLab, updateShop, due: () => m.dug.lab && !m.project && M.PROJECTS.some((p) => M.projectState(m, p) === 'ok') }
+  return { updateLab, updateShop, updateTown, due: () => m.dug.lab && !m.project && M.PROJECTS.some((p) => M.projectState(m, p) === 'ok') }
 }
