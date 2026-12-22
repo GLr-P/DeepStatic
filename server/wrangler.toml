@@ -7,7 +7,7 @@ workers_dev = true
 [[d1_databases]]
 binding = "DB"
 database_name = "deepstatic"
-database_id = "local"
+database_id = "cf0c7f0e-4508-4bc9-870f-eb467bc37a50"
 
 # Log-ins, sign-ups and friend requests, per address, name or player.
 [[ratelimits]]
