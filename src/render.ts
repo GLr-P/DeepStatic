@@ -365,7 +365,7 @@ export class Renderer {
   /** A building's panel: the job gauge and up to two lamps (the count and menu plate go on it in marks()). */
   private panel(b: M.Building, k: number, c: number[], a: 'off' | 'red' | 'amber', z?: 'off' | 'red' | 'amber') {
     const [X, Y] = PANEL[b], x = PLACE[b].x + X
-    this.spr('panel', x, Y, { em: 0.2 })
+    this.spr('panel' + b, x, Y, { em: 0.15 })
     this.gauge(x + 3, Y + 4, 18, k, c)
     this.lamp(x + 25, Y + 3, a)
     if (z) this.lamp(x + 32, Y + 3, z)

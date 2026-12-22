@@ -470,7 +470,45 @@ export function buildAtlas() {
     })
   }
   // The way into a building's menu: a shallow plate with three dots.
-  add('panel', 40, 20, (p) => { p.px(0, 0, 40, 20, INK); p.px(1, 1, 38, 18, [46, 46, 54]); p.px(1, 1, 38, 1, [92, 94, 106]); p.px(2, 3, 20, 5, [24, 24, 28]); for (const [x, y] of [[2, 17], [37, 17], [37, 9]]) p.px(x, y, 1, 1, STEEL, 1.3) })
+  // Each building's sign for its gauge, lamps and count, made of what the building is made of. 40 x 20: gauge slot at (2,3), lamps at (25,3) and (32,3), count at (3,11), menu plate at (26,12).
+  const slot = (p: Pen, c: RGB) => { p.px(2, 3, 20, 5, INK); p.px(3, 4, 18, 3, [22, 22, 26]); p.px(2, 8, 20, 1, c, 1.3) }
+  const socket = (p: Pen, x: number, c: RGB) => { p.px(x - 1, 2, 7, 7, INK); p.px(x, 3, 5, 5, c, 0.55) }
+  const rivet = (p: Pen, x: number, y: number) => { p.px(x, y, 2, 2, INK); p.px(x, y, 1, 1, [190, 190, 196]) }
+  add('panelforge', 40, 20, (p) => { // a cast-iron plate with a raised rim
+    p.px(0, 0, 40, 20, INK); p.px(1, 1, 38, 18, [64, 62, 66]); p.px(2, 2, 36, 16, [50, 48, 52])
+    p.px(1, 1, 38, 1, [104, 100, 104]); p.px(1, 1, 1, 18, [92, 88, 92]); p.px(38, 2, 1, 17, [36, 34, 38]); p.px(2, 18, 37, 1, [36, 34, 38])
+    for (let i = 0; i < 24; i++) p.px(3 + Math.floor(r() * 34), 10 + Math.floor(r() * 7), 1, 1, [70, 50, 44])
+    slot(p, [150, 84, 46]); socket(p, 25, [104, 100, 104]); socket(p, 32, [104, 100, 104]); for (const [x, y] of [[2, 16], [36, 16]]) rivet(p, x, y)
+  })
+  add('paneljeweler', 40, 20, (p) => { // violet enamel in a brass frame with clipped corners
+    p.px(1, 0, 38, 20, INK); p.px(0, 1, 40, 18, INK); p.px(1, 1, 38, 18, [176, 140, 80]); p.px(1, 1, 38, 1, [224, 190, 120]); p.px(1, 18, 38, 1, [120, 90, 50])
+    p.px(3, 2, 34, 16, [56, 36, 70]); p.px(3, 2, 34, 1, [86, 60, 104])
+    slot(p, [176, 140, 80]); socket(p, 25, [176, 140, 80]); socket(p, 32, [176, 140, 80])
+    for (const x of [1, 38]) for (const y of [1, 18]) p.px(x, y, 1, 1, [224, 190, 120])
+  })
+  add('panelarmory', 40, 20, (p) => { // a bolted steel plate, hazard stripes along the foot
+    p.px(0, 0, 40, 20, INK); p.px(1, 1, 38, 18, [96, 102, 112]); p.px(1, 1, 38, 1, [150, 156, 166]); p.px(38, 1, 1, 18, [70, 74, 82])
+    p.hazard(1, 17, 38, 2); p.px(2, 10, 22, 6, [70, 76, 86])
+    slot(p, [80, 255, 170].map((v) => v * 0.5) as RGB); socket(p, 25, [70, 74, 82]); socket(p, 32, [70, 74, 82]); for (const x of [2, 36]) rivet(p, x, 1)
+  })
+  add('panelforester', 40, 20, (p) => { // three planks nailed to two battens
+    p.px(0, 0, 40, 20, INK)
+    for (let j = 0; j < 3; j++) { const y = 1 + j * 6; p.px(1, y, 38, 5, [128, 100, 82], 0.9 + j * 0.06); p.px(1, y, 38, 1, [128, 100, 82], 1.25); p.px(1, y + 5, 38, 1, INK, 1) }
+    for (let i = 0; i < 18; i++) p.px(2 + Math.floor(r() * 36), 2 + Math.floor(r() * 16), 2, 1, [96, 74, 62])
+    slot(p, [190, 255, 90].map((v) => v * 0.45) as RGB); socket(p, 25, [96, 74, 62]); socket(p, 32, [96, 74, 62])
+    for (const [x, y] of [[2, 2], [37, 2], [2, 14], [37, 14]]) p.px(x, y, 1, 1, [190, 190, 196])
+  })
+  add('panelfarm', 40, 20, (p) => { // a chalkboard in a wooden frame, a little chalk dust
+    p.px(0, 0, 40, 20, INK); p.px(1, 1, 38, 18, [120, 96, 80]); p.px(1, 1, 38, 1, [150, 122, 100]); p.px(3, 2, 34, 15, [40, 54, 50])
+    for (let i = 0; i < 20; i++) p.px(4 + Math.floor(r() * 32), 9 + Math.floor(r() * 7), 1, 1, [70, 86, 82])
+    p.px(4, 17, 8, 1, [220, 220, 210])
+    slot(p, [120, 150, 255].map((v) => v * 0.5) as RGB); socket(p, 25, [120, 96, 80]); socket(p, 32, [120, 96, 80])
+  })
+  add('panelbutcher', 40, 20, (p) => { // white enamel with a red rim, chipped at a corner, frost on top
+    p.px(0, 0, 40, 20, INK); p.px(1, 1, 38, 18, [176, 60, 66]); p.px(2, 2, 36, 16, [206, 210, 214]); p.px(2, 2, 36, 1, [236, 240, 244])
+    p.px(34, 14, 3, 3, [60, 60, 66]); for (let x = 1; x < 39; x++) if (r() < 0.6) p.px(x, 0, 1, 1, [226, 238, 246])
+    slot(p, [176, 60, 66]); socket(p, 25, [150, 156, 166]); socket(p, 32, [150, 156, 166])
+  })
   for (const lit of [false, true]) add(lit ? 'morelit' : 'more', 13, 7, (p) => {
     p.px(0, 0, 13, 7, [96, 92, 96]); p.px(1, 1, 12, 6, [196, 192, 188]); p.px(1, 1, 11, 5, lit ? [52, 54, 58] : [134, 130, 130])
     for (const x of [2, 5, 8]) if (lit) p.glow(x, 3, 2, 1, [58, 150, 88]); else p.px(x, 3, 2, 1, [58, 54, 58])
