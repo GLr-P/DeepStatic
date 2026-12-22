@@ -344,7 +344,7 @@ button:focus-visible { outline: 2px solid #6eecff; outline-offset: 2px; }
 .icard .short { color: #ff8d7d; }
 .ibtns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .ibtns .up { display: block; text-align: center; }
 .sums { list-style: none; color: #c3c5cc; }
-#r-end-items { display: grid; gap: 8px; margin-bottom: 12px; }
+#r-end-items { display: grid; gap: 8px; margin-bottom: 12px; max-height: 46vh; overflow-y: auto; }
 .found { display: flex; gap: 8px; align-items: center; text-align: left; padding: 6px; background: #14151b; border: 2px solid var(--t); }
 .found small { color: #c3c5cc; }
 .floater.loot { color: var(--t); font-size: 16px; animation-duration: 1.8s; text-shadow: 0 2px 0 #000; white-space: nowrap; }
