@@ -53,6 +53,9 @@ The old 3D base/raids game is at git tag `old-3d-base`.
 
 - Heat (`stoke(m, at)`, `HEAT`): tapping the forge's fire, the jeweler's crucible or the weaponsmith's beam (`WORK_AT`, or the button on its page) makes it work up to 3x faster, cooling over 5 minutes (`coolSec`). It multiplies the work done per second, never the length of the work. A goal put in the middle of the list needs saves moved along (`STOKE_GOAL` in `loadMine`).
 
+- Accounts (`src/account.ts`): a name and a password. The password is stretched on the device (PBKDF2), the server keeps a salted hash of that. The game always plays from localStorage; `pull()` runs before the save is loaded (top-level await in main.ts), `push()` every 30 s, on hide and after raids. One device plays at a time: a 409 from the server goes to `behind()`. `sync.unsynced` (seconds played since the last push) decides whether to ask which save to keep. While `saving` is false or the sign-up window is up, `frame()` only draws. The save's `savedAt` is `clock`, never the time of writing. Windows: `sheet()`, `ask()`. Friends and Settings pages: `src/social-ui.ts`; settings: `src/prefs.ts` (per device).
+- Server: `server/` (Cloudflare Worker + D1, own database `deepstatic`; logic and tests in `api.ts`, `worker.ts` may only export the handler). First time: `npx wrangler d1 create deepstatic`, put the id in `wrangler.toml`, `npx wrangler d1 execute deepstatic --remote --file schema.sql`, `npx wrangler deploy`. Deploy the server BEFORE pushing a game that needs it. On localhost the game talks to `npx wrangler dev --local` on port 8787. No password reset: the owner can only delete a row.
+
 ## Rules
 
 - Neon colours are per building (`NEON`): strong on the ground, soft on the pale walls.

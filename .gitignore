@@ -1,3 +1,5 @@
 node_modules
 dist
 *.log
+.wrangler
+server/wrangler.e2e.toml

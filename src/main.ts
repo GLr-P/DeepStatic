@@ -9,8 +9,11 @@ import { treePage } from './tree-ui'
 import { heroPage, nameOf, quirkText } from './hero-ui'
 import { MARK, PLACE, Renderer, TAG } from './render'
 import { dressUi } from './ui'
+import * as A from './account'
+import { prefs, setPref } from './prefs'
+import { profileOf, socialPages } from './social-ui'
 
-const SAVE_KEY = 'deepstatic.land.v1'
+const { SAVE_KEY } = A
 const $ = (id: string) => document.getElementById(id)!
 
 function load(): { m: M.Mine; savedAt: number | null } {
@@ -20,11 +23,15 @@ function load(): { m: M.Mine; savedAt: number | null } {
   } catch { /* fresh start */ }
   return { m: M.newMine(), savedAt: null }
 }
-const { m, savedAt } = load()
-let saving = true
-const save = () => { if (!saving) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify({ m, savedAt: Date.now() })) } catch { /* storage blocked */ } }
-
 dressUi()
+await A.pull() // the newest save, if there is an account
+const { m, savedAt } = load()
+/** Off while another device or tab plays, or a different save is on its way in. */
+let saving = true
+/** The moment the town has been worked out to. */
+let clock = savedAt ?? Date.now()
+const save = () => { if (!saving) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify({ m, savedAt: clock, unsynced: A.sync.unsynced })) } catch { /* storage blocked */ } }
+
 const canvas = $('view') as HTMLCanvasElement
 let view: Renderer
 try { view = new Renderer(canvas) } catch (e) {
@@ -66,13 +73,13 @@ function placeSpots() {
 
 // ------------------------------------------------------------------ info and upgrades
 /** 'all' is the overview: every resource and upgrade in one place. */
-type Page = 'upgrades' | 'levels' | 'hero' | 'resources' | 'skills' | 'research' | 'raid' | 'stats' | 'all' | 'dev' | 'crew' | 'trade' | 'town'
+type Page = 'upgrades' | 'levels' | 'hero' | 'resources' | 'skills' | 'research' | 'raid' | 'stats' | 'all' | 'dev' | 'crew' | 'trade' | 'town' | 'friends' | 'settings'
 /** 'gear' is the weaponsmith's second page: things made for yourself. */
 type Shown = M.Place | Page | 'gear'
 /** The bottom bar, left to right: label and neon colour. */
 const PAGES: Record<Page, [string, string]> = {
   upgrades: ['Upgrades', '#5cf09a'], levels: ['Skills', '#7cffd8'], hero: ['Hero', '#ffb84a'], resources: ['Resources', '#ffc84a'], skills: ['Skill tree', '#b07cff'], research: ['Research', '#5fe4ff'],
-  raid: ['Raid', '#ff5a5a'], stats: ['Stats', '#ff9a4a'], all: ['Home', '#ff62d0'], dev: ['Dev', '#ffffff'], crew: ['Crew quarters', '#ffc06a'], trade: ['Deep traders', '#d88cff'], town: ['Cave town', '#8cf0d0'],
+  raid: ['Raid', '#ff5a5a'], stats: ['Stats', '#ff9a4a'], all: ['Home', '#ff62d0'], dev: ['Dev', '#ffffff'], crew: ['Crew quarters', '#ffc06a'], trade: ['Deep traders', '#d88cff'], town: ['Cave town', '#8cf0d0'], friends: ['Friends', '#7cc8ff'], settings: ['Settings', '#c9ccd6'],
 }
 /** Dev tools: open the game with ?dev once (remembered on this device, ?dev=off forgets). */
 const DEV = (() => {
@@ -130,7 +137,7 @@ const TABS: Record<M.Place, [Tab, string][]> = {
 let tab: Tab = 'make'
 const bench = () => (m.job ? `${(m.job.keep ? M.GEAR : M.WARES)[m.job.gear].name} ${Math.floor((m.job.t / (M.FETCH_SEC + M.gearSec(m))) * 100)}%` : 'Nothing')
 const STATS: Record<Shown, () => [string, string][]> = {
-  upgrades: () => [['Cash', `$${fmt(m.money)}`]], resources: () => [], dev: () => [],
+  upgrades: () => [['Cash', `$${fmt(m.money)}`]], resources: () => [], dev: () => [], friends: () => [], settings: () => [],
   town: () => [['Houses', `${m.houses} of ${M.HOUSES.length}`]],
   hero: () => [], trade: () => [['Cash', `$${fmt(m.money)}`]],
   crew: () => [['In focus', `${1 + m.also.length} of ${M.focusSlots(m)}`], ['The rest run at', `${Math.round(M.SPEED.slow * (1 + M.CREW_SPEED + M.mod(m, 'crew')) * 100)}% speed`]],
@@ -326,6 +333,7 @@ function openPanel(b: Shown, to?: Tab) {
   if (b === 'hero') heroUi.open(); else heroUi.close()
   if (b === 'skills') treeUi.open(); else treeUi.close()
   $('p-dev').hidden = b !== 'dev'
+  social.show(b)
   $('p-up-head').hidden = true
   const soon = isPage(b) && !(b === 'raid' && m.yard) && !(b === 'research' && m.dug.lab) ? SOON[b] : undefined
   $('p-raid').hidden = b !== 'raid' || !m.yard
@@ -641,6 +649,14 @@ const heroUi = heroPage({
   sparks: (c, n) => view.sparks(TAG.yard.x, TAG.yard.y + 60, c, n),
 })
 
+// ------------------------------------------------------------------ friends and settings
+const social = socialPages({ m, tip: (t) => tip(t), changed: () => { view.calm = { shake: !prefs.shake, flash: !prefs.flashes }; update(); save() } })
+for (const k of ['friends', 'settings'] as const) {
+  const el = $('q-' + k)
+  el.style.setProperty('--c', PAGES[k][1]); el.style.setProperty('--i', `var(--nav-${k})`)
+  el.addEventListener('click', () => (shown === k ? closePanel() : openPanel(k)))
+}
+
 // ------------------------------------------------------------------ raids
 let run: M.Run | null = null
 let raidPageKey = ''
@@ -677,6 +693,7 @@ function startRun(zone = 0) {
   const r = M.startRaid(m, zone)
   if (!r) return
   run = r; ended = false
+  r.auto = prefs.auto
   closePanel()
   document.body.classList.add('raiding')
   $('raid').hidden = false
@@ -706,9 +723,10 @@ $('r-end-ok').addEventListener('click', () => {
   document.body.classList.remove('raiding')
   view.beginRaid(null)
   update(); save()
+  void A.push()
 })
 $('r-leave').addEventListener('click', () => { if (run && !ended) endRun() })
-$('r-auto').addEventListener('click', () => { if (run) { run.auto = !run.auto; updateRun() } })
+$('r-auto').addEventListener('click', () => { if (run) { run.auto = !run.auto; setPref('auto', run.auto); updateRun() } })
 actEls.forEach((el, i) => el.addEventListener('click', () => { if (run) { const ev: M.RaidEvent[] = []; M.cast(run, i as 0 | 1, Math.random, ev); raidEvents(ev) } }))
 $('r-parry').addEventListener('click', () => { if (run) { const ev: M.RaidEvent[] = []; M.parry(run, Math.random, ev); raidEvents(ev) } })
 $('r-cards').addEventListener('click', (e) => {
@@ -718,7 +736,7 @@ $('r-cards').addEventListener('click', (e) => {
   if (M.pickBoon(run, +b.dataset.boon!, ev)) { $('r-boons').hidden = true; raidEvents(ev) }
 })
 window.addEventListener('keydown', (e) => {
-  if (!run || ended) return
+  if (!run || ended || document.querySelector('.modal')) return
   const ev: M.RaidEvent[] = []
   if (e.key === ' ' || e.key === 'p') { e.preventDefault(); M.parry(run, Math.random, ev) }
   else if (e.key === '1' || e.key === '2') M.cast(run, (+e.key - 1) as 0 | 1, Math.random, ev)
@@ -866,7 +884,7 @@ for (const [id, sell] of [['sell-ore', M.sellOre], ['sell-static', M.sellStatic]
   update()
   save()
 })
-const navs = (Object.keys(PAGES) as Page[]).filter((b) => (b !== 'dev' || DEV) && b !== 'crew' && b !== 'trade' && b !== 'town').map((b) => {
+const navs = (Object.keys(PAGES) as Page[]).filter((b) => (b !== 'dev' || DEV) && b !== 'crew' && b !== 'trade' && b !== 'town' && b !== 'friends' && b !== 'settings').map((b) => {
   const el = document.createElement('button')
   el.type = 'button'
   el.setAttribute('aria-label', PAGES[b][0])
@@ -947,7 +965,7 @@ function placeArrow() {
   const el = $('arrow'), q = M.quest(m)
   let x = -1, y = -1
   const over = (e: Element | null | undefined) => { const r = e?.getBoundingClientRect(); if (r?.width) { x = r.left + r.width / 2; y = r.top + 4 } }
-  if (q && !run && !M.questDone(m) && (m.quest < ALWAYS_POINT || pointT > 0) && $('away').hidden) {
+  if (q && prefs.goal && !run && !M.questDone(m) && (m.quest < ALWAYS_POINT || pointT > 0) && $('away').hidden) {
     const at = q.at, world = (wx: number, wy: number) => { const p = view.toScreen(wx, wy); if (p.x > 10 && p.x < innerWidth - 10 && p.y > 50 && p.y < innerHeight - 60) { x = p.x; y = p.y } }
     if ('page' in at) { if (shown !== at.page) over(navs.find((n) => n.b === at.page)?.el); else if (at.page === 'upgrades') over(rows.find((r) => !r.el.disabled && r.el.getBoundingClientRect().bottom < $('panel').getBoundingClientRect().bottom)?.cost) }
     else if ('build' in at) over(cards.find((c) => c.b === at.build)?.el)
@@ -1037,6 +1055,7 @@ function sold(x: number, paid: number) {
   save()
 }
 function float(text: string, x: number, y: number, ore: boolean | string = false) {
+  if (!prefs.floaters) return
   const el = document.createElement('div')
   el.className = 'floater' + (ore === true ? ' ore' : ore ? ' ' + ore : '')
   el.textContent = text
@@ -1072,6 +1091,8 @@ function update() {
   const say = '' as string
   updateGoal()
   updateNav()
+  $('q-friends').querySelector<HTMLElement>('.dot')!.hidden = !A.sync.news
+  for (const k of ['friends', 'settings']) $('q-' + k).setAttribute('aria-pressed', String(shown === k))
   $('hint').hidden = !say || !$('tip').hidden
   $('hint').textContent = say
 }
@@ -1157,12 +1178,19 @@ function target(x: number, y: number, touch: boolean): (() => void) | null {
 const down = new Map<number, { x: number; y: number }>()
 let moved = 0
 let pinched = false
+/** Holding still on the drill keeps digging: the timer, and how many beats it has run (the first two only wait). */
+let holding = 0
+let held = 0
+const onDrill = (x: number, y: number, touch: boolean) => { const p = view.toWorld(x, y); return !gemAt(x, y, touch) && view.onDrill(p.x, p.y, (touch ? 14 : 4) / view.cam.zoom) }
 canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return
   canvas.setPointerCapture(e.pointerId)
   if (!down.size) { moved = 0; pinched = false }
   down.set(e.pointerId, { x: e.clientX, y: e.clientY })
   if (down.size > 1) pinched = true
+  held = 0
+  clearInterval(holding)
+  if (prefs.hold && !run && down.size === 1 && onDrill(e.clientX, e.clientY, e.pointerType !== 'mouse')) holding = window.setInterval(() => { if (!down.size || moved > 7 || pinched || run) { clearInterval(holding); return } if (++held > 2) drill(e.clientX, e.clientY) }, 150)
 })
 canvas.addEventListener('pointermove', (e) => {
   const p = down.get(e.pointerId)
@@ -1182,8 +1210,9 @@ canvas.addEventListener('pointermove', (e) => {
 })
 const up = (e: PointerEvent) => {
   if (!down.delete(e.pointerId)) return
+  clearInterval(holding)
   if (run) { if (e.type === 'pointerup' && !down.size) raidTap(e.clientX, e.clientY, e.pointerType !== 'mouse'); return }
-  if (e.type === 'pointerup' && !down.size && !pinched && moved <= 7) {
+  if (e.type === 'pointerup' && !down.size && !pinched && moved <= 7 && held < 3) {
     target(e.clientX, e.clientY, e.pointerType !== 'mouse')?.()
   }
 }
@@ -1203,21 +1232,24 @@ window.addEventListener('resize', () => view.resize())
 
 // ------------------------------------------------------------------ loop
 let last = performance.now()
-let clock = savedAt ?? Date.now()
 let uiT = 0
 let saveT = 5
 function frame(t: number) {
   requestAnimationFrame(frame) // first, so one bad frame can't stop the game
+  if (prefs.battery && t - last < 30) return
+  // behind the sign-up window, or while another device plays, the town only waits
+  if (!saving || document.querySelector('.modal.gate')) { view.draw(frameStep(t, last), m); last = t; return }
   const now = Date.now()
   const real = Math.max(0, (now - clock) / 1000) // true time passed, also while the tab slept
   clock = now
   if (real > 2) {
     const r = M.offline(m, real)
-    if (real > 120) {
+    if (real > 120 && prefs.away) {
       $('away-text').innerHTML = `Everything ran at ${Math.round(M.awaySpeed(m) * 100)}% speed for <b>${fmtTime(r.seconds)}</b>. The drill dug <b>${fmt(Math.floor(r.ore))} ore</b>${r.rare ? ` and <b>${fmt(r.rare)} static ore</b>` : ''}.${r.money ? ` The shops sold <b>$${fmt(r.money)}</b> worth.` : ''}${r.levels ? ` ${M.SKILL[m.focus]} went up <b>${r.levels} level${r.levels > 1 ? 's' : ''}</b>.` : ''}`
       $('away').hidden = false
     }
   } else {
+    A.sync.unsynced += real
     for (const e of M.tick(m, real, Math.random, view.solid)) {
       if (e.type === 'gem') view.reveal(e.gem.x, e.gem.y, e.gem.kind)
       else if (e.type === 'static') { view.strike(); view.ping('drill') }
@@ -1253,7 +1285,12 @@ window.addEventListener('pagehide', save)
 
 view.setBuilt(m)
 view.resize()
+view.calm = { shake: !prefs.shake, flash: !prefs.flashes }
 update()
 requestAnimationFrame(frame)
+A.start({
+  snapshot: () => ({ m, savedAt: clock }), profile: () => profileOf(m), tip,
+  stop: () => { save(); saving = false }, go: () => { saving = true; clock = Date.now() },
+})
 
 ;(window as unknown as { deepStatic: unknown }).deepStatic = { m, M, WORK_AT, view, collect, build, openPanel, update, raid: { start: startRun, step: stepRun, get run() { return run } } }

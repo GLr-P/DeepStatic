@@ -1,0 +1,18 @@
+# Accounts, saves and friends. Deploy: npx wrangler deploy (in this folder).
+name = "deepstatic"
+main = "worker.ts"
+compatibility_date = "2026-09-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "deepstatic"
+database_id = "local"
+
+# Log-ins, sign-ups and friend requests, per address, name or player.
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1002"
+  [ratelimits.simple]
+  limit = 10
+  period = 60

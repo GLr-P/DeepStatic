@@ -17,7 +17,10 @@
     <canvas id="view"></canvas>
     <div id="hud">
       <header id="top">
+        <div id="lead">
         <button type="button" class="pill" id="menu" aria-label="Everything: resources and upgrades"><img id="ic-money" alt=""><div><b id="money">$0</b><small>cash</small></div><i class="dots"></i></button>
+        <nav id="quick" aria-label="Friends and settings"><button type="button" id="q-friends" aria-label="Friends"><i class="nico"></i><i class="dot" hidden></i></button><button type="button" id="q-settings" aria-label="Settings"><i class="nico"></i></button></nav>
+        </div>
         <button type="button" class="pill" id="goal" hidden><small class="g-n"></small><b></b><small class="g-t"></small><span class="g-bar"><i></i><em></em></span><small class="g-r"></small></button>
       </header>
       <aside id="panel" hidden>
@@ -69,6 +72,8 @@
         <section id="p-trade"></section>
         <section id="p-town"></section>
         <section id="p-dev"></section>
+        <section id="p-friends" hidden></section>
+        <section id="p-settings" hidden></section>
         <section id="p-worm"><button id="worm-buy" type="button" class="up"><b>Hire the gem worm</b><em></em><small>Slowly fetches gems for you</small><span class="price"></span></button></section>
         <h3 id="p-up-head">Upgrades <span id="p-cash"></span></h3>
         <div id="p-ups"></div>

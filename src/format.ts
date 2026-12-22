@@ -1,5 +1,8 @@
 const SUFFIX = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc']
 
+/** Set by the settings page: numbers written out up to ten million. */
+export const numbers = { full: false }
+
 /** Short number: 950, 1.25K, 12.5M, 1.00e36. */
 export function fmt(n: number): string {
   if (!Number.isFinite(n)) return '∞'
@@ -7,6 +10,7 @@ export function fmt(n: number): string {
   const a = Math.abs(n)
   let out: string
   if (a < 1000) out = a < 10 ? (Math.round(a * 10) / 10).toString() : Math.floor(a).toString()
+  else if (numbers.full && a < 1e7) out = Math.floor(a).toString().replace(/\B(?=(\d{3})+$)/g, ',')
   else {
     const tier = Math.floor(Math.log10(a) / 3)
     if (tier >= SUFFIX.length) out = a.toExponential(2)

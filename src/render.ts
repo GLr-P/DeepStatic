@@ -83,6 +83,8 @@ export class Renderer {
   private sparkT = 0
   private smokeT = 0
   private shake = 0
+  /** From the settings: hold the camera still, leave out the flashes in raids. */
+  calm = { shake: false, flash: false }
   private kick = 0
   private beat = 0
   private spin = 0
@@ -913,7 +915,7 @@ export class Renderer {
       for (let i = 0; i < n; i++) { const a = (i / n) * 6.283; this.spr('dot', q.x + Math.cos(a) * q.r, q.y + Math.sin(a) * q.r * 0.8, { tint: q.c, glow: 1, a: q.life / q.max }) }
       return q.life > 0
     })
-    v.flash *= Math.exp(-dt * 5)
+    v.flash *= this.calm.flash ? 0 : Math.exp(-dt * 5)
     if (v.flash > 0.02) this.light(hx + 40, hy, 260, [1, 0.95, 1], v.flash * 1.3)
   }
 
@@ -1366,7 +1368,7 @@ export class Renderer {
     if (this.raid) this.raidCam()
     for (const p of M.PLACES) this.dim[p] += ((M.focused(m, p) ? 1 : 0.45) - this.dim[p]) * (1 - Math.exp(-dt * 3))
     this.build(dt, m)
-    this.shake *= Math.exp(-dt * 12)
+    this.shake *= this.calm.shake ? 0 : Math.exp(-dt * 12)
     const cx = c.x + rand(-1, 1) * this.shake * 1.5, cy = c.y + rand(-1, 1) * this.shake * 1.5
 
     const scale = c.zoom * this.dpr, W = this.canvas.width, H = this.canvas.height
