@@ -164,7 +164,7 @@ export const BUILD_COST: Record<Building, { gems: number; bars: number; wood: nu
   forester: { gems: 5, bars: 5, wood: 0 }, farm: { gems: 5, bars: 5, wood: 10 }, butcher: { gems: 5, bars: 5, wood: 15 },
 }
 /** What makes each building show up. */
-export const SHOWS_AT = { dug: 20, smelted: 5, gems: 5, money: 500, gearSold: 5, wood: 20, crops: 20 }
+export const SHOWS_AT = { dug: 20, smelted: 5, gems: 5, money: 150, gearSold: 5, wood: 20, crops: 20 }
 /** What the old paid auto upgrades cost; saves from before everything ran by itself get it back. */
 export const AUTO_COST = 50
 export const BAR_ORE = 10
@@ -338,7 +338,7 @@ function reveal(m: Mine, ev: Event[]) {
   const due: Record<Building, boolean> = {
     forge: m.st.dug >= at.dug,
     jeweler: m.forge && m.st.smelted >= at.smelted && m.gemsFound >= at.gems,
-    armory: m.jeweler && m.money >= at.money,
+    armory: m.jeweler && (m.money >= at.money || m.st.earned >= at.money), // earned counts too, so buying upgrades never delays it
     forester: m.armory && m.st.gearSold >= at.gearSold,
     farm: m.forester && m.st.wood >= at.wood,
     butcher: m.farm && m.st.crops >= at.crops,
