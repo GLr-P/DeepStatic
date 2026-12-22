@@ -4,17 +4,20 @@ import * as M from './mine'
 const run = (m: M.Mine, sec: number) => { for (let i = 0; i < sec * 10; i++) M.tick(m, 0.1) }
 
 
+/** A new game with every skill at 50, so the old checks aren't held back by level gates. */
+const skilled = () => { const m = M.newMine(); for (const p of M.PLACES) m.xp[p] = M.XP_AT[50]; return m }
+
 describe('mine', () => {
   // these check one building at a time, so every building runs at full speed here; focus has its own tests
   beforeAll(() => { M.SPEED.slow = 1; M.SPEED.level = 0 })
   afterAll(() => { M.SPEED.slow = 0.1; M.SPEED.level = 0.01 })
   it('drills ore over time', () => {
-    const m = M.newMine()
+    const m = skilled()
     run(m, 60)
     expect(m.ore[0]).toBeCloseTo(60 * M.ORE_PER_SEC, 3)
   })
   it('puts the first gem by the drill, the rest anywhere in solid rock, up to the cap', () => {
-    const m = M.newMine()
+    const m = skilled()
     run(m, 7)
     expect(m.field.length).toBe(1)
     expect(Math.abs(m.field[0].x)).toBeLessThanOrEqual(M.FIRST_AREA.x)
@@ -30,17 +33,17 @@ describe('mine', () => {
     expect(Math.max(...m.field.map((g) => Math.abs(g.x)))).toBeGreaterThan(200)
   })
   it('finds no gem when there is no solid rock', () => {
-    const m = M.newMine()
+    const m = skilled()
     for (let i = 0; i < 300; i++) M.tick(m, 0.1, Math.random, () => false)
     expect(m.field.length).toBe(0)
   })
   it('gives ore for clicking the drill', () => {
-    const m = M.newMine()
+    const m = skilled()
     for (let i = 0; i < 5; i++) M.tapDrill(m)
     expect(m.ore[0]).toBe(5 * M.ORE_PER_TAP)
   })
   it('digs up static ore now and then, more often with the sensor', () => {
-    const m = M.newMine()
+    const m = skilled()
     for (let i = 0; i < 100; i++) M.tick(m, 0.1, () => 0.5)
     expect(m.rare).toBe(0)
     const got = M.tick(m, 0.1, () => 0)
@@ -56,7 +59,7 @@ describe('mine', () => {
     expect(m.rareFound).toBe(2)
   })
   it('sells extra ore in lots and leaves the forge its share', () => {
-    const m = M.newMine()
+    const m = skilled()
     m.ore[0] = 127.5
     expect(M.sellOre(m)).toBe(12)
     expect(m.ore[0]).toBeCloseTo(7.5)
@@ -68,7 +71,7 @@ describe('mine', () => {
     expect(m.money).toBe(19)
   })
   it('sells upgrades for cash, only where there is a building, up to their limit', () => {
-    const m = M.newMine()
+    const m = skilled()
     expect(M.buyUpgrade(m, 'motor')).toBe(false)
     m.money = 1000
     expect(M.buyUpgrade(m, 'heat')).toBe(false) // no forge yet
@@ -87,7 +90,7 @@ describe('mine', () => {
   it('every upgrade makes its number better', () => {
     const read = (m: M.Mine) => [M.perSec(m), M.perTap(m), M.gemSpeed(m), M.staticChance(m), -M.smeltSec(m), -M.barOre(m), M.maxBars(m), M.ringPrice(m), -M.craftSec(m), M.maxRings(m), -M.gearSec(m), M.warePrice(m, 0), M.maxGoods(m), -M.chopSec(m), -M.growSec(m), M.maxWood(m), -M.ripeSec(m, 0), M.cropGet(m, 0), M.maxCrops(m), M.maxPen(m), -M.carveSec(m), M.maxMeat(m)]
     M.UPGRADES.forEach((u, i) => {
-      const m = M.newMine(), before = read(m)
+      const m = skilled(), before = read(m)
       for (const b of M.BUILDINGS) m[b] = true
       m.money = 1e6
       expect(M.buyUpgrade(m, u.id)).toBe(true)
@@ -95,7 +98,7 @@ describe('mine', () => {
     })
   })
   it('collects a gem once', () => {
-    const m = M.newMine()
+    const m = skilled()
     run(m, 7)
     const id = m.field[0].id
     expect(M.collect(m, id)).toBeTruthy()
@@ -103,7 +106,7 @@ describe('mine', () => {
     expect(m.gems).toBe(1)
   })
   it('builds with gems, then turns ore and gems into rings and money', () => {
-    const m = M.newMine()
+    const m = skilled()
     expect(M.build(m, 'forge')).toBe(false)
     m.gems = 13
     Object.assign(m.seen, { forge: true, jeweler: true, armory: true })
@@ -118,7 +121,7 @@ describe('mine', () => {
     expect(m.customers.length).toBe(0)
   })
   it('stops when shelves are full and never overspends', () => {
-    const m = M.newMine()
+    const m = skilled()
     m.gems = 100
     Object.assign(m.seen, { forge: true, jeweler: true, armory: true })
     m.bars[0] = 5
@@ -134,7 +137,7 @@ describe('mine', () => {
     expect(M.makeRing(m)).toBe(false)
   })
   it('makes rings by itself', () => {
-    const m = M.newMine()
+    const m = skilled()
     m.forge = m.jeweler = true
     m.gems = 10
     run(m, 120)
@@ -154,7 +157,7 @@ describe('mine', () => {
     expect(again.bars).toEqual(m.bars.map((n) => Math.min(n, M.maxBars(m))))
   })
   it('serves a line of customers one at a time', () => {
-    const m = M.newMine()
+    const m = skilled()
     m.jeweler = true
     m.rings = [0, 0, 0, 0]
     const sales: number[] = []
@@ -164,7 +167,7 @@ describe('mine', () => {
     expect(m.money).toBe(4 * M.RINGS[0].price)
   })
   it('keeps the shops, and a bar being carried, through a save', () => {
-    const m = M.newMine()
+    const m = skilled()
     m.gems = 20
     Object.assign(m.seen, { forge: true, jeweler: true, armory: true })
     m.bars[0] = 5
@@ -176,7 +179,7 @@ describe('mine', () => {
     expect([a.forge, a.jeweler, a.stock[0]]).toEqual([true, true, 1])
   })
   it('opens veins in order, then digs and smelts the chosen metal', () => {
-    const m = M.newMine()
+    const m = skilled()
     m.forge = true
     m.money = 1000
     expect(M.digVein(m, 2)).toBe(false) // iron comes first
@@ -193,7 +196,7 @@ describe('mine', () => {
     expect(m.money).toBe(850) // going back is free
   })
   it('finishes the bar in the furnace when the metal is switched', () => {
-    const m = M.newMine()
+    const m = skilled()
     m.forge = true; m.veins = 2; m.ore = [10, 0, 0, 0]; m.vein = 1
     M.tick(m, 0.1)
     M.smeltNext(m, 1)
@@ -201,7 +204,7 @@ describe('mine', () => {
     expect(m.bars).toEqual([1, 0, 0, 0])
   })
   it('keeps making the chosen goods to sell while switched on', () => {
-    const m = M.newMine()
+    const m = skilled()
     m.gems = 25
     expect(M.build(m, 'armory')).toBe(false) // hasn't shown up
     m.forge = m.jeweler = true
@@ -222,7 +225,7 @@ describe('mine', () => {
     expect(M.wareState(m)).toBe('full')
   })
   it('makes your own gear ahead of goods, once each, and never sells it', () => {
-    const m = M.newMine()
+    const m = skilled()
     m.armory = true
     m.bars = [5, 5, 5, 5]; m.gems = 30
     M.tick(m, 0.1)
@@ -240,7 +243,7 @@ describe('mine', () => {
     expect(m.money).toBe(M.WARES[0].price)
   })
   it('makes the chosen ring from its own metals', () => {
-    const m = M.newMine()
+    const m = skilled()
     m.forge = m.jeweler = true
     m.bars = [2, 2, 0, 0]; m.gems = 2; m.ring = 4
     m.melt = 1
@@ -255,7 +258,7 @@ describe('mine', () => {
     expect([m.gems, m.money]).toEqual([0, M.RINGS[4].price])
   })
   it('smelts every metal by itself until a metal is picked by hand', () => {
-    const m = M.newMine()
+    const m = skilled()
     m.forge = true; m.veins = 4; m.up.rack = 3
     m.ore = [900, 900, 900, 900]
     run(m, 700)
@@ -264,7 +267,7 @@ describe('mine', () => {
     expect(m.smeltAutoOn).toBe(false)
   })
   it('sends the hired worm to fetch gems, slowly', () => {
-    const m = M.newMine()
+    const m = skilled()
     expect(M.hireWorm(m)).toBe(false)
     m.money = M.WORM.cost
     expect(M.hireWorm(m)).toBe(true)
@@ -288,7 +291,7 @@ describe('mine', () => {
     expect(m.money).toBe(10 + Math.round(50 * 1.6 ** 5) + Math.round(50 * 1.6 ** 6))
   })
   it('counts what was done over a lifetime, and keeps it in the save', () => {
-    const m = M.newMine()
+    const m = skilled()
     m.forge = true
     run(m, 30)
     M.tapDrill(m)
@@ -301,7 +304,7 @@ describe('mine', () => {
     expect(M.loadMine(JSON.parse(JSON.stringify(m))).st).toEqual(m.st)
   })
   it('shows each building at its milestone and keeps it shown', () => {
-    const m = M.newMine(), seen: string[] = []
+    const m = skilled(), seen: string[] = []
     const go = (sec: number) => { for (let i = 0; i < sec * 10; i++) for (const e of M.tick(m, 0.1)) if (e.type === 'seen') seen.push(e.building) }
     go(18)
     expect(M.offered(m, 'forge')).toBe(false)
@@ -325,7 +328,7 @@ describe('mine', () => {
     expect(M.offered(M.loadMine(JSON.parse(JSON.stringify(m))), 'armory')).toBe(true)
   })
   it('unlocks the forester, farm and slaughterer one after another, paid partly in wood', () => {
-    const m = M.newMine()
+    const m = skilled()
     m.forge = m.jeweler = m.armory = true
     m.wareOn = false
     m.gems = 50; m.bars[0] = 5
@@ -346,7 +349,7 @@ describe('mine', () => {
     expect(m.seen.butcher).toBe(true)
   })
   it('grows trees and fells them by hand or by the woodcutter, up to the room there is', () => {
-    const m = M.newMine()
+    const m = skilled()
     expect(M.tapTree(m, 0)).toBeNull()
     m.forester = true
     for (let i = 0; i < M.TAPS_PER_TREE; i++) expect(m.wood + (M.tapTree(m, 0) ? 0 : 99)).toBe(0)
@@ -357,7 +360,7 @@ describe('mine', () => {
     expect(M.tapTree(m, 0)).toBeNull()
   })
   it('burns one wood for each ingot to smelt it faster', () => {
-    const m = M.newMine()
+    const m = skilled()
     m.forge = true; m.fuelOn = true; m.wood = 1; m.ore[0] = 100
     run(m, M.SMELT_SEC * M.FUEL + 0.2)
     expect([m.bars[0], m.wood]).toEqual([1, 0])
@@ -367,7 +370,7 @@ describe('mine', () => {
     expect(m.bars[0]).toBe(2)
   })
   it('grows, sells and keeps crops', () => {
-    const m = M.newMine()
+    const m = skilled()
     m.farm = true; m.cropSell = false; m.sow = 1
     expect(M.reap(m, 0)).toBeNull()
     run(m, 15.2)
@@ -384,7 +387,7 @@ describe('mine', () => {
     expect(M.baskets(m)).toEqual([]) // the beasts' share stays
   })
   it('feeds beasts and turns them into meat, hide and bone', () => {
-    const m = M.newMine()
+    const m = skilled()
     m.butcher = true; m.meatSell = false
     run(m, 60)
     expect([m.pen.length, m.meat]).toEqual([2, 0]) // nothing to eat
@@ -403,7 +406,7 @@ describe('mine', () => {
     expect([a.butcher, a.meat, a.hide, a.pen.length]).toEqual([true, m.meat, m.hide, m.pen.length])
   })
   it('sends a customer home when what they came for is gone', () => {
-    const m = M.newMine()
+    const m = skilled()
     m.butcher = true; m.meat = 1
     run(m, 5)
     expect(m.customers.length).toBe(1)
@@ -412,7 +415,7 @@ describe('mine', () => {
     expect([m.customers.length, m.money]).toEqual([0, 0])
   })
   it('makes armour from hide and bone', () => {
-    const m = M.newMine()
+    const m = skilled()
     m.armory = true; m.wareOn = false
     m.bars = [5, 5, 5, 5]; m.hide = 14; m.bone = 3
     expect(M.gearState(m, M.ARMOUR + 1)).toBe('need')
@@ -423,7 +426,7 @@ describe('mine', () => {
     expect(m.own[M.ARMOUR + 1]).toBe(1)
   })
   it('caps time away and survives bad saves', () => {
-    const m = M.newMine()
+    const m = skilled()
     expect(M.offline(m, 1e9).ore).toBeCloseTo(M.OFFLINE_CAP * M.ORE_PER_SEC * M.OFFLINE_SPEED, 3)
     expect(M.offline(m, -5).ore).toBe(0)
     expect(M.loadMine({ ore: 'x', gems: NaN, field: [null, { x: 40 }] })).toEqual(M.newMine())
@@ -477,5 +480,68 @@ describe('skills and focus', () => {
     expect(r.ore).toBeGreaterThan(1800)
     expect(r.ore).toBeLessThan(1800 * 1.15) // a few drill levels on the way
     expect(m.xp.drill).toBeGreaterThan(1000)
+  })
+})
+
+describe('level unlocks, perks and finds', () => {
+  it('opens veins, metals, rings and goods at their skill levels', () => {
+    const m = M.newMine()
+    m.money = 1e4; m.gems = 100; m.forge = m.jeweler = m.armory = true
+    expect(M.digVein(m, 1)).toBe(false) // iron needs Mining 5
+    m.xp.drill = M.XP_AT[5]
+    expect(M.digVein(m, 1)).toBe(true)
+    expect(M.smeltNext(m, 1)).toBe(false) // and Smithing 5 to smelt it
+    m.xp.forge = M.XP_AT[5]
+    expect(M.smeltNext(m, 1)).toBe(true)
+    m.ring = 1
+    expect(M.jewelerState(m)).toBe('locked')
+    m.ware = 1
+    expect(M.wareState(m)).toBe('locked')
+    expect(M.gearState(m, 0)).toBe('locked')
+  })
+  it('keeps whatever an older save already used open', () => {
+    const old = JSON.parse(JSON.stringify(M.newMine()))
+    delete old.perks
+    Object.assign(old, { veins: 3, ring: 2, ware: 3, sow: 1 })
+    const m = M.loadMine(old)
+    expect([M.level(m, 'drill'), M.level(m, 'forge'), M.level(m, 'jeweler'), M.level(m, 'armory'), M.level(m, 'farm')]).toEqual([15, 15, 15, 20, 10])
+    expect(M.loadMine(JSON.parse(JSON.stringify(M.newMine()))).xp.drill).toBe(0) // new saves aren't touched
+  })
+  it('picks a perk every 10 levels, and a change of mind costs a little', () => {
+    const m = M.newMine()
+    expect(M.pickPerk(m, 'drill', 0, 0)).toBe(false)
+    m.xp.drill = M.XP_AT[10]
+    expect(M.perksDue(m, 'drill')).toBe(1)
+    const before = M.perSec(m)
+    expect(M.pickPerk(m, 'drill', 0, 0)).toBe(true)
+    expect(M.perSec(m)).toBeCloseTo(before * 1.2, 5)
+    expect(M.pickPerk(m, 'drill', 0, 1)).toBe(false) // no cash for the change
+    m.money = M.repickCost(0)
+    expect(M.pickPerk(m, 'drill', 0, 1)).toBe(true)
+    expect([m.money, M.perSec(m)]).toEqual([0, before])
+    expect(M.pickPerk(m, 'drill', 1, 0)).toBe(false) // tier 2 needs level 20
+    const again = M.loadMine(JSON.parse(JSON.stringify(m)))
+    expect(again.perks.drill).toEqual([1, -1, -1])
+  })
+  it('runs faster out of focus with an idle perk', () => {
+    const m = M.newMine()
+    m.forge = true
+    m.xp.forge = M.XP_AT[20]
+    const slow = M.smeltSec(m)
+    m.perks.forge[1] = 0
+    expect(M.smeltSec(m)).toBeCloseTo(slow / 3, 5)
+  })
+  it('turns up rare finds only in focus, and sells them', () => {
+    const m = M.newMine()
+    m.forester = true
+    const ev: M.Event[] = []
+    M.seek(m, 'forester', 1000, Math.random, ev)
+    expect(m.finds[1]).toBe(0)
+    m.focus = 'forester'
+    M.seek(m, 'forester', 1500, () => 0.99, ev)
+    expect(m.finds[1]).toBe(10)
+    expect(ev.some((e) => e.type === 'find' && e.k === 1)).toBe(true)
+    expect(M.sellFinds(m)).toBe(10 * M.FINDS[1].price)
+    expect(m.finds[1]).toBe(0)
   })
 })

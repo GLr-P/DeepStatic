@@ -143,6 +143,7 @@ const ringPicks = picks('p-rings', M.RINGS.length, plain(20, 'bigring'), () => '
 const warePicks = picks('p-wares', M.WARES.length, plain(20, 'ware'), () => '', (k) => { m.ware = k })
 const gearPicks = [...picks('p-make', M.ARMOUR, plain(20, 'gear'), () => '', (k) => showDesign(k)), ...picks('p-armour', M.GEAR.length - M.ARMOUR, (k) => url('gear' + (k + M.ARMOUR), 20), () => '', (k) => showDesign(k + M.ARMOUR))]
 const sowPicks = picks('p-sow', M.CROPS.length, plain(16, 'icrop'), () => '', (k) => { m.sow = k })
+const findUrl = [url('staticicon', 16), url('log', 16), url('icrop2', 16), url('bone', 16)]
 const cropUrl = M.CROPS.map((_, k) => url('icrop' + k, 16)), woodUrl = url('log', 16), meatUrl = url('meat', 16), hideUrl = url('hide', 16), boneUrl = url('bone', 16)
 for (const [list, of] of [[ringPicks, M.RINGS], [warePicks, M.WARES], [gearPicks, M.GEAR], [sowPicks, M.CROPS]] as const) list.forEach((q, k) => q.el.setAttribute('aria-label', of[k].name))
 const tabs = [...document.querySelectorAll<HTMLButtonElement>('#p-tabs button')]
@@ -163,30 +164,41 @@ function cost(id: string, r: M.Recipe, note: string, bars: number[]) {
   costKeys[id] = key
   document.querySelector(`#${id} .make-info`)!.innerHTML = `<div><b>${r.name}</b><small>${note}</small></div><p class="make-cost">${need.filter((q) => q[3]).map(([src, alt, have, n]) => `<span class="${have < n ? 'short' : ''}"><img src="${src}" alt="${alt}">${fmt(have)}/${n}</span>`).join('')}</p>`
 }
+/** A choice that a skill level opens: shows the level it needs until then, and can't be picked. */
+function lockable(q: { el: HTMLButtonElement; note: HTMLElement }, open: boolean, lv: number, note: string, on: boolean) {
+  q.note.textContent = open ? note : `Level ${lv}`
+  q.el.classList.toggle('locked', !open)
+  q.el.disabled = !open
+  q.el.setAttribute('aria-pressed', String(on))
+}
 function updatePicks() {
   if (shows('drill', 'dig')) digs.forEach((q, k) => {
     const c = M.METALS[k], open = k < m.veins
-    q.note.textContent = open ? fmt(Math.floor(m.ore[k])) : `$${fmt(c.cash)}${c.gems ? `, ${c.gems} gems` : ''}`
+    const lock = !open && !M.veinOpen(m, k)
+    q.note.textContent = open ? fmt(Math.floor(m.ore[k])) : lock ? `Mining ${c.lv}` : `${fmt(c.cash)}${c.gems ? `, ${c.gems} gems` : ''}`
+    q.el.classList.toggle('locked', lock)
     q.el.setAttribute('aria-pressed', String(k === m.vein))
     q.el.disabled = !open && !M.canOpen(m, k)
   })
   if (shows('forge', 'smelt')) melts.forEach((q, k) => {
-    q.note.textContent = k < m.veins ? `${m.bars[k]} of ${M.maxBars(m)}` : 'Not found yet'
+    const lock = k < m.veins && !M.metalOpen(m, k)
+    q.note.textContent = k >= m.veins ? 'Not found yet' : lock ? `Smithing ${M.METALS[k].lv}` : `${m.bars[k]} of ${M.maxBars(m)}`
+    q.el.classList.toggle('locked', lock)
     q.el.setAttribute('aria-pressed', String(k === m.melt))
-    q.el.disabled = k >= m.veins
+    q.el.disabled = k >= m.veins || lock
   })
   if (shows('jeweler', 'rings')) {
-    ringPicks.forEach((q, k) => { q.note.textContent = `$${fmt(M.ringPrice(m, k))}`; q.el.setAttribute('aria-pressed', String(k === m.ring)) })
+    ringPicks.forEach((q, k) => lockable(q, M.ringOpen(m, k), M.RINGS[k].lv, `${fmt(M.ringPrice(m, k))}`, k === m.ring))
     cost('p-rings', M.RINGS[m.ring], '1 ring takes', m.bars.map((n, k) => n + m.stock[k]))
   }
   if (shows('armory', 'wares')) {
-    warePicks.forEach((q, k) => { q.el.hidden = k >= M.WOOD_WARES && !m.forester; q.note.textContent = `$${fmt(M.warePrice(m, k))}`; q.el.setAttribute('aria-pressed', String(k === m.ware)) })
+    warePicks.forEach((q, k) => { q.el.hidden = k >= M.WOOD_WARES && !m.forester; lockable(q, M.wareOpen(m, k), M.WARES[k].lv, `${fmt(M.warePrice(m, k))}`, k === m.ware) })
     cost('p-wares', M.WARES[m.ware], '1 piece takes', m.bars)
     const st = M.wareState(m)
     $('ware-switch').setAttribute('aria-checked', String(m.wareOn))
-    $('ware-switch').querySelector('small')!.textContent = !m.wareOn ? 'Off: only makes your own gear' : st === 'full' ? 'On: rack is full' : st === 'need' ? 'On: waiting for materials' : 'On: sells to customers'
+    $('ware-switch').querySelector('small')!.textContent = !m.wareOn ? 'Off: only makes your own gear' : st === 'locked' ? 'On: pick a piece you have the level for' : st === 'full' ? 'On: rack is full' : st === 'need' ? 'On: waiting for materials' : 'On: sells to customers'
   }
-  if (shows('farm', 'sow')) sowPicks.forEach((q, k) => { q.note.textContent = `$${M.CROPS[k].price}, ${Math.round(M.ripeSec(m, k))}s`; q.el.setAttribute('aria-pressed', String(k === m.sow)) })
+  if (shows('farm', 'sow')) sowPicks.forEach((q, k) => lockable(q, M.cropOpen(m, k), M.CROPS[k].lv, `${M.cropPrice(m, k)}, ${Math.round(M.ripeSec(m, k))}s`, k === m.sow))
   const flip = (id: string, on: boolean, text: string) => { $(id).setAttribute('aria-checked', String(on)); $(id).querySelector('small')!.textContent = text }
   $('fuel-switch').hidden = !(shows('forge', 'fuel') && m.forester)
   $('crop-switch').hidden = !shows('farm', 'crops')
@@ -197,12 +209,12 @@ function updatePicks() {
   flip('meat-switch', m.meatSell, m.meatSell ? `On: $${M.MEAT_PRICE} each` : 'Off: keeps the meat')
   if (!shows('armory', 'gear')) return
   $('p-armour').hidden = !m.butcher
-  gearPicks.forEach((q, k) => { q.note.textContent = m.own[k] ? 'Yours' : M.GEAR[k].kind; q.el.classList.toggle('have', m.own[k] > 0); q.el.setAttribute('aria-pressed', String(k === design)) })
+  gearPicks.forEach((q, k) => { q.note.textContent = m.own[k] ? 'Yours' : M.gearOpen(m, k) ? M.GEAR[k].kind : `Level ${M.GEAR[k].lv}`; q.el.classList.toggle('locked', !m.own[k] && !M.gearOpen(m, k)); q.el.classList.toggle('have', m.own[k] > 0); q.el.setAttribute('aria-pressed', String(k === design)) })
   const g = M.GEAR[design], st = M.gearState(m, design), el = $('make-gear') as HTMLButtonElement
   cost('p-make', g, g.kind, m.bars)
   el.disabled = st !== 'ok'
   el.querySelector('b')!.textContent = st === 'have' ? 'You have this' : `Make ${g.name}`
-  el.querySelector('small')!.textContent = st === 'busy' ? (m.wait === design ? 'Up next' : m.job?.keep && m.job.gear === design ? 'Being made' : 'After the piece in work') : st === 'need' ? 'Not enough materials' : st === 'have' ? 'One is all you need' : 'Goes ahead of goods for sale'
+  el.querySelector('small')!.textContent = st === 'locked' ? `Needs Weaponcraft ${g.lv}` : st === 'busy' ? (m.wait === design ? 'Up next' : m.job?.keep && m.job.gear === design ? 'Being made' : 'After the piece in work') : st === 'need' ? 'Not enough materials' : st === 'have' ? 'One is all you need' : 'Goes ahead of goods for sale'
 }
 let rows: { u: M.Upgrade; el: HTMLButtonElement; lvl: HTMLElement; now: HTMLElement; cost: HTMLElement }[] = []
 let stats: HTMLElement[] = []
@@ -243,6 +255,8 @@ function openPanel(b: Shown) {
   $('to-gear').hidden = b !== 'raid' || !m.armory
   focusAt = b === 'gear' ? 'armory' : !isPage(b) ? b : null
   $('p-focus').hidden = !focusAt
+  $('p-perks').hidden = !focusAt
+  if (focusAt) fillPerks(focusAt)
   $('p-skills').hidden = b !== 'levels'
   $('p-dev').hidden = b !== 'dev'
   $('p-up-head').hidden = !rows.length || b === 'upgrades'
@@ -280,6 +294,7 @@ function fillCells(b: Shown) {
     ...(m.forester ? [['From the land', [[woodUrl, 'Wood', () => m.wood, () => `${m.wood} of ${M.maxWood(m)}`], ...(m.farm ? M.CROPS.map((c, k): Cell => [cropUrl[k], c.name, () => m.crops[k]]) : []),
       ...(m.butcher ? [[meatUrl, 'Meat', () => m.meat], [hideUrl, 'Hide', () => m.hide], [boneUrl, 'Bone', () => m.bone]] as Cell[] : [])]] as [string, Cell[]]] : []),
     ['Goods', [[url('ring1', 8), 'Rings for sale', () => m.rings.length], [url('ware1', 20), 'Goods for sale', () => m.goods.length]]],
+    ...(m.finds.some((n) => n) ? [['Rare finds', M.FINDS.map((q, k): Cell => [findUrl[k], q.name, () => m.finds[k]])] as [string, Cell[]]] : []),
     ...(m.own.some((n) => n) ? [['Gear kept', gear] as [string, Cell[]]] : []),
   ]
   for (const [name, list] of groups) {
@@ -306,19 +321,20 @@ function closePanel() {
 }
 function updatePanel() {
   for (const q of spots) {
-    view.can[q.b] = M.UPGRADES.some((u) => u.at === q.b && M.canUpgrade(m, u.id)) || (q.b === 'drill' && !m.worm && m.money >= M.WORM.cost) || (q.b === 'drill' && m.veins < 4 && M.canOpen(m, m.veins))
+    view.can[q.b] = M.UPGRADES.some((u) => u.at === q.b && M.canUpgrade(m, u.id)) || (M.canFocus(m, q.b) && M.perksDue(m, q.b) > 0) || (q.b === 'drill' && !m.worm && m.money >= M.WORM.cost) || (q.b === 'drill' && m.veins < 4 && M.canOpen(m, m.veins))
     q.open.setAttribute('aria-expanded', String(shown === q.b))
   }
   $('menu').classList.toggle('can', PLACES.some((b) => view.can[b]))
   $('menu').setAttribute('aria-expanded', String(shown === 'all'))
   for (const q of navs) q.el.setAttribute('aria-pressed', String(shown === q.b))
   navs[0].el.classList.toggle('can', M.UPGRADES.some((u) => M.canUpgrade(m, u.id)))
+  navs.find((q) => q.b === 'levels')?.el.classList.toggle('due', M.PLACES.some((p) => M.canFocus(m, p) && M.perksDue(m, p) > 0))
   if (!shown) return
   STATS[shown]().forEach(([, v], i) => { stats[i].textContent = v })
   updatePicks()
   for (const c of cells) { c.n.textContent = c.get(); c.el.classList.toggle('none', !c.some()) }
   $('p-smeltauto').hidden = !shows('forge', 'smeltauto')
-  if (focusAt) skillRow(focusEl, focusAt)
+  if (focusAt) { skillRow(focusEl, focusAt); updatePerks(focusAt) }
   if (shown === 'levels') for (const r of skillRows) { r.el.hidden = !M.canFocus(m, r.at) && r.at !== 'drill' && !m.seen[r.at as M.Building]; skillRow(r.el, r.at) }
   $('smelt-switch').setAttribute('aria-checked', String(m.smeltAutoOn))
   $('smelt-switch').querySelector('small')!.textContent = m.smeltAutoOn ? 'On: fills the rack with every metal' : 'Off: smelts the metal you pick'
@@ -329,7 +345,9 @@ function updatePanel() {
   if (shows('drill', 'sell')) {
     const n = M.extraOre(m).reduce((a, v) => a + v, 0), kept = M.keptOre(m)
     sellRow('sell-ore', fmt(n), kept ? `keeps ${kept} of each metal` : `$1 for ${M.ORE_LOT}`, M.extraPay(m))
-    sellRow('sell-static', fmt(m.rare), `$${M.STATIC_PRICE} each`, m.rare * M.STATIC_PRICE)
+    sellRow('sell-static', fmt(m.rare), `${M.STATIC_PRICE} each`, m.rare * M.STATIC_PRICE)
+    sellRow('sell-finds', fmt(m.finds.reduce((a, n) => a + n, 0)), 'Kept for crafting later', M.findsPay(m))
+    $('sell-finds').hidden = !m.finds.some((n) => n)
   }
   for (const r of rows) {
     const id = r.u.id, max = M.maxed(m, id), [unit, value] = VALUE[id]
@@ -340,6 +358,15 @@ function updatePanel() {
   }
 }
 // ------------------------------------------------------------------ skills and focus
+/** What a new level opens, for the level-up note. */
+function unlocks(at: M.Place, lv: number): string {
+  const names = at === 'drill' ? M.METALS.filter((q) => q.lv === lv).map((q) => `${q.name} vein`)
+    : at === 'forge' ? M.METALS.filter((q) => q.lv === lv).map((q) => `${q.name} smelting`)
+      : at === 'jeweler' ? M.RINGS.filter((q) => q.lv === lv).map((q) => q.name)
+        : at === 'armory' ? [...M.WARES, ...M.GEAR].filter((q) => q.lv === lv).map((q) => q.name)
+          : at === 'farm' ? M.CROPS.filter((q) => q.lv === lv).map((q) => q.name) : []
+  return names.length ? `: ${names.join(', ')} open` : ''
+}
 let focusAt: M.Place | null = null
 const focusEl = $('focus-here') as HTMLButtonElement
 /** Fill one skill row: level, XP to the next one, and whether it's in focus. */
@@ -361,6 +388,42 @@ function focusOn(at: M.Place | null) {
   save()
 }
 focusEl.addEventListener('click', () => focusOn(focusAt))
+// perks: two to pick from at levels 10, 20 and 30
+let perkEls: { tier: number; head: HTMLElement; opts: HTMLButtonElement[] }[] = []
+function fillPerks(at: M.Place) {
+  $('p-perks').replaceChildren()
+  perkEls = M.PERKS[at].map((pair, tier) => {
+    const head = document.createElement('h4')
+    $('p-perks').append(head)
+    const opts = pair.map((q, pick) => {
+      const el = document.createElement('button')
+      el.type = 'button'
+      el.className = 'perk'
+      el.innerHTML = '<b></b><small></small>'
+      el.querySelector('b')!.textContent = q.name
+      el.querySelector('small')!.textContent = q.text
+      el.addEventListener('click', () => {
+        if (!M.pickPerk(m, at, tier, pick)) return
+        const p = TAG[at]
+        view.sparks(p.x, p.y + 20, [0.5, 1, 0.85], 30)
+        update()
+        save()
+      })
+      $('p-perks').append(el)
+      return el
+    })
+    return { tier, head, opts }
+  })
+}
+function updatePerks(at: M.Place) {
+  for (const { tier, head, opts } of perkEls) {
+    const open = M.perkOpen(m, at, tier), pick = m.perks[at][tier], lv = (tier + 1) * M.PERK_EVERY
+    head.textContent = !open ? `Perk at level ${lv}` : pick < 0 ? `Level ${lv}: pick one` : `Level ${lv}`
+    if (open && pick >= 0) head.append(Object.assign(document.createElement('span'), { textContent: `Switch: ${M.repickCost(tier)}` }))
+    head.classList.toggle('due', open && pick < 0)
+    opts.forEach((el, i) => { el.disabled = !open || (pick >= 0 && pick !== i && m.money < M.repickCost(tier)); el.setAttribute('aria-pressed', String(pick === i)) })
+  }
+}
 const skillRows = M.PLACES.map((at) => {
   const el = focusEl.cloneNode(true) as HTMLButtonElement
   el.removeAttribute('id')
@@ -381,7 +444,7 @@ if (DEV) {
     ['Unlocks', 'Show every building', () => { for (const b of M.BUILDINGS) m.seen[b] = true }],
     ['', 'Build every building', () => { for (const b of M.BUILDINGS) { if (!m[b]) view.raise(b); m.seen[b] = m[b] = true } }],
     ['', 'Open every vein', () => { m.veins = M.METALS.length }], ['', 'Max every upgrade', () => { for (const u of M.UPGRADES) m.up[u.id] = u.max }],
-    ['', 'All gear', () => { m.own = m.own.map((n) => Math.max(1, n)) }], ['', 'Hire the worm', () => { if (!m.worm) { m.money += M.WORM.cost; M.hireWorm(m) } }],
+    ['', 'All gear', () => { m.own = m.own.map((n) => Math.max(1, n)) }], ['', '+1 of each rare find', () => { m.finds = m.finds.map((n) => n + 1) }], ['', 'Hire the worm', () => { if (!m.worm) { m.money += M.WORM.cost; M.hireWorm(m) } }],
     ['Skills', '+1 level in focus', () => { const l = M.level(m, m.focus); m.xp[m.focus] = M.XP_AT[Math.min(M.MAX_LEVEL, l + 1)] }],
     ['', '+10 levels in focus', () => { const l = M.level(m, m.focus); m.xp[m.focus] = M.XP_AT[Math.min(M.MAX_LEVEL, l + 10)] }],
     ['', 'Every skill to 50', () => { for (const p of M.PLACES) m.xp[p] = Math.max(m.xp[p], M.XP_AT[50]) }], ['', 'Skills back to 1', () => { for (const p of M.PLACES) m.xp[p] = 0 }],
@@ -416,7 +479,7 @@ function sellRow(id: string, count: string, note: string, pay: number) {
   el.querySelector('span')!.textContent = `$${fmt(pay)}`
   el.disabled = pay <= 0
 }
-for (const [id, sell] of [['sell-ore', M.sellOre], ['sell-static', M.sellStatic]] as const) $(id).addEventListener('click', () => {
+for (const [id, sell] of [['sell-ore', M.sellOre], ['sell-static', M.sellStatic], ['sell-finds', M.sellFinds]] as const) $(id).addEventListener('click', () => {
   const paid = sell(m)
   if (!paid) return
   view.callHauler()
@@ -659,7 +722,8 @@ function frame(t: number) {
       else if (e.type === 'gear') { view.sparks(PLACE.armory.x + 87, -20, [0.3, 1, 0.65], 26); view.ping('armory'); if (e.keep) tip(`${M.GEAR[e.gear].name} finished. It's yours`) }
       else if (e.type === 'sale') sold(e.x, e.paid)
       else if (e.type === 'drop') view.sparks(M.SPOT.jeweler, -8, [1, 0.7, 0.3], 8)
-      else if (e.type === 'level') { const p = TAG[e.at]; view.sparks(p.x, p.y + 20, [0.5, 1, 0.85], 40); tip(`${M.SKILL[e.at]} level ${e.level}`) }
+      else if (e.type === 'level') { const p = TAG[e.at]; view.sparks(p.x, p.y + 20, [0.5, 1, 0.85], 40); tip(`${M.SKILL[e.at]} level ${e.level}${e.level % M.PERK_EVERY === 0 && e.level <= M.PERKS[e.at].length * M.PERK_EVERY ? ': pick a perk' : unlocks(e.at, e.level)}`) }
+      else if (e.type === 'find') { const p = TAG[M.FINDS[e.k].at]; view.sparks(p.x, p.y + 30, [1, 0.85, 0.4], 60); view.strike(); tip(`Rare find: ${M.FINDS[e.k].name}`); update(); save() }
     }
   }
   const dt = frameStep(t, last)

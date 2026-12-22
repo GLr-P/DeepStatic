@@ -27,6 +27,8 @@ const WEST: [M.Building, number, number][] = [['forester', -278, -104], ['farm',
 /** Each building's neon. */
 const NEON = { drill: [0.26, 0.86, 1], forge: [1, 0.42, 0.12], jeweler: [1, 0.26, 0.78], armory: [0.24, 1, 0.6], violet: [0.55, 0.36, 1], forester: [0.6, 1, 0.24], farm: [0.38, 0.52, 1], butcher: [1, 0.2, 0.26] }
 const METAL = METAL_RGB.map((c) => c.map((v) => v / 255))
+/** Where each building's level mast stands: on the roofline. */
+const MAST: Record<M.Place, [number, number]> = { drill: [-84, -41], forge: [PLACE.forge.x + 70, -48], jeweler: [PLACE.jeweler.x + 28, -50], armory: [PLACE.armory.x + 94, -49], forester: [PLACE.forester.x + 56, -38], farm: [PLACE.farm.x + 50, -34], butcher: [PLACE.butcher.x + 80, -45] }
 const rand = (a: number, b: number) => a + Math.random() * (b - a)
 
 export class Renderer {
@@ -378,6 +380,19 @@ export class Renderer {
   /** Something can be bought here, so the menu plate's dots glow. */
   can = { drill: false, forge: false, jeweler: false, armory: false, forester: false, farm: false, butcher: false }
   /** A neon tube and the light it throws. */
+  /** A mast on each roof grows a section every 10 levels of the building's skill, with a slow blinking tip. */
+  private masts(m: M.Mine) {
+    for (const [at, [x, y]] of Object.entries(MAST) as [M.Place, [number, number]][]) {
+      if (at !== 'drill' && !m[at]) continue
+      const stage = Math.min(9, Math.floor(M.level(m, at) / 10)), h = 2 + 3 * stage
+      this.spr('dot', x, y - h, { w: 1, h, tint: [0.2, 0.2, 0.23] })
+      for (let i = 1; i <= stage; i++) this.spr('dot', x - 1, y - 3 * i, { w: 3, h: 1, tint: [0.26, 0.26, 0.3] })
+      if (!stage) continue
+      const c = NEON[at], k = 0.35 + 0.65 * Math.max(0, Math.sin(this.t * 1.3 + x)) * this.dim[at]
+      this.spr('dot', x, y - h - 1, { w: 1, h: 1, tint: c.map((v) => v * k + 0.1), glow: 0.4 * k })
+      this.light(x, y - h - 1, 16, c, 0.18 * k)
+    }
+  }
   private tube(x: number, y: number, w: number, h: number, c: number[], k = 1) {
     k *= this.dim[M.BUILDINGS.find((b) => x >= PLACE[b].x - 2 && x <= PLACE[b].x + PLACE[b].w + 2) ?? 'drill']
     this.spr('dot', x, y, { w, h, tint: c.map((v) => v * (0.35 + 0.55 * k) + 0.08), glow: 0.3 * k })
@@ -530,6 +545,7 @@ export class Renderer {
       if (r.leg === 'go') { this.spr('bar' + r.metal, r.x - 4, -17 - (Math.floor(t * 7) % 2), { em: 0.6 }); this.light(r.x, -14, 20, [1.3, 0.6, 0.2], 0.35) }
     }
     this.land(dt, m)
+    this.masts(m)
     for (const c of m.customers) {
       const west = M.edge(c.shop) < 0
       this.walker('cust' + c.look, c.x, c.state !== 'wait', (c.state !== 'out') !== west)

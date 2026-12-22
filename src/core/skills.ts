@@ -34,10 +34,94 @@ export function progress(m: Mine, at: Place): number {
 }
 export const totalLevel = (m: Mine) => PLACES.reduce((a, p) => a + level(m, p), 0)
 
-/** How fast a building runs now: focus, then its level. */
-export const pace = (m: Mine, at: Place) => (m.focus === at ? 1 : SPEED.slow) * (1 + SPEED.level * (level(m, at) - 1))
-/** XP for one action is worth this much more at the building's level. */
-export const xpRate = (m: Mine, at: Place) => 1 + XP_GROWTH * (level(m, at) - 1)
+// ------------------------------------------------------------------ perks
+/** What a perk changes at its building. speed, xp, price: +share. double: chance of two. save: chance the inputs
+ *  aren't used. idle: out-of-focus speed times (1 + n). find: rare finds (1 + n) times as often. gems, static: the drill's. */
+export type Effect = 'speed' | 'xp' | 'price' | 'double' | 'save' | 'idle' | 'find' | 'gems' | 'static'
+export interface Perk { name: string; text: string; fx: Effect; n: number }
+/** Every PERK_EVERY levels one pick of two. Tiers 10, 20 and 30 for now. */
+export const PERK_EVERY = 10
+const p = (name: string, text: string, fx: Effect, n: number): Perk => ({ name, text, fx, n })
+export const PERKS: Record<Place, [Perk, Perk][]> = {
+  drill: [
+    [p('Bigger gears', 'Digs 20% faster', 'speed', 0.2), p('Gem nose', 'Gems turn up 30% more often', 'gems', 0.3)],
+    [p('Self-feeding', 'Runs at 30% out of focus', 'idle', 2), p('Static sense', '50% more static ore', 'static', 0.5)],
+    [p('Prospector', '25% more XP', 'xp', 0.25), p('Deep finds', 'Geodes twice as often', 'find', 1)],
+  ],
+  forge: [
+    [p('Bellows', 'Smelts 20% faster', 'speed', 0.2), p('Thrift', '15% chance the ore isn\'t used', 'save', 0.15)],
+    [p('Banked coals', 'Runs at 30% out of focus', 'idle', 2), p('Double pour', '10% chance of two ingots', 'double', 0.1)],
+    [p('Master\'s eye', '25% more XP', 'xp', 0.25), p('Clean melt', '15% more chance the ore isn\'t used', 'save', 0.15)],
+  ],
+  jeweler: [
+    [p('Steady hands', 'Makes rings 20% faster', 'speed', 0.2), p('Fine setting', 'Rings sell for 20% more', 'price', 0.2)],
+    [p('Apprentice', 'Runs at 30% out of focus', 'idle', 2), p('Gem saver', '15% chance the gems aren\'t used', 'save', 0.15)],
+    [p('Loupe', '25% more XP', 'xp', 0.25), p('Twin cut', '10% chance of two rings', 'double', 0.1)],
+  ],
+  armory: [
+    [p('Jig', 'Makes goods 20% faster', 'speed', 0.2), p('Etching', 'Goods sell for 20% more', 'price', 0.2)],
+    [p('Night shift', 'Runs at 30% out of focus', 'idle', 2), p('Scrap reuse', '15% chance the ingots aren\'t used', 'save', 0.15)],
+    [p('Pattern book', '25% more XP', 'xp', 0.25), p('Batch work', '10% chance of two goods', 'double', 0.1)],
+  ],
+  forester: [
+    [p('Long saw', 'Cuts and regrows 20% faster', 'speed', 0.2), p('Clean fell', '15% chance a tree gives double', 'double', 0.15)],
+    [p('Seedlings', 'Runs at 30% out of focus', 'idle', 2), p('Heart search', 'Heartwood twice as often', 'find', 1)],
+    [p('Woodlore', '25% more XP', 'xp', 0.25), p('Old growth', '15% more chance of double wood', 'double', 0.15)],
+  ],
+  farm: [
+    [p('Rich soil', 'Grows 20% faster', 'speed', 0.2), p('Big harvest', '15% chance a plot gives double', 'double', 0.15)],
+    [p('Scarecrow', 'Runs at 30% out of focus', 'idle', 2), p('Odd seeds', 'Star seeds twice as often', 'find', 1)],
+    [p('Almanac', '25% more XP', 'xp', 0.25), p('Market stall', 'Crops sell for 25% more', 'price', 0.25)],
+  ],
+  butcher: [
+    [p('Sharp knives', 'Works 20% faster', 'speed', 0.2), p('Clean cuts', '15% chance of double meat', 'double', 0.15)],
+    [p('Feed trough', 'Runs at 30% out of focus', 'idle', 2), p('Trophy hunt', 'Prime horns twice as often', 'find', 1)],
+    [p('Old ways', '25% more XP', 'xp', 0.25), p('Smokehouse', 'Meat sells for 25% more', 'price', 0.25)],
+  ],
+}
+/** Picking again costs this much cash per tier (a cheap change of mind). */
+export const REPICK_COST = 100
+export const perkOpen = (m: Mine, at: Place, tier: number) => level(m, at) >= (tier + 1) * PERK_EVERY
+/** Sum of one effect over the perks picked at a building. */
+export const fx = (m: Mine, at: Place, e: Effect) => m.perks[at].reduce((a, pick, tier) => (pick >= 0 && PERKS[at][tier][pick].fx === e ? a + PERKS[at][tier][pick].n : a), 0)
+/** Tiers open but not picked yet. */
+export const perksDue = (m: Mine, at: Place) => PERKS[at].filter((_, tier) => perkOpen(m, at, tier) && m.perks[at][tier] < 0).length
+export const repickCost = (tier: number) => REPICK_COST * (tier + 1)
+export function pickPerk(m: Mine, at: Place, tier: number, pick: number): boolean {
+  if (!PERKS[at][tier] || (pick !== 0 && pick !== 1) || !perkOpen(m, at, tier) || m.perks[at][tier] === pick) return false
+  const had = m.perks[at][tier] >= 0
+  if (had && m.money < repickCost(tier)) return false
+  if (had) m.money -= repickCost(tier)
+  m.perks[at][tier] = pick
+  return true
+}
+/** True with this chance. */
+export const roll = (chance: number, rnd: () => number = Math.random) => chance > 0 && rnd() < chance
+
+// ------------------------------------------------------------------ rare finds
+/** Gathering buildings in focus sometimes turn up something rare: chance per action, and what it sells for. Kept for crafting later. */
+export interface Find { name: string; at: Place; chance: number; price: number }
+export const FINDS: Find[] = [
+  { name: 'Glitch geode', at: 'drill', chance: 1 / 1500, price: 250 },
+  { name: 'Heartwood', at: 'forester', chance: 1 / 150, price: 250 },
+  { name: 'Star seed', at: 'farm', chance: 1 / 400, price: 250 },
+  { name: 'Prime horn', at: 'butcher', chance: 1 / 60, price: 250 },
+]
+/** Roll for finds after n actions at a building in focus. */
+export function seek(m: Mine, at: Place, n: number, rnd: () => number = Math.random, ev?: Event[]) {
+  if (m.focus !== at || n <= 0) return
+  const k = FINDS.findIndex((q) => q.at === at)
+  if (k < 0) return
+  const due = n * FINDS[k].chance * (1 + fx(m, at, 'find')), got = Math.floor(due) + (rnd() < due % 1 ? 1 : 0)
+  if (!got) return
+  m.finds[k] += got
+  ev?.push({ type: 'find', k, n: got })
+}
+
+/** How fast a building runs now: focus (or its idle perk), its level and its speed perks. */
+export const pace = (m: Mine, at: Place) => (m.focus === at ? 1 : SPEED.slow * (1 + fx(m, at, 'idle'))) * (1 + SPEED.level * (level(m, at) - 1)) * (1 + fx(m, at, 'speed'))
+/** XP for one action is worth this much more at the building's level, and with XP perks. */
+export const xpRate = (m: Mine, at: Place) => (1 + XP_GROWTH * (level(m, at) - 1)) * (1 + fx(m, at, 'xp'))
 
 /** Add XP for work done at a building; only the focused one learns. */
 export function gain(m: Mine, at: Place, xp: number, ev?: Event[]) {

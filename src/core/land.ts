@@ -1,7 +1,7 @@
 // The land left of the drill. Forester: trees -> wood. Farm: plots -> crops. Slaughterer: crops feed beasts -> meat, hide, bone.
 // Everything runs by itself, slowly; clicking a tree, a ripe plot or a hungry beast helps along. Part of core/mine.ts.
 import type { Event, Mine } from './mine'
-import { gain, pace } from './skills'
+import { fx, gain, level, pace, roll, seek } from './skills'
 
 /** cut is how far through the trunk is, 0 to 1. */
 export interface Tree { grow: number; cut: number }
@@ -31,9 +31,9 @@ export const TAPS_PER_TREE = 4
 export const FUEL = 0.6
 /** sec to ripen, price for one, feed is how much of a meal it makes. */
 export const CROPS = [
-  { name: 'Glowcap', sec: 15, get: 2, price: 4, feed: 1 },
-  { name: 'Lantern root', sec: 35, get: 3, price: 8, feed: 2 },
-  { name: 'Void melon', sec: 80, get: 4, price: 18, feed: 4 },
+  { name: 'Glowcap', sec: 15, get: 2, price: 4, feed: 1, lv: 1 },
+  { name: 'Lantern root', sec: 35, get: 3, price: 8, feed: 2, lv: 10 },
+  { name: 'Void melon', sec: 80, get: 4, price: 18, feed: 4, lv: 25 },
 ]
 /** The stand sells crops in baskets, and leaves some of each kind for the beasts. */
 export const BASKET = 5
@@ -64,6 +64,10 @@ export const carveSec = (m: Mine) => CARVE_SEC * 0.87 ** m.up.blade / pace(m, 'b
 export const maxMeat = (m: Mine) => 12 + 6 * m.up.cold
 /** Room for hide, and for bone. */
 export const maxHide = (m: Mine) => 20 + 10 * m.up.cold
+/** Farming level opens each crop. */
+export const cropOpen = (m: Mine, k: number) => level(m, 'farm') >= CROPS[k].lv
+export const cropPrice = (m: Mine, k: number) => Math.round(CROPS[k].price * (1 + fx(m, 'farm', 'price')))
+export const meatPrice = (m: Mine) => Math.round(MEAT_PRICE * (1 + fx(m, 'butcher', 'price')))
 export const ripe = (m: Mine, i: number) => m.plots[i].t >= ripeSec(m, m.plots[i].k)
 
 export function loadLand(m: Mine, r: Record<string, unknown>) {
@@ -100,8 +104,10 @@ function hack(m: Mine, i: number, k: number, ev: Event[]) {
   if ((t.cut += k) < 1 - 1e-9) return
   t.cut = t.grow = 0
   const n = Math.min(WOOD_PER_TREE, maxWood(m) - m.wood)
-  m.wood += n; m.st.wood += n
+  const extra = roll(fx(m, 'forester', 'double')) ? Math.min(WOOD_PER_TREE, maxWood(m) - m.wood - n) : 0
+  m.wood += n + extra; m.st.wood += n + extra
   gain(m, 'forester', n * 5, ev)
+  seek(m, 'forester', 1, Math.random, ev)
   ev.push({ type: 'wood', x: TREE_X[i], n })
 }
 /** A click on a tree. */
@@ -115,11 +121,12 @@ export function tapTree(m: Mine, i: number): Event[] | null {
 export function reap(m: Mine, i: number): Event[] | null {
   const p = m.plots[i]
   if (!m.farm || !ripe(m, i) || m.crops[p.k] >= maxCrops(m)) return null
-  const n = Math.min(cropGet(m, p.k), maxCrops(m) - m.crops[p.k]), k = p.k
+  const k = p.k, n = Math.min(cropGet(m, k) * (roll(fx(m, 'farm', 'double')) ? 2 : 1), maxCrops(m) - m.crops[k])
   m.crops[k] += n; m.st.crops += n
   m.plots[i] = { k: m.sow, t: 0 }
   const ev: Event[] = [{ type: 'crop', x: PLOT_X[i], k, n }]
   gain(m, 'farm', (n * CROPS[k].sec) / (CROPS[k].get * 2), ev)
+  seek(m, 'farm', 1, Math.random, ev)
   return ev
 }
 /** Give a beast a bite of the plainest crop there is. */
@@ -165,9 +172,10 @@ export function workLand(m: Mine, dt: number, rnd: () => number, ev: Event[]) {
     if (next && walk(next, PEN.l, 14 * dt)) { m.pen.splice(m.pen.indexOf(next), 1); m.carve = 0 }
     if (m.carve >= 0 && (m.carve += dt) >= carveSec(m)) {
       m.carve = -1
-      const n = Math.min(CUT.meat, maxMeat(m) - m.meat)
+      const n = Math.min(CUT.meat * (roll(fx(m, 'butcher', 'double'), rnd) ? 2 : 1), maxMeat(m) - m.meat)
       m.meat += n; m.st.meat += n; m.st.beasts++
       gain(m, 'butcher', 15, ev)
+      seek(m, 'butcher', 1, rnd, ev)
       m.hide = Math.min(maxHide(m), m.hide + CUT.hide)
       m.bone = Math.min(maxHide(m), m.bone + CUT.bone)
       ev.push({ type: 'meat', n })
