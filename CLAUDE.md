@@ -51,6 +51,8 @@ The old 3D base/raids game is at git tag `old-3d-base`.
 - Stores grow with their skill (`maxBars`, `maxWood`); a test checks every price fits in them. `saving(m)` / `holds(m)`: once a build only lacks ingots or wood, the shops leave those alone until there is enough. Prices show as icon chips (`priceText`).
 - Building pages: icon and name, `ABOUT` line, live strip (`flow()`), what it is doing or waiting for (`doing()`), focus row, then tabs (`TABS`, `ON_TAB` says which part is on which tab). Upgrade cards `.upg`. Icons for buildings and upgrades are 11x11 text art in `src/icons.ts` (`--ic-<name>` masks). Bottom bar buttons appear once useful (`NAV_OPEN`).
 
+- Heat (`stoke(m, at)`, `HEAT`): tapping the forge's fire, the jeweler's crucible or the weaponsmith's beam (`WORK_AT`, or the button on its page) makes it work up to 3x faster, cooling over 20 s. It multiplies the work done per second, never the length of the work. A goal put in the middle of the list needs saves moved along (`STOKE_GOAL` in `loadMine`).
+
 ## Rules
 
 - Neon colours are per building (`NEON`): strong on the ground, soft on the pale walls.

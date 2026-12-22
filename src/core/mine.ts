@@ -21,7 +21,7 @@ import { canPay, HOUSES, loadRooms, newRooms, ROOM, roomOffered, ROOMS, type Roo
 export * from './rooms'
 export * from './legends'
 export * from './quests'
-import { skipQuests } from './quests'
+import { skipQuests, STOKE_GOAL } from './quests'
 
 export interface Gem { id: number; x: number; y: number; kind: number; age: number }
 export type Place = 'drill' | Building
@@ -121,7 +121,7 @@ export interface Job { gear: number; keep: boolean; t: number }
 export interface Runner { x: number; metal: number; leg: 'load' | 'go' | 'back' }
 export interface Customer { id: number; x: number; look: number; shop: Shop; item: number; state: 'in' | 'wait' | 'out'; t: number }
 /** Lifetime counts for the stats page. */
-export const COUNTS = ['time', 'taps', 'dug', 'smelted', 'rings', 'gear', 'gearSold', 'earned', 'wood', 'crops', 'cropsSold', 'beasts', 'meat', 'meatSold'] as const
+export const COUNTS = ['time', 'taps', 'stokes', 'dug', 'smelted', 'rings', 'gear', 'gearSold', 'earned', 'wood', 'crops', 'cropsSold', 'beasts', 'meat', 'meatSold'] as const
 export type Count = (typeof COUNTS)[number]
 export interface Mine extends Land, RoomState {
   st: Record<Count, number>
@@ -156,6 +156,8 @@ export interface Mine extends Land, RoomState {
   /** The weaponsmith: the order in work, things on the rack for sale, and how many of each you kept. */
   /** The goal being worked on, an index in quests(). */
   quest: number
+  /** How hot each workplace runs, 0 to 1: taps heat it, and it cools by itself. */
+  heat: Record<Hot, number>
   job: Job | null; goods: number[]; own: number[]
   /** Items held (worn ones too), the next item's number, and scrap from broken-down gear. */
   bag: Item[]; nextItem: number; scrap: number
@@ -235,7 +237,7 @@ const WALK = { runner: 24, customer: 34 }
 
 export const newMine = (): Mine => ({
   ...newLand(),
-  st: { time: 0, taps: 0, dug: 0, smelted: 0, rings: 0, gear: 0, gearSold: 0, earned: 0, wood: 0, crops: 0, cropsSold: 0, beasts: 0, meat: 0, meatSold: 0 },
+  st: { time: 0, taps: 0, stokes: 0, dug: 0, smelted: 0, rings: 0, gear: 0, gearSold: 0, earned: 0, wood: 0, crops: 0, cropsSold: 0, beasts: 0, meat: 0, meatSold: 0 },
   seen: { forge: false, jeweler: false, armory: false, forester: false, farm: false, butcher: false, yard: false },
   ore: [0, 0, 0, 0], vein: 0, veins: 1, loose: 0, gems: 0, gemsFound: 0, field: [], nextGem: FIRST_GEM, nextId: 1,
   rare: 0, rareFound: 0, money: 0, sold: 0, forge: false, jeweler: false, armory: false, forester: false, farm: false, butcher: false, yard: false, bars: [0, 0, 0, 0], melt: 0, hot: 0, stock: [0, 0, 0, 0],
@@ -243,7 +245,7 @@ export const newMine = (): Mine => ({
   perks: Object.fromEntries(PLACES.map((p) => [p, PERKS[p].map(() => -1)])) as Record<Place, number[]>, finds: FINDS.map(() => 0), ring: 0, making: 0, ware: 0, wareOn: true, wait: null, worm: null,
   rings: [], smelt: -1, craft: -1,
   runner: { x: SPOT.forge, metal: 0, leg: 'load' }, customers: [], next: { jeweler: 3, armory: 3, farm: 3, butcher: 3 },
-  quest: 0, job: null, goods: [], own: GEAR.map(() => 0), bag: [], nextItem: 1, scrap: 0, tree: [], ...newRooms(), ...newHero(), raid: newRaidSave(),
+  quest: 0, heat: { forge: 0, jeweler: 0, armory: 0 }, job: null, goods: [], own: GEAR.map(() => 0), bag: [], nextItem: 1, scrap: 0, tree: [], ...newRooms(), ...newHero(), raid: newRaidSave(),
   up: { motor: 0, bit: 0, scanner: 0, sensor: 0, heat: 0, moulds: 0, rack: 0, cut: 0, hands: 0, counter: 0, anvil: 0, temper: 0, stand: 0, saw: 0, roots: 0, shed: 0, soil: 0, seed: 0, silo: 0, pen: 0, blade: 0, cold: 0 },
 })
 /** The chance of each metal in a piece of ore. Every metal the Mining level has reached turns up. */
@@ -373,7 +375,7 @@ export function loadMine(raw: unknown): Mine {
       m.field.push({ id: m.nextId++, x: g.x, y: g.y, kind: Math.floor(num(g.kind)) % GEM_KINDS, age: 9 })
     }
   }
-  if (typeof r.quest === 'number' && r.quest >= 0) m.quest = Math.floor(r.quest); else skipQuests(m)
+  if (typeof r.quest === 'number' && r.quest >= 0) m.quest = Math.floor(r.quest) + (r.quest >= STOKE_GOAL && (r.st as Record<string, unknown> | undefined)?.stokes === undefined ? 1 : 0); else skipQuests(m)
   openVeins(m)
   return m
 }
@@ -470,12 +472,29 @@ function walk(o: { x: number }, to: number, step: number) {
   return o.x === to
 }
 
+/** Workplaces that can be heated by hand: the forge's fire, the jeweler's crucible, the weaponsmith's beam. */
+export type Hot = 'forge' | 'jeweler' | 'armory'
+export const HOT: Hot[] = ['forge', 'jeweler', 'armory']
+/** What one tap adds, seconds from full heat to cold, and how much faster it runs at full heat. */
+export const HEAT = { tap: 0.2, cool: 20, more: 2 }
+export const heatSpeed = (m: Mine, at: Hot) => 1 + HEAT.more * m.heat[at]
+/** Is there a piece in the work that heat would speed up? */
+export const working = (m: Mine, at: Hot) => m[at] && (at === 'forge' ? m.smelt >= 0 : at === 'jeweler' ? m.craft >= 0 : !!m.job && m.job.t >= FETCH_SEC)
+/** A tap on the workplace. Does nothing while there is no work in it. */
+export function stoke(m: Mine, at: Hot): boolean {
+  if (!working(m, at)) return false
+  m.heat[at] = Math.min(1, m.heat[at] + HEAT.tap)
+  m.st.stokes++
+  return true
+}
+
 function work(m: Mine, dt: number, rnd: () => number, ev: Event[]) {
+  for (const h of HOT) m.heat[h] = Math.max(0, m.heat[h] - dt / HEAT.cool)
   if (m.forge) {
     if (m.smelt < 0 && m.smeltAutoOn) m.melt = autoMetal(m)
     const k = m.melt
     if (m.smelt < 0 && metalOpen(m, k) && m.bars[k] < maxBars(m) && m.ore[k] >= barOre(m)) { if (!roll(fx(m, 'forge', 'save'), rnd)) m.ore[k] -= barOre(m); m.hot = k; m.fueled = m.fuelOn && m.wood > 0 && !holds(m, 'wood'); if (m.fueled) m.wood--; m.smelt = 0 }
-    if (m.smelt >= 0 && (m.smelt += dt) >= smeltSec(m)) { m.smelt = -1; m.bars[m.hot] = Math.min(maxBars(m), m.bars[m.hot] + (roll(fx(m, 'forge', 'double'), rnd) ? 2 : 1)); m.st.smelted++; gain(m, 'forge', SMELT_SEC * METALS[m.hot].smelt, ev); ev.push({ type: 'bar' }) }
+    if (m.smelt >= 0 && (m.smelt += dt * heatSpeed(m, 'forge')) >= smeltSec(m)) { m.smelt = -1; m.bars[m.hot] = Math.min(maxBars(m), m.bars[m.hot] + (roll(fx(m, 'forge', 'double'), rnd) ? 2 : 1)); m.st.smelted++; gain(m, 'forge', SMELT_SEC * METALS[m.hot].smelt, ev); ev.push({ type: 'bar' }) }
   }
   if (m.forge && m.jeweler) {
     const r = m.runner
@@ -484,7 +503,7 @@ function work(m: Mine, dt: number, rnd: () => number, ev: Event[]) {
     else if (walk(r, SPOT.forge, WALK.runner * dt)) r.leg = 'load'
   }
   // the robot fetching the ingots walks at full speed; only the making slows down out of focus
-  if (m.job && (m.job.t += m.job.t < FETCH_SEC ? dt : dt * pace(m, 'armory')) >= FETCH_SEC + gearSec(m)) {
+  if (m.job && (m.job.t += m.job.t < FETCH_SEC ? dt : dt * pace(m, 'armory') * heatSpeed(m, 'armory')) >= FETCH_SEC + gearSec(m)) {
     const { gear, keep } = m.job
     m.job = null
     m.st.gear++
@@ -552,7 +571,7 @@ export function hireWorm(m: Mine): boolean {
 }
 
 function jewel(m: Mine, dt: number, ev: Event[]) {
-  if (m.craft >= 0 && (m.craft += dt) >= craftSec(m)) {
+  if (m.craft >= 0 && (m.craft += dt * heatSpeed(m, 'jeweler')) >= craftSec(m)) {
     m.craft = -1
     const kind = m.making
     m.rings.push(kind)

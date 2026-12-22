@@ -25,6 +25,9 @@ export const PLACE = { forge: { x: 126, w: 78, h: 134 }, jeweler: { x: 232, w: 8
 const PANEL: Record<M.Building, [number, number]> = { forge: [34, -57], jeweler: [40, -57], armory: [8, -69], forester: [56, -56], farm: [14, -50], butcher: [36, -60], yard: [22, -27] }
 export const MARK = { drill: { x: -84, y: -20, bx: -50, by: -27 }, ...Object.fromEntries((Object.entries(PANEL) as [M.Building, [number, number]][]).map(([b, [X, Y]]) => [b, { x: PLACE[b].x + X + 3, y: Y + 11, bx: PLACE[b].x + X + 26, by: Y + 12 }])) } as Record<M.Place, { x: number; y: number; bx: number; by: number }>
 /** The rooms below, and the beacon: left edge, floor (or ground) and size. The lift runs from the control house down past them. */
+export const WORK_AT: Record<M.Hot, { x: number; y: number; w: number; h: number; hot: [number, number] }> = {
+  forge: { x: PLACE.forge.x + 34, y: 0, w: 48, h: 36, hot: [43, -10] }, jeweler: { x: PLACE.jeweler.x + 28, y: 0, w: 56, h: 38, hot: [67, -18] }, armory: { x: PLACE.armory.x + 58, y: 0, w: 44, h: 46, hot: [87, -18] },
+}
 export const ROOM_AT: Record<M.Room, { x: number; y: number; w: number; h: number }> = { crew: { x: -204, y: 152, w: 124, h: 56 }, lab: { x: 12, y: 250, w: 130, h: 64 }, trade: { x: -212, y: 346, w: 132, h: 62 }, beacon: { x: 764, y: 1, w: 72, h: 150 }, town: { x: -526, y: 748, w: 440, h: 100 } }
 /** The cave town: left edge and width of the square and each house, from the lift outward. */
 const HOUSE_AT: [string, number][] = [['house0', -206], ['house1', -246], ['house2', -316], ['house3', -384], ['house4', -424], ['house5', -524]]
@@ -81,6 +84,7 @@ export class Renderer {
   private smokeT = 0
   private shake = 0
   private kick = 0
+  private beat = 0
   private spin = 0
   private lift = 0
   /** Static ore on its way up the shaft (depths), and how long the hauler has been on its trip. */
@@ -348,6 +352,13 @@ export class Renderer {
   strike() { this.rising.push(Math.min(LIMIT.bottom, Math.max(150, this.cam.y + this.h / 2 / this.cam.zoom + 10))) }
   /** The hauler comes for a load of ore. */
   callHauler() { if (this.haul > 2.8) this.haul = 0 }
+  /** A tap on a workplace: sparks fly where the heat is. */
+  stoke(at: M.Hot) {
+    const [x, y] = WORK_AT[at].hot, X = PLACE[at].x + x
+    this.sparks(X, y, at === 'forge' ? [1.2, 0.6, 0.2] : at === 'jeweler' ? [1.2, 0.7, 0.5] : NEON.armory, 16)
+    this.shake = Math.max(this.shake, 0.15)
+    return { x: X, y }
+  }
   sparks(x: number, y: number, c: number[], n: number) {
     for (let i = 0; i < n; i++) this.part({ x, y, vx: rand(-55, 55), vy: rand(-85, -15), c, glow: 0.9, life: rand(0.2, 0.7) })
   }
@@ -530,7 +541,10 @@ export class Renderer {
       this.light(x + 43, -12, on ? 66 : 40, [1.5, 0.66, 0.2], (on ? 0.42 : 0.28) * fl)
       this.light(x + 15, -22, 30, [1.2, 0.65, 0.25], 0.14)
       // the smith's own iron floats over, presses the hot metal, kneads it a little and lifts again
-      const beat = (t * 0.55) % 1, ease = (k: number) => k * k * (3 - 2 * k)
+      const heat = m.heat.forge
+      this.beat += dt * 0.55 * M.heatSpeed(m, 'forge')
+      if (on && heat > 0) { this.light(x + 43, -14, 60 + 50 * heat, [1.7, 0.6, 0.15], 0.75 * heat * fl); if (Math.random() < dt * 34 * heat) this.sparks(x + 43 + rand(-5, 5), -13, [1.2, 0.62, 0.2], 1) }
+      const beat = this.beat % 1, ease = (k: number) => k * k * (3 - 2 * k)
       const down = !on ? 1 : beat < 0.3 ? 0 : beat < 0.42 ? ease((beat - 0.3) / 0.12) : beat < 0.8 ? 1 : 1 - ease((beat - 0.8) / 0.2)
       const press = on && beat >= 0.42 && beat < 0.8, done = on ? m.smelt / M.smeltSec(m) : 0
       const mx = x + 63 + (press ? Math.round(Math.sin((beat - 0.42) * 33) * 1.4) : 0), my = Math.round((on ? -21 : -13) + (on ? down * 7 : 0) + (on && !press ? Math.sin(t * 4) * 0.8 : 0))
@@ -553,7 +567,7 @@ export class Renderer {
       this.spr('counter', x + 30, -13)
       m.stock.flatMap((n, k) => Array(n).fill(k) as number[]).sort((a, b) => M.RINGS[m.ring].bars[b] - M.RINGS[m.ring].bars[a]).slice(0, 4).forEach((k, i) => this.spr('bar' + k, x + 34, -19 - i * 3))
       this.spr('tray', x + 32, -17)
-      if (on) { this.spr('crucible', x + 63, -19, { em: 0.7 }); this.light(x + 67, -18, 34, [1.5, 0.8, 0.3], 0.8 + Math.random() * 0.3); if (Math.random() < dt * 9) this.sparks(x + 67, -19, [1, 0.8, 0.45], 1) }
+      if (on) { this.spr('crucible', x + 63, -19, { em: 0.7 }); this.light(x + 67, -18, 34, [1.5, 0.8, 0.3], 0.8 + Math.random() * 0.3); if (Math.random() < dt * (9 + 30 * m.heat.jeweler)) this.sparks(x + 67, -19, [1, 0.8, 0.45], 1); this.light(x + 67, -18, 60, [1.6, 0.7, 0.3], m.heat.jeweler) }
       m.rings.slice(0, 7).forEach((k, i) => this.spr('ring' + k, x + 32 + i * 6, -8, { em: 0.45 }))
       this.light(x + 55, -28, 46, [1.1, 0.8, 0.55], 0.32)
       this.light(x + 44, -120, 66, [1.2, 0.32, 0.95], 1.05 + 0.12 * Math.sin(t * 9))
@@ -580,7 +594,8 @@ export class Renderer {
         this.light(x + 87, -16, 32, NEON.armory, 0.55 + 0.15 * Math.sin(t * 11))
         const scan = y + 19 - Math.floor(((t * 0.8) % 1) * 19)
         this.spr('dot', x + 78, scan, { w: 18, h: 1, tint: NEON.armory, glow: 0.3, a: 0.6 })
-        if (Math.random() < dt * 7) this.sparks(x + 87 + rand(-6, 6), scan, NEON.armory, 1)
+        if (Math.random() < dt * (7 + 30 * m.heat.armory)) this.sparks(x + 87 + rand(-6, 6), scan, NEON.armory, 1)
+        this.light(x + 87, -18, 60, NEON.armory, 0.9 * m.heat.armory)
       }
       this.panel('armory', on ? done : 0, NEON.armory, m.goods.length >= M.maxGoods(m) ? 'amber' : 'off')
       // his own robot: over to the forge, back with the metal, then home beside the door

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import * as M from './mine'
 
 const seeded = (n: number) => () => { n = (n * 16807) % 2147483647; return n / 2147483647 }
+/** Taps on the fire every 10 seconds. */
+const STOKES = 3
 /** A player who does what the goals say: taps now and then, keeps the right building in focus, builds and buys. */
 export function play(m: M.Mine, hours: number, until: string, log?: (id: string, t: number) => void) {
   const rnd = seeded(7)
@@ -17,6 +19,7 @@ export function play(m: M.Mine, hours: number, until: string, log?: (id: string,
     const want: M.Place = q.id === 'iron' ? 'drill' : q.id === 'ironbar' ? 'forge' : 'build' in q.at || q.id === 'gear' || q.id === 'worn' ? (bars < 12 ? 'forge' : 'armory')
       : m.forge && (q.id === 'goods' ? M.wareState(m) === 'need' : bars < 3) && !['wood', 'crops', 'meat', 'train'].includes(q.id) ? 'forge' : 'place' in q.at ? (q.at.place === 'drill' && m.forge ? 'forge' : q.at.place) : m.jeweler ? 'jeweler' : m.forge ? 'forge' : 'drill'
     if (M.canFocus(m, want)) M.setFocus(m, want)
+    if (t % 10 === 0) for (const h of M.HOT) if (h === want || q.id === 'stoke') for (let k = 0; k < STOKES; k++) M.stoke(m, h)
     if (m.forester) m.trees.forEach((tr, i) => { if (tr.grow >= 1 && t % 5 === 0) M.tapTree(m, i) })
     if (m.farm) m.plots.forEach((_, i) => { if (M.ripe(m, i)) M.reap(m, i) })
     if (q.id !== 'cash') for (const u of M.UPGRADES) if (m.money > M.upgradeCost(m, u.id) * (q.id === 'upgrade' ? 1 : 3)) M.buyUpgrade(m, u.id)
@@ -107,6 +110,13 @@ describe('goals', () => {
       expect(c.bars ?? 0).toBeLessThanOrEqual(M.maxBars(m) * 4 - 6)
       expect(c.wood ?? 0).toBeLessThanOrEqual(M.maxWood(m) - 6)
     }
+  })
+  it('moves a save from before the stoking goal along by one', () => {
+    const old = JSON.parse(JSON.stringify(M.newMine()))
+    old.quest = 9; delete old.st.stokes
+    expect(M.loadMine(old).quest).toBe(10)
+    old.quest = 2
+    expect(M.loadMine(old).quest).toBe(2)
   })
   it('pays once, only when done', () => {
     const m = M.newMine()

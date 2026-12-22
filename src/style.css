@@ -519,3 +519,8 @@ button:focus-visible { outline: 2px solid #6eecff; outline-offset: 2px; }
 .up.offer:disabled em.price { color: #9a9ca6; min-width: 72px; padding: 10px 8px 6px; }
 .up.proj em.price { grid-row: 1; } .up.proj.build:disabled em.price { background: #1b1c23; }
 .sums li b { display: block; }
+/* heating a workplace by hand */
+#p-stoke { width: 100%; margin-bottom: 8px; border-image-source: var(--slab); touch-action: manipulation; }
+#p-stoke:disabled { border-image-source: var(--slab-off); } #p-stoke[hidden] { display: none; }
+#p-stoke span { color: #ffb84a; } #p-stoke .xpbar i { background: #ff8a3a; }
+#p-stoke:not(:disabled):active { transform: translateY(2px); }

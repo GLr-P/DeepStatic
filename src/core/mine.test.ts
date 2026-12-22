@@ -195,6 +195,18 @@ describe('mine', () => {
     m.gems = 0
     expect(M.saving(m)).toBeNull()
   })
+  it('works faster while a tapped fire is hot, and cools down', () => {
+    const m = skilled()
+    expect(M.stoke(m, 'forge')).toBe(false)
+    m.forge = true; m.ore[0] = 500
+    run(m, 0.2)
+    for (let i = 0; i < 9; i++) M.stoke(m, 'forge')
+    expect(M.heatSpeed(m, 'forge')).toBe(1 + M.HEAT.more)
+    run(m, M.SMELT_SEC / 2)
+    expect(m.bars[0]).toBe(1)
+    run(m, M.HEAT.cool)
+    expect(M.heatSpeed(m, 'forge')).toBe(1)
+  })
   it('digs a mix: each metal turns up by its chance once Mining reaches it', () => {
     const m = M.newMine()
     for (let i = 0; i < 40; i++) M.tapDrill(m)

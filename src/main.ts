@@ -4,7 +4,7 @@ import * as M from './core/mine'
 import { frameStep } from './core/time'
 import { fmt, fmtTime } from './format'
 import { priceText, roomPages } from './rooms-ui'
-import { ROOM_AT } from './render'
+import { ROOM_AT, WORK_AT } from './render'
 import { treePage } from './tree-ui'
 import { heroPage, nameOf, quirkText } from './hero-ui'
 import { MARK, PLACE, Renderer, TAG } from './render'
@@ -403,6 +403,7 @@ function updatePanel() {
   updatePicks()
   for (const c of cells) { c.n.textContent = c.get(); c.el.classList.toggle('none', !c.some()) }
   $('p-smeltauto').hidden = !shows('forge', 'smeltauto') || m.veins < 2
+  updateStoke()
   if (focusAt) { skillRow(focusEl, focusAt, true); updatePerks(focusAt); const [text, ok] = doing(focusAt); $('p-doing').querySelector('span')!.textContent = text; $('p-doing').classList.toggle('stuck', !ok); updateFlow(focusAt, ok); updateTabs(focusAt) }
   if (shown === 'all') updateHome()
   if (shown === 'yard') trainPicks.forEach((q, k) => { q.note.textContent = `Level ${M.statLevel(m, M.TRAINS[k])}`; q.el.setAttribute('aria-pressed', String(m.train === M.TRAINS[k])) })
@@ -467,9 +468,9 @@ const needs = (r: M.Recipe, bars: number[]): Thing[] => [
 ].filter((q) => q[2]).map(([src, have, n]) => [src, `${fmt(have)}/${n}`, have >= n])
 function flow(b: M.Place): Flow {
   if (b === 'drill') return { in: [], t: (m.st.dug % 1), text: `${M.perSec(m) < 10 ? M.perSec(m).toFixed(2) : fmt(M.perSec(m))} ore/s`, out: [[nugUrl[m.vein], fmt(Math.floor(m.ore.reduce((a, n) => a + n, 0)))], [gemUrl[0], fmt(m.gems)], ...(m.rareFound ? [[rareUrl, fmt(m.rare)] as Thing] : [])] }
-  if (b === 'forge') { const on = m.smelt >= 0, k = on ? m.hot : m.melt; return { in: [[nugUrl[k], `${fmt(Math.floor(m.ore[k]))}/${M.barOre(m)}`, on || m.ore[k] >= M.barOre(m)], ...(m.fuelOn ? [[woodUrl, `${fmt(m.wood)}/1`, m.wood > 0] as Thing] : [])], t: on ? m.smelt / M.smeltSec(m) : 0, text: sec(M.smeltSec(m)), out: [[barUrl[k], `${m.bars[k]}/${M.maxBars(m)}`]] } }
-  if (b === 'jeweler') return { in: needs(M.RINGS[m.ring], m.bars.map((n, k) => n + m.stock[k])).map(([s, t, ok]) => [s, t, ok || m.craft >= 0]), t: m.craft >= 0 ? m.craft / M.craftSec(m) : 0, text: sec(M.craftSec(m)), out: [[url('bigring' + m.ring, 20), `${m.rings.length}/${M.maxRings(m)}`]] }
-  if (b === 'armory') { const j = m.job, r: M.Recipe = j ? (j.keep ? M.GEAR : M.WARES)[j.gear] : M.WARES[m.ware]; return { in: needs(r, m.bars).map(([s, t, ok]) => [s, t, ok || !!j]), t: j ? j.t / (M.FETCH_SEC + M.gearSec(m)) : 0, text: sec(M.pieceSec(m)), out: [[url((j?.keep ? 'gear' : 'ware') + (j?.gear ?? m.ware), 20), j?.keep ? 'For you' : `${m.goods.length}/${M.maxGoods(m)}`]] } }
+  if (b === 'forge') { const on = m.smelt >= 0, k = on ? m.hot : m.melt; return { in: [[nugUrl[k], `${fmt(Math.floor(m.ore[k]))}/${M.barOre(m)}`, on || m.ore[k] >= M.barOre(m)], ...(m.fuelOn ? [[woodUrl, `${fmt(m.wood)}/1`, m.wood > 0] as Thing] : [])], t: on ? m.smelt / M.smeltSec(m) : 0, text: sec(M.smeltSec(m) / M.heatSpeed(m, 'forge')), out: [[barUrl[k], `${m.bars[k]}/${M.maxBars(m)}`]] } }
+  if (b === 'jeweler') return { in: needs(M.RINGS[m.ring], m.bars.map((n, k) => n + m.stock[k])).map(([s, t, ok]) => [s, t, ok || m.craft >= 0]), t: m.craft >= 0 ? m.craft / M.craftSec(m) : 0, text: sec(M.craftSec(m) / M.heatSpeed(m, 'jeweler')), out: [[url('bigring' + m.ring, 20), `${m.rings.length}/${M.maxRings(m)}`]] }
+  if (b === 'armory') { const j = m.job, r: M.Recipe = j ? (j.keep ? M.GEAR : M.WARES)[j.gear] : M.WARES[m.ware]; return { in: needs(r, m.bars).map(([s, t, ok]) => [s, t, ok || !!j]), t: j ? j.t / (M.FETCH_SEC + M.gearSec(m)) : 0, text: sec(M.FETCH_SEC + (M.pieceSec(m) - M.FETCH_SEC) / M.heatSpeed(m, 'armory')), out: [[url((j?.keep ? 'gear' : 'ware') + (j?.gear ?? m.ware), 20), j?.keep ? 'For you' : `${m.goods.length}/${M.maxGoods(m)}`]] } }
   if (b === 'forester') { const up = m.trees.filter((q) => q.grow >= 1).length; return { in: [[url('sap02', 48), `${up}/${m.trees.length}`, up > 0]], t: Math.max(0, ...m.trees.map((q) => q.cut)), text: sec(M.chopSec(m)), out: [[woodUrl, `${m.wood}/${M.maxWood(m)}`]] } }
   if (b === 'farm') { const most = Math.max(0, ...m.plots.map((q) => Math.min(1, q.t / M.ripeSec(m, q.k)))); return { in: [], t: most, text: sec(M.ripeSec(m, m.sow)), out: [[cropUrl[m.sow], `${m.crops[m.sow]}/${M.maxCrops(m)}`]] } }
   if (b === 'butcher') { const n = m.crops.reduce((a, c) => a + c, 0); return { in: [[cropUrl[0], fmt(n), n > 0]], t: m.carve >= 0 ? m.carve / M.carveSec(m) : 0, text: sec(M.carveSec(m)), out: [[meatUrl, `${m.meat}/${M.maxMeat(m)}`], [hideUrl, String(m.hide)], [boneUrl, String(m.bone)]] } }
@@ -489,6 +490,18 @@ function updateFlow(b: M.Place, ok: boolean) {
   el.classList.toggle('stuck', !ok)
   el.querySelector('.f-mid span')!.textContent = f.text
   ;(el.querySelector('.f-bar i') as HTMLElement).style.width = `${Math.max(0, Math.min(1, f.t)) * 100}%`
+}
+/** The button that heats the workplace, with how hot it is. */
+const STOKE: Record<M.Hot, string> = { forge: 'Stoke the fire', jeweler: 'Heat the crucible', armory: 'Boost the beam' }
+function updateStoke() {
+  const el = $('p-stoke') as HTMLButtonElement, at = focusAt && shown !== 'gear' && (M.HOT as M.Place[]).includes(focusAt) ? (focusAt as M.Hot) : null
+  el.hidden = !at
+  if (!at) return
+  el.disabled = !M.working(m, at)
+  el.querySelector('b')!.textContent = STOKE[at]
+  el.querySelector('small')!.textContent = m.heat[at] > 0 ? 'Cools down by itself' : 'Tap to work up to 3x faster'
+  el.querySelector('span')!.textContent = `${M.heatSpeed(m, at).toFixed(1)}x`
+  ;(el.querySelector('.xpbar i') as HTMLElement).style.width = `${m.heat[at] * 100}%`
 }
 // the Home page: every building with what it is doing, then the rooms
 let homeRows: { at: M.Place; el: HTMLElement }[] = []
@@ -885,7 +898,7 @@ function updateNav() {
 // ------------------------------------------------------------------ goals
 /** Seconds the arrow still shows after a tap on the goal. The first goals always show it. */
 let pointT = 0
-const ALWAYS_POINT = 12
+const ALWAYS_POINT = 13
 const rewardText = (r: M.Reward) => [r.gems ? `${r.gems} gem${r.gems > 1 ? 's' : ''}` : '', r.cash ? `$${fmt(r.cash)}` : '', r.rare ? `${r.rare} static ore` : ''].filter(Boolean).join(', ')
 function updateGoal() {
   const q = M.quest(m), el = $('goal'), done = M.questDone(m)
@@ -924,6 +937,7 @@ function goThere() {
   if ('gem' in at) { closePanel(); const g = m.field[0]; if (g) view.peek(g.x, g.y); else tip('No gems right now. The drill will shake one loose soon'); return }
   if ('room' in at) { closePanel(); if (M.roomOffered(m, at.room)) view.lookAt(at.room); else tip(at.room === 'beacon' ? 'Beat The Murmur first' : at.room === 'town' ? 'Needs the deep traders, and The Choir beaten' : `Your total level is ${M.totalLevel(m)}`); return }
   if ('build' in at) { closePanel(); if (m.seen[at.build]) view.town(at.build); return }
+  if ('work' in at) { closePanel(); view.town(at.work); return }
   if (at.place === 'drill') { view.home(); if (at.panel) openPanel('drill'); else closePanel(); return }
   view.town(at.place)
   if (at.gear) openPanel('gear'); else if (at.panel) openPanel(at.place); else closePanel()
@@ -938,6 +952,7 @@ function placeArrow() {
     if ('page' in at) { if (shown !== at.page) over(navs.find((n) => n.b === at.page)?.el); else if (at.page === 'upgrades') over(rows.find((r) => !r.el.disabled && r.el.getBoundingClientRect().bottom < $('panel').getBoundingClientRect().bottom)?.cost) }
     else if ('build' in at) over(cards.find((c) => c.b === at.build)?.el)
     else if ('room' in at) over(roomCards.find((c) => c.r === at.room)?.el)
+    else if ('work' in at) { if (shown === at.work) over($('p-stoke')); else if (shown === null) { const w = WORK_AT[at.work]; world(PLACE[at.work].x + w.hot[0], w.hot[1] - 8) } }
     else if (shown === null) {
       if ('gem' in at) { const g = m.field[0]; if (g) world(g.x, g.y - 8) }
       else if (at.place === 'drill' && !at.panel) { if ((q.id !== 'smelt' && q.id !== 'more') || m.ore[0] < M.barOre(m)) world(0, -60) }
@@ -945,7 +960,7 @@ function placeArrow() {
     } else if ('place' in at && at.panel && shown === at.place && !M.focused(m, at.place)) over(focusEl)
     else if ('place' in at && at.gear && shown === 'armory') over(tabEls.find((t) => t.t === 'gear')?.el)
     // over the panel's edge there is nothing to point at
-    if (shown !== null && !('page' in at) && x >= 0) { const r = $('panel').getBoundingClientRect(); if (!('panel' in at) && x > r.left && y > r.top) x = -1 }
+    if (shown !== null && !('page' in at) && !('work' in at) && x >= 0) { const r = $('panel').getBoundingClientRect(); if (!('panel' in at) && x > r.left && y > r.top) x = -1 }
   }
   el.hidden = x < 0
   if (x >= 0) el.style.transform = `translate(${Math.round(x - 13)}px, ${Math.round(y - 38)}px)`
@@ -1113,6 +1128,14 @@ function rise(text: string, x: number, y: number, cls: boolean | string = true) 
   if (p.x > 0 && p.x < innerWidth) float(text, p.x, p.y, cls)
 }
 
+/** Heat a workplace by hand. */
+function stoke(at: M.Hot) {
+  if (!M.stoke(m, at)) { tip(doing(at)[0]); return }
+  const p = view.stoke(at)
+  if (shown === null || innerWidth > 720) { document.querySelector('.floater.heat')?.remove(); rise(`${M.heatSpeed(m, at).toFixed(1)}x`, p.x, p.y - 22, 'ore heat') }
+  update()
+}
+$('p-stoke').addEventListener('click', () => { if (focusAt && (M.HOT as M.Place[]).includes(focusAt)) stoke(focusAt as M.Hot) })
 /** Whatever a tap at this point would do: a gem, a building or the drill. */
 function target(x: number, y: number, touch: boolean): (() => void) | null {
   const p = view.toWorld(x, y), slack = (touch ? 14 : 4) / view.cam.zoom
@@ -1123,6 +1146,7 @@ function target(x: number, y: number, touch: boolean): (() => void) | null {
     if (m.farm && p.y > -28 - slack) { const i = M.PLOT_X.findIndex((q, k) => Math.abs(p.x - q) < 11 && M.ripe(m, k)); if (i >= 0) return () => happened(M.reap(m, i), 'The silo is full of these') }
     if (m.butcher && p.y > -20 - slack) { const b = m.pen.find((q) => q.fed < 1 && Math.abs(p.x - q.x) < 11 + slack); if (b) return () => { if (M.feed(m, b)) view.sparks(b.x, -12, [0.6, 0.72, 1], 10); else tip('No crops to feed it') } }
   }
+  for (const h of M.HOT) { const q = WORK_AT[h]; if (m[h] && p.x > q.x && p.x < q.x + q.w && p.y > q.y - q.h && p.y < q.y) return () => (M.working(m, h) ? stoke(h) : about(h)) }
   for (const b of M.BUILDINGS) { const q = PLACE[b]; if ((m[b] || M.offered(m, b)) && p.x > q.x && p.x < q.x + q.w && p.y > -q.h && p.y < 0) return () => about(b) }
   for (const r of M.ROOMS) { const q = ROOM_AT[r]; if ((m.dug[r] || M.roomOffered(m, r)) && p.x > q.x && p.x < q.x + q.w && p.y > q.y - q.h && p.y < q.y) return () => openRoom(r) }
   if (view.onDrill(p.x, p.y, slack)) return () => drill(x, y)
@@ -1232,4 +1256,4 @@ view.resize()
 update()
 requestAnimationFrame(frame)
 
-;(window as unknown as { deepStatic: unknown }).deepStatic = { m, M, view, collect, build, openPanel, update, raid: { start: startRun, step: stepRun, get run() { return run } } }
+;(window as unknown as { deepStatic: unknown }).deepStatic = { m, M, WORK_AT, view, collect, build, openPanel, update, raid: { start: startRun, step: stepRun, get run() { return run } } }
