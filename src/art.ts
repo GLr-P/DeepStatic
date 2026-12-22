@@ -468,10 +468,12 @@ export function buildAtlas() {
         else if (on(x - 1, y - 1)) p.px(x, y, 1, 1, [226, 222, 214], 0.85 + r() * 0.2)
       }
     })
+    // the same character lit, for a building's display: white, tinted when drawn
+    add('led' + n, w, rows.length, (p) => { for (let y = 0; y < rows.length; y++) for (let x = 0; x < w; x++) if (on(x, y)) p.glow(x, y, 1, 1, [255, 255, 255]) })
   }
   // The way into a building's menu: a shallow plate with three dots.
   // Each building's sign for its gauge, lamps and count, made of what the building is made of. 40 x 20: gauge slot at (2,3), lamps at (25,3) and (32,3), count at (3,11), menu plate at (26,12).
-  const slot = (p: Pen, c: RGB) => { p.px(2, 3, 20, 5, INK); p.px(3, 4, 18, 3, [22, 22, 26]); p.px(2, 8, 20, 1, c, 1.3) }
+  const slot = (p: Pen, c: RGB) => { p.px(2, 3, 20, 5, INK); p.px(3, 4, 18, 3, [22, 22, 26]); p.px(2, 8, 20, 1, c, 1.3); p.px(2, 10, 23, 9, INK); p.px(3, 11, 21, 7, [16, 16, 20]) }
   const socket = (p: Pen, x: number, c: RGB) => { p.px(x - 1, 2, 7, 7, INK); p.px(x, 3, 5, 5, c, 0.55) }
   const rivet = (p: Pen, x: number, y: number) => { p.px(x, y, 2, 2, INK); p.px(x, y, 1, 1, [190, 190, 196]) }
   add('panelforge', 40, 20, (p) => { // a cast-iron plate with a raised rim

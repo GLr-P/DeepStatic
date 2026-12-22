@@ -419,6 +419,16 @@ export class Renderer {
     }
     return x
   }
+  /** A count lit on a building's display, in its own colour; brightens for a moment when it changes. */
+  private readout(x: number, y: number, text: string, c: number[], flash: number) {
+    for (const ch of text) {
+      const q = this.atlas.s['led' + ch]
+      if (!q) continue
+      this.spr('led' + ch, x, y, { tint: c.map((v) => Math.min(1.6, v * (0.75 + flash))), glow: 0.35 + flash * 0.4 })
+      x += q.w + 1
+    }
+    this.light(x - 6, y + 3, 10, c, 0.12 + flash * 0.2)
+  }
   private marks(dt: number, m: M.Mine) {
     for (const b of ['drill', ...M.BUILDINGS] as const) {
       const q = MARK[b], f = (this.flash[b] *= Math.exp(-dt * 4)) * 0.5
@@ -427,12 +437,8 @@ export class Renderer {
         this.scrape(q.x, q.y - (m.rareFound ? 0 : -4), 'ore', fmt(Math.floor(m.ore[m.vein])), 0)
         this.spr('dot', q.x - 3, q.y - (m.rareFound ? 0 : -4) + 1, { w: 2, h: 5, tint: METAL[m.vein].map((v) => v * 0.8), glow: 0.12 })
         if (m.rareFound) this.scrape(q.x, q.y + 9, 'static', fmt(m.rare), f)
-      } else if (b === 'forge') this.spr('dot', this.scrape(q.x, q.y, 'bar', String(m.bars[m.melt]), f) + 1, q.y + 1, { w: 2, h: 5, tint: METAL[m.melt].map((v) => v * 0.8), glow: 0.12 })
-      else if (b === 'forester') this.scrape(q.x, q.y, 'wood', String(m.wood), f)
-      else if (b === 'farm') this.scrape(q.x, q.y, 'crop', String(m.crops.reduce((a, n) => a + n, 0)), f)
-      else if (b === 'butcher') this.scrape(q.x, q.y, 'meat', String(m.meat), f)
-      else if (b === 'armory') this.scrape(q.x, q.y, 'gear', String(m.goods.length), f)
-      else this.scrape(q.x, q.y, 'gem', fmt(m.gems), f)
+      } else this.readout(q.x + 1, q.y, b === 'forge' ? String(m.bars[m.melt]) : b === 'forester' ? String(m.wood) : b === 'farm' ? String(m.crops.reduce((a, n) => a + n, 0)) : b === 'butcher' ? String(m.meat) : b === 'armory' ? String(m.goods.length) : fmt(m.gems),
+        b === 'forge' ? METAL[m.melt] : NEON[b], f)
       this.spr(this.can[b] ? 'morelit' : 'more', q.bx, q.by, { em: 0.15 })
     }
   }
