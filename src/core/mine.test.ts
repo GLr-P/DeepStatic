@@ -83,7 +83,7 @@ describe('mine', () => {
     expect(M.buyUpgrade(m, 'heat')).toBe(false) // no forge yet
     expect(M.buyUpgrade(m, 'motor')).toBe(true)
     expect(m.money).toBe(950)
-    expect(M.perSec(m)).toBe(2)
+    expect(M.perSec(m)).toBeCloseTo(1.15, 5)
     expect(M.upgradeCost(m, 'motor')).toBe(80)
     m.money = 1e15
     m.forge = true
@@ -146,7 +146,7 @@ describe('mine', () => {
     const m = skilled()
     m.forge = m.jeweler = true
     m.gems = 10
-    run(m, 120)
+    run(m, 600)
     expect(m.sold).toBeGreaterThan(2)
     expect(m.gems).toBeLessThan(10)
   })
@@ -206,7 +206,7 @@ describe('mine', () => {
     m.forge = true; m.veins = 2; m.ore = [M.BAR_ORE, 0, 0, 0]; m.vein = 1
     M.tick(m, 0.1)
     M.smeltNext(m, 1)
-    run(m, 9)
+    run(m, 30)
     expect(m.bars).toEqual([1, 0, 0, 0])
   })
   it('keeps making the chosen goods to sell while switched on', () => {
@@ -224,7 +224,7 @@ describe('mine', () => {
     run(m, 5)
     expect(m.job).toBeNull()
     m.wareOn = true
-    run(m, 80)
+    run(m, 200)
     expect([m.goods.length, m.st.gearSold, m.money]).toEqual([0, 1, M.WARES[0].price])
     m.bars[1] = 5; m.wareOn = true
     m.goods = Array(M.MAX_GOODS).fill(0)
@@ -243,7 +243,7 @@ describe('mine', () => {
     expect(M.gearState(m, 3)).toBe('busy')
     expect(M.loadMine(JSON.parse(JSON.stringify(m))).wait).toBe(0)
     m.wareOn = false
-    run(m, 120)
+    run(m, 500)
     expect([m.own[0], m.wait, m.job, m.goods.length]).toEqual([1, null, null, 0])
     expect(M.gearState(m, 0)).toBe('have')
     expect(m.money).toBe(M.WARES[0].price)
@@ -258,7 +258,7 @@ describe('mine', () => {
     run(m, 9)
     expect(m.craft >= 0 || m.st.rings > 0).toBe(true) // started by itself
     m.ring = 0 // the one in work stays what it was
-    run(m, 7)
+    run(m, 55)
     expect(m.rings).toEqual([4])
     run(m, 60)
     expect([m.gems, m.money]).toEqual([0, M.RINGS[4].price])
@@ -267,7 +267,7 @@ describe('mine', () => {
     const m = skilled()
     m.forge = true; m.veins = 4; m.up.rack = 3
     m.ore = [900, 900, 900, 900]
-    run(m, 700)
+    run(m, 2300)
     expect(m.bars).toEqual([11, 11, 11, 11])
     M.smeltNext(m, 2)
     expect(m.smeltAutoOn).toBe(false)
@@ -320,8 +320,8 @@ describe('mine', () => {
     expect(M.build(m, 'forge')).toBe(true) // gems only
     go(30)
     expect(seen.length).toBe(1)
-    m.ore[0] = 100
-    go(40)
+    m.ore[0] = 200
+    go(150)
     expect(seen).toEqual(['forge', 'jeweler'])
     m.gems = 5; m.bars[0] = 5
     m.money = 600
@@ -343,7 +343,7 @@ describe('mine', () => {
     expect([m.seen.forester, m.seen.farm]).toEqual([true, false])
     m.bars[0] = 5 // the runner may have taken one
     expect(M.build(m, 'forester')).toBe(true)
-    run(m, 150)
+    run(m, 400)
     expect(m.seen.farm).toBe(true)
     m.bars[0] = 5; m.wood = 9
     expect(M.build(m, 'farm')).toBe(false)
@@ -359,9 +359,9 @@ describe('mine', () => {
     expect(M.tapTree(m, 0)).toBeNull()
     m.forester = true
     for (let i = 0; i < M.TAPS_PER_TREE; i++) expect(m.wood + (M.tapTree(m, 0) ? 0 : 99)).toBe(0)
-    expect([m.wood, m.trees[0].grow]).toEqual([2, 0])
+    expect([m.wood, m.trees[0].grow]).toEqual([M.WOOD_PER_TREE, 0])
     expect(M.tapTree(m, 0)).toBeNull() // still growing
-    run(m, 400)
+    run(m, 900)
     expect(m.wood).toBe(M.maxWood(m))
     expect(M.tapTree(m, 0)).toBeNull()
   })
@@ -372,7 +372,7 @@ describe('mine', () => {
     expect([m.bars[0], m.wood]).toEqual([1, 0])
     run(m, M.SMELT_SEC * M.FUEL + 0.2)
     expect(m.bars[0]).toBe(1) // out of wood: back to the usual time
-    run(m, 4)
+    run(m, 12)
     expect(m.bars[0]).toBe(2)
   })
   it('grows, sells and keeps crops', () => {
@@ -428,7 +428,7 @@ describe('mine', () => {
     m.bone = 4
     expect(M.makeGear(m, M.ARMOUR + 1)).toBe(true)
     expect([m.hide, m.bone]).toEqual([0, 0])
-    run(m, 22)
+    run(m, 110)
     expect(m.own[M.ARMOUR + 1]).toBe(1)
   })
   it('caps time away and survives bad saves', () => {
@@ -478,7 +478,7 @@ describe('skills and focus', () => {
     m.armory = true; m.bars = [5, 5, 5, 5]
     run(m, M.FETCH_SEC + 0.2)
     expect(m.job!.t).toBeGreaterThanOrEqual(M.FETCH_SEC) // the walk is done; only the making is slow
-    expect(M.pieceSec(m)).toBeCloseTo(M.FETCH_SEC + M.GEAR_SEC / M.SPEED.slow, 5)
+    expect(M.pieceSec(m)).toBeCloseTo(M.FETCH_SEC + M.gearSec(m) / M.SPEED.slow, 5)
   })
   it('works at half speed while away', () => {
     const m = M.newMine()
@@ -549,5 +549,43 @@ describe('level unlocks, perks and finds', () => {
     expect(ev.some((e) => e.type === 'find' && e.k === 1)).toBe(true)
     expect(M.sellFinds(m)).toBe(10 * M.FINDS[1].price)
     expect(m.finds[1]).toBe(0)
+  })
+})
+
+describe('balance', () => {
+  // Every building out of focus runs at the same slow speed, so what one makes should roughly match what the next uses:
+  // nothing waits long, and nothing piles up. Focus then gives a surplus (or a draw on stock).
+  const near = (supply: number, demand: number, slack = 0.3) => {
+    expect(supply / demand).toBeGreaterThan(1 - slack)
+    expect(supply / demand).toBeLessThan(1 + slack)
+  }
+  const all = () => { const m = M.newMine(); for (const b of M.BUILDINGS) m[b] = true; m.focus = 'drill'; m.xp.drill = 0; return m }
+  it('the drill feeds the forge, on every metal', () => {
+    const m = all()
+    m.focus = 'farm'
+    for (let k = 0; k < M.METALS.length; k++) {
+      m.vein = m.melt = k
+      near(M.perSec(m), M.barOre(m) / M.smeltSec(m))
+    }
+  })
+  it('the forge feeds the jeweler and the weaponsmith together', () => {
+    const m = all()
+    m.focus = 'farm' // forge, jeweler and weaponsmith all slow
+    const ingots = 1 / M.smeltSec(m), rings = 1 / M.craftSec(m), goods = M.WARES[0].bars.reduce((a, n) => a + n, 0) / (M.gearSec(m) / M.pace(m, 'armory'))
+    near(ingots, rings + goods)
+  })
+  it('the farm feeds the slaughterer, with a little over to sell', () => {
+    const m = all()
+    m.focus = 'drill'
+    const grown = (M.PLOT_X.length * M.CROPS[0].get) / M.ripeSec(m, 0)
+    const eaten = (M.maxPen(m) * M.FEED) / (M.FEED * M.BITE_SEC / M.pace(m, 'butcher') + M.carveSec(m) / M.maxPen(m))
+    expect(grown).toBeGreaterThan(eaten)
+    expect(grown).toBeLessThan(eaten * 1.8)
+  })
+  it('the forester grows about the wood the forge and wooden goods burn', () => {
+    const m = all()
+    const wood = (M.TREE_X.length * M.WOOD_PER_TREE) / (M.growSec(m) + M.chopSec(m))
+    const fuel = 1 / M.smeltSec(m), goods = 4 / (M.gearSec(m) / M.pace(m, 'armory') + M.FETCH_SEC)
+    near(wood, fuel + goods, 0.5)
   })
 })

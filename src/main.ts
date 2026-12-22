@@ -96,7 +96,7 @@ const STATS: Record<Shown, () => [string, string][]> = {
   all: () => [['Digging', `${M.METALS[m.vein].name}  +${fmt(M.perSec(m))}/s`], ['Static ore', fmt(m.rare)], ['Gems', fmt(m.gems)],
     ...(m.jeweler ? [['Rings ready', `${m.rings.length} of ${M.maxRings(m)}`] as [string, string]] : []),
     ...(m.armory ? [['Gear kept', fmt(m.own.reduce((a, n) => a + n, 0))] as [string, string]] : [])],
-  drill: () => [...(m.worm ? [['Gem worm', m.worm.eat ? 'Working a gem loose' : m.field.length ? 'On its way to a gem' : 'Waiting for gems'] as [string, string]] : []), ['Ore per second', fmt(M.perSec(m))], ['Ore per click', fmt(M.perTap(m))], ['A gem about every', sec((M.GEM_EVERY[0] + M.GEM_EVERY[1]) / 2 / M.gemSpeed(m))]],
+  drill: () => [...(m.worm ? [['Gem worm', m.worm.eat ? 'Working a gem loose' : m.field.length ? 'On its way to a gem' : 'Waiting for gems'] as [string, string]] : []), ['Ore per second', M.perSec(m).toFixed(2)], ['Ore per click', fmt(M.perTap(m))], ['A gem about every', sec((M.GEM_EVERY[0] + M.GEM_EVERY[1]) / 2 / M.gemSpeed(m))]],
   forge: () => [['1 ingot takes', `${M.barOre(m)} ore`], ['Time per ingot', sec(M.smeltSec(m))], ['Room for each metal', `${M.maxBars(m)} ingots`]],
   jeweler: () => [['Time per ring', sec(M.craftSec(m))], ['Rings ready', `${m.rings.length} of ${M.maxRings(m)}`]],
   armory: () => [['Now', bench()], ['For sale', `${m.goods.length} of ${M.maxGoods(m)}`], ['Time per piece', sec(M.pieceSec(m))]],
@@ -107,7 +107,7 @@ const STATS: Record<Shown, () => [string, string][]> = {
 }
 /** What an upgrade changes, read from the game itself one level on. */
 const VALUE: Record<M.UpgradeId, [string, (q: M.Mine) => string]> = {
-  motor: ['ore/s', (q) => fmt(M.perSec(q))], bit: ['ore per click', (q) => fmt(M.perTap(q))],
+  motor: ['ore/s', (q) => (M.perSec(q) < 10 ? M.perSec(q).toFixed(2) : fmt(M.perSec(q)))], bit: ['ore per click', (q) => fmt(M.perTap(q))],
   scanner: ['per gem', (q) => sec((M.GEM_EVERY[0] + M.GEM_EVERY[1]) / 2 / M.gemSpeed(q))],
   sensor: ['static ore', (q) => `${+(M.staticChance(q) * 100).toFixed(1)}%`],
   heat: ['per ingot', (q) => sec(M.smeltSec(q))], moulds: ['ore per ingot', (q) => `${M.barOre(q)}`], rack: ['ingots stored', (q) => `${M.maxBars(q)}`],

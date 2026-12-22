@@ -48,33 +48,33 @@ export const BUILDINGS: Building[] = ['forge', 'jeweler', 'armory', 'forester', 
 export interface Metal { name: string; rate: number; smelt: number; lot: number; cash: number; gems: number; lv: number }
 export const METALS: Metal[] = [
   { name: 'Gold', rate: 1, smelt: 1, lot: 1, cash: 0, gems: 0, lv: 1 },
-  { name: 'Iron', rate: 0.8, smelt: 1.2, lot: 2, cash: 150, gems: 0, lv: 5 },
-  { name: 'Viridium', rate: 0.5, smelt: 1.5, lot: 4, cash: 600, gems: 10, lv: 15 },
-  { name: 'Umbrite', rate: 0.3, smelt: 2, lot: 8, cash: 1500, gems: 20, lv: 30 },
+  { name: 'Iron', rate: 0.8, smelt: 1.25, lot: 2, cash: 150, gems: 0, lv: 5 },
+  { name: 'Viridium', rate: 0.5, smelt: 2, lot: 4, cash: 600, gems: 10, lv: 15 },
+  { name: 'Umbrite', rate: 0.3, smelt: 3.3, lot: 8, cash: 1500, gems: 20, lv: 30 },
 ]
 /** Anything crafted. bars follows METALS; rare is static ore. */
 /** lv: the skill level that opens it (Jewelcraft for rings, Weaponcraft for goods and gear). */
 export interface Recipe { name: string; bars: number[]; gems: number; rare: number; wood?: number; hide?: number; bone?: number; lv: number }
 export interface Ware extends Recipe { price: number }
 export const RINGS: Ware[] = [
-  { name: 'Gold band', bars: [1, 0, 0, 0], gems: 1, rare: 0, price: 25, lv: 1 },
-  { name: 'Iron signet', bars: [0, 1, 0, 0], gems: 1, rare: 0, price: 35, lv: 5 },
-  { name: 'Viridium coil', bars: [0, 0, 1, 0], gems: 1, rare: 0, price: 60, lv: 15 },
-  { name: 'Umbrite eye', bars: [0, 0, 0, 1], gems: 2, rare: 0, price: 115, lv: 30 },
-  { name: 'Twin band', bars: [1, 1, 0, 0], gems: 2, rare: 0, price: 80, lv: 10 },
-  { name: 'Static crown', bars: [1, 0, 0, 1], gems: 2, rare: 1, price: 170, lv: 40 },
+  { name: 'Gold band', bars: [1, 0, 0, 0], gems: 1, rare: 0, price: 50, lv: 1 },
+  { name: 'Iron signet', bars: [0, 1, 0, 0], gems: 1, rare: 0, price: 70, lv: 5 },
+  { name: 'Viridium coil', bars: [0, 0, 1, 0], gems: 1, rare: 0, price: 120, lv: 15 },
+  { name: 'Umbrite eye', bars: [0, 0, 0, 1], gems: 2, rare: 0, price: 230, lv: 30 },
+  { name: 'Twin band', bars: [1, 1, 0, 0], gems: 2, rare: 0, price: 160, lv: 10 },
+  { name: 'Static crown', bars: [1, 0, 0, 1], gems: 2, rare: 1, price: 340, lv: 40 },
 ]
 /** What the weaponsmith makes for the shop. */
 export const WARES: Ware[] = [
-  { name: 'Rivet hammer', bars: [0, 2, 0, 0], gems: 0, rare: 0, price: 60, lv: 1 },
-  { name: 'Cleaver', bars: [0, 3, 0, 0], gems: 0, rare: 0, price: 90, lv: 4 },
-  { name: 'Coil saw', bars: [1, 2, 0, 0], gems: 0, rare: 0, price: 95, lv: 10 },
-  { name: 'Glass knife', bars: [0, 0, 2, 0], gems: 0, rare: 0, price: 130, lv: 20 },
-  { name: 'Barbed spear', bars: [0, 1, 2, 0], gems: 0, rare: 0, price: 165, lv: 28 },
-  { name: 'Umbral axe', bars: [0, 1, 0, 2], gems: 0, rare: 0, price: 250, lv: 38 },
-  { name: 'Thorn club', bars: [0, 1, 0, 0], gems: 0, rare: 0, wood: 4, price: 75, lv: 6 },
-  { name: 'Sap bow', bars: [1, 1, 0, 0], gems: 0, rare: 0, wood: 6, price: 125, lv: 16 },
-  { name: 'Hollow staff', bars: [0, 0, 1, 0], gems: 1, rare: 0, wood: 8, price: 170, lv: 26 },
+  { name: 'Rivet hammer', bars: [0, 2, 0, 0], gems: 0, rare: 0, price: 120, lv: 1 },
+  { name: 'Cleaver', bars: [0, 3, 0, 0], gems: 0, rare: 0, price: 180, lv: 4 },
+  { name: 'Coil saw', bars: [1, 2, 0, 0], gems: 0, rare: 0, price: 190, lv: 10 },
+  { name: 'Glass knife', bars: [0, 0, 2, 0], gems: 0, rare: 0, price: 260, lv: 20 },
+  { name: 'Barbed spear', bars: [0, 1, 2, 0], gems: 0, rare: 0, price: 330, lv: 28 },
+  { name: 'Umbral axe', bars: [0, 1, 0, 2], gems: 0, rare: 0, price: 500, lv: 38 },
+  { name: 'Thorn club', bars: [0, 1, 0, 0], gems: 0, rare: 0, wood: 4, price: 150, lv: 6 },
+  { name: 'Sap bow', bars: [1, 1, 0, 0], gems: 0, rare: 0, wood: 6, price: 250, lv: 16 },
+  { name: 'Hollow staff', bars: [0, 0, 1, 0], gems: 1, rare: 0, wood: 8, price: 340, lv: 26 },
 ]
 /** Goods from this one on need the forester's wood. */
 export const WOOD_WARES = 6
@@ -173,8 +173,12 @@ export const SHOWS_AT = { dug: 20, smelted: 5, gems: 5, money: 500, gearSold: 5,
 export const AUTO_COST = 50
 /** Ore for one ingot: more than the drill digs by itself in that time, so clicking the drill pays. */
 export const BAR_ORE = 25
-export const SMELT_SEC = 8
-export const CRAFT_SEC = 6
+/** Balance (every building at the same speed, in or out of focus): the drill digs 1 gold ore a second; an ingot takes
+ *  BAR_ORE of it in SMELT_SEC, so the forge eats exactly what the drill digs. The forge's ingot every 25 s is split
+ *  between the jeweler (1 ingot a ring, CRAFT_SEC) and the weaponsmith (GEAR_SEC for each ingot in a piece), about half
+ *  each. Focus one and it runs ten times faster: a surplus of its output, or a draw on what was stored. */
+export const SMELT_SEC = 25
+export const CRAFT_SEC = 50
 /** Bars of every metal for a forge that works by itself. That many only fit on a full-size rack. */
 export const SMELT_AUTO_BARS = 11
 /** The worm: price, crawling speed, and seconds to work a gem loose. */
@@ -186,7 +190,8 @@ export const CUSTOMER_EVERY: [number, number] = [4, 9]
 export const LOOKS = 5
 /** The robot's trip for an order's ingots, then the making itself (seconds). */
 export const FETCH_SEC = 9
-export const GEAR_SEC = 12
+/** Seconds of making for each ingot in a piece. */
+export const GEAR_SEC = 45
 export const MAX_GOODS = 3
 /** Spots along the street (world x). */
 export const SPOT = { forge: 214, jeweler: 246, queue: { jeweler: [322, 341, 360], armory: [518, 537, 556], farm: [-458, -477, -496], butcher: [-684, -703, -722] }, edge: 690, west: -850 }
@@ -209,7 +214,7 @@ export const newMine = (): Mine => ({
   job: null, goods: [], own: GEAR.map(() => 0),
   up: { motor: 0, bit: 0, scanner: 0, sensor: 0, heat: 0, moulds: 0, rack: 0, cut: 0, hands: 0, counter: 0, anvil: 0, temper: 0, stand: 0, saw: 0, roots: 0, shed: 0, soil: 0, seed: 0, silo: 0, pen: 0, blade: 0, cold: 0 },
 })
-export const perSec = (m: Mine) => (ORE_PER_SEC + m.up.motor) * METALS[m.vein].rate * pace(m, 'drill')
+export const perSec = (m: Mine) => ORE_PER_SEC * 1.15 ** m.up.motor * METALS[m.vein].rate * pace(m, 'drill')
 export const perTap = (m: Mine) => ORE_PER_TAP + m.up.bit
 /** Gems turn up this many times faster. */
 export const gemSpeed = (m: Mine) => (1 + 0.15 * m.up.scanner) * (1 + fx(m, 'drill', 'gems'))
@@ -221,7 +226,9 @@ export const maxBars = (m: Mine) => MAX_BARS + 2 * m.up.rack
 export const craftSec = (m: Mine) => CRAFT_SEC * 0.87 ** m.up.hands / pace(m, 'jeweler')
 export const ringPrice = (m: Mine, k = m.ring) => Math.round(RINGS[k].price * (1 + 0.2 * m.up.cut) * (1 + fx(m, 'jeweler', 'price')))
 export const maxRings = (m: Mine) => MAX_RINGS + 2 * m.up.counter
-export const gearSec = (m: Mine) => GEAR_SEC * 0.87 ** m.up.anvil
+/** Ingots in a piece of work (the one in work, else the goods picked). */
+const pieceBars = (j: Job | null) => (j ? (j.keep ? GEAR : WARES)[j.gear] : null)?.bars.reduce((a, n) => a + n, 0)
+export const gearSec = (m: Mine, j: Job | null = m.job) => GEAR_SEC * (pieceBars(j) ?? WARES[m.ware].bars.reduce((a, n) => a + n, 0)) * 0.87 ** m.up.anvil
 /** Real seconds for a whole piece: the fetch at full speed, the making slower out of focus. */
 export const pieceSec = (m: Mine) => FETCH_SEC + gearSec(m) / pace(m, 'armory')
 export const warePrice = (m: Mine, k = m.ware) => Math.round(WARES[k].price * (1 + 0.1 * m.up.temper) * (1 + fx(m, 'armory', 'price')))
@@ -409,7 +416,7 @@ function work(m: Mine, dt: number, rnd: () => number, ev: Event[]) {
     const { gear, keep } = m.job
     m.job = null
     m.st.gear++
-    gain(m, 'armory', FETCH_SEC + GEAR_SEC + (keep ? 40 : WARES[gear].price / 20), ev)
+    gain(m, 'armory', FETCH_SEC + GEAR_SEC * (pieceBars({ gear, keep, t: 0 }) ?? 2) + (keep ? 40 : WARES[gear].price / 20), ev)
     if (keep) m.own[gear]++; else { m.goods.push(gear); if (m.goods.length < maxGoods(m) && roll(fx(m, 'armory', 'double'), rnd)) m.goods.push(gear) }
     if (m.wait !== null) { m.job = { gear: m.wait, keep: true, t: 0 }; m.wait = null }
     ev.push({ type: 'gear', gear, keep })
