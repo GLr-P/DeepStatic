@@ -229,20 +229,17 @@ export function buildAtlas() {
       for (let x = x0 + 1; x < x1 - 1; x++) q.px(x, y, 1, 1, [92, 78, 112], (x + (Math.floor(y / 3) % 2) * 2) % 4 === 0 || y % 3 === 0 ? 0.68 : (0.95 + r() * 0.1) * (x < x0 + 3 ? 1.2 : 1))
     }
     q.px(10, 19, 68, 2, INK); q.px(11, 19, 66, 1, [176, 168, 180])
-    for (let j = -11; j <= 11; j++) for (let i = -11; i <= 11; i++) {
-      const d = Math.hypot(i, j), a = (Math.atan2(j, i) + Math.PI) / (Math.PI * 2)
-      if (d > 11.4) continue
-      if (d > 10) q.px(44 + i, 44 + j, 1, 1, INK)
-      else if (d > 8.4) q.px(44 + i, 44 + j, 1, 1, [176, 166, 184], i + j < 0 ? 1.2 : 0.8)
-      else if (d < 2 || Math.abs((a * 8) % 1 - 0.5) > 0.44) q.px(44 + i, 44 + j, 1, 1, INK)
-      else q.px(44 + i, 44 + j, 1, 1, GEM_RGB[Math.floor(a * 8) % 4], 0.5 + (1 - d / 9) * 0.25)
+    for (const x of [34, 47]) {
+      q.px(x, 33, 9, 20, INK); q.px(x + 1, 36, 7, 16, [150, 118, 100], 0.9); q.px(x + 4, 36, 1, 16, INK); q.px(x + 1, 44, 7, 1, INK)
+      for (let i = 0; i < 9; i++) q.px(x + i, 33 - Math.round(3 * Math.sin((Math.PI * i) / 8)), 1, 3, INK)
+      q.px(x + 2, 33, 5, 2, [150, 118, 100], 0.9); q.px(x - 1, 53, 11, 2, [176, 166, 184])
     }
     for (const x of [13, 65]) { q.px(x, 54, 11, 14, INK); q.px(x + 1, 58, 9, 10, [150, 118, 100]); q.px(x + 5, 58, 1, 10, INK); for (let j = 0; j < 5; j++) q.px(x + 5 - j, 50 + j, j * 2 + 1, 1, INK) }
-    q.px(52, 14, 3, 7, INK); q.px(38, 14, 3, 7, INK)
+    q.px(50, 14, 3, 7, INK); q.px(36, 14, 3, 7, INK)
     const L = (x0: number, y0: number, x1: number, y1: number, c: RGB) => { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)); for (let i = 0; i <= n; i++) q.glow(Math.round(x0 + ((x1 - x0) * i) / n), Math.round(y0 + ((y1 - y0) * i) / n), 1, 1, c) }
-    for (let j = 0; j < 17; j++) { const w = j < 6 ? 14 + j * 2 : 26 - (j - 5) * 2.2; q.px(Math.round(46 - w / 2), j, Math.round(w), 1, INK) }
+    for (let j = 0; j < 17; j++) { const w = j < 6 ? 14 + j * 2 : 26 - (j - 5) * 2.2; q.px(Math.round(44 - w / 2), j, Math.round(w), 1, INK) }
     const M: RGB = [255, 96, 210]
-    L(40, 1, 52, 1, M); L(40, 1, 35, 6, M); L(52, 1, 57, 6, M); L(35, 6, 57, 6, M); L(35, 6, 46, 16, M); L(57, 6, 46, 16, M); L(43, 6, 46, 15, CYAN); L(49, 6, 46, 15, CYAN); L(43, 6, 46, 1, CYAN); L(49, 6, 46, 1, CYAN)
+    L(38, 1, 50, 1, M); L(38, 1, 33, 6, M); L(50, 1, 55, 6, M); L(33, 6, 55, 6, M); L(33, 6, 44, 16, M); L(55, 6, 44, 16, M); L(41, 6, 44, 15, CYAN); L(47, 6, 44, 15, CYAN); L(41, 6, 44, 1, CYAN); L(47, 6, 44, 1, CYAN)
     g.block(6, -58, 78, 59, [146, 136, 158], 0)
     for (const x of [6, 80]) { g.px(x, -57, 5, 58, INK); g.px(x + 1, -57, 3, 58, [178, 168, 186]); g.px(x + 1, -57, 1, 58, [178, 168, 186], 1.2) }
     g.block(0, -61, 88, 4, [176, 168, 182], 0); for (let x = 2; x < 86; x += 3) { g.px(x, -57, 2, 2, INK); g.px(x, -57, 2, 1, [150, 140, 158]) }
@@ -259,9 +256,13 @@ export function buildAtlas() {
   // Weaponsmith: a fortress whose armour-plated walls lean in as they rise, battlements on top and a keep behind the blade sign.
   add('armory', 104, 112, (q) => {
     const g = q.down(111)
-    g.block(38, -106, 28, 34, [104, 110, 120], 7); for (let x = 38; x < 66; x += 7) { g.px(x, -111, 5, 6, INK); g.px(x + 1, -110, 3, 5, [128, 134, 142]) }
-    g.px(50, -101, 4, 13, INK); g.glow(51, -100, 2, 11, [60, 190, 130]); for (const y of [-85, -78]) g.px(38, y, 28, 1, INK)
-    for (let x = 6; x < 96; x += 8) { g.px(x, -82, 6, 9, INK); g.px(x + 1, -81, 4, 8, [126, 132, 140], 1.1) }
+    for (let y = -90; y <= -74; y++) {
+      const ins = 6 + Math.round(((-74 - y) * 18) / 16), x0 = ins, x1 = 97 - ins + 6
+      g.px(x0, y, x1 - x0 + 1, 1, INK)
+      for (let x = x0 + 1; x < x1; x++) g.px(x, y, 1, 1, [96, 102, 112], (y + 90) % 4 === 0 ? 0.68 : (y + 90) % 4 === 1 ? 1.2 : (x < x0 + 3 ? 1.15 : x > x1 - 4 ? 0.75 : 0.95) * (x % 12 === 0 && (y + 90) % 4 === 2 ? 0.4 : 1))
+    }
+    g.px(24, -91, 57, 2, INK); g.px(25, -91, 55, 1, [150, 156, 166])
+    for (const x of [30, 48, 66]) { g.px(x, -86, 10, 8, INK); for (let j = 0; j < 3; j++) g.px(x + 1, -85 + j * 2, 8, 1, [70, 74, 82], 1.2) }
     for (let y = -74; y <= 0; y++) {
       const ins = Math.round((6 * -y) / 74), x0 = ins, x1 = 103 - ins
       g.px(x0, y, x1 - x0 + 1, 1, INK)
@@ -272,9 +273,9 @@ export function buildAtlas() {
     g.hazard(9, -5, 48, 2); for (const x of [12, 28, 44]) { g.px(x, -14, 9, 5, INK); g.px(x + 1, -13, 7, 3, DARK) }
     g.px(63, -46, 34, 47, INK); g.px(64, -45, 32, 46, [38, 42, 50]); for (let j = 0; j < 46; j += 6) g.px(64, -45 + j, 32, 1, [38, 42, 50], 0.65)
     for (let j = 0; j < 5; j++) g.px(64, -45 + j, 32, 1, [92, 98, 110], j % 2 ? 0.7 : 1.1)
-    for (const x of [38, 68]) g.px(x, -80, 3, 8, INK)
-    g.px(17, -86, 14, 7, INK); g.px(27, -91, 7, 17, INK); for (let j = 0; j < 9; j++) g.px(33, -87 + j, 62 - Math.round(Math.abs(j - 4) * 3.6), 1, INK)
-    neon(g, VIR, 34, -86, 79, -86, 92, -83, 79, -80, 34, -80); neon(g, VIO, 40, -83, 64, -83); neon(g, VIO, 30, -90, 28, -87, 28, -79, 30, -76); neon(g, VIO, 32, -88, 32, -78); neon(g, VIR, 18, -84, 26, -84); neon(g, VIR, 18, -82, 26, -82)
+    for (const x of [38, 68]) g.px(x, -98, 3, 8, INK)
+    g.px(17, -104, 14, 7, INK); g.px(27, -109, 7, 17, INK); for (let j = 0; j < 9; j++) g.px(33, -105 + j, 62 - Math.round(Math.abs(j - 4) * 3.6), 1, INK)
+    neon(g, VIR, 34, -104, 79, -104, 92, -101, 79, -98, 34, -98); neon(g, VIO, 40, -101, 64, -101); neon(g, VIO, 30, -108, 28, -105, 28, -97, 30, -94); neon(g, VIO, 32, -106, 32, -96); neon(g, VIR, 18, -102, 26, -102); neon(g, VIR, 18, -100, 26, -100)
   })
   add('crate', 29, 10, (p) => {
     p.px(0, 0, 29, 10, INK); for (const y of [1, 5]) { p.px(1, y, 27, 3, [112, 104, 100], 0.95); p.px(1, y, 27, 1, [112, 104, 100], 1.35) }
@@ -413,7 +414,7 @@ export function buildAtlas() {
     for (let i = 0; i < 38; i++) { const h = Math.round(2 + 3 * Math.sin((i / 37) * Math.PI) + r() * 1.4); for (let j = 0; j < h; j++) p.px(6 + i, 6 - j, 1, 1, r() > 0.62 ? GOLD : [92, 88, 88], 0.75 + r() * 0.4) }
     p.glow(24, 18, 2, 2, CYAN)
   })
-  add('chute', 34, 26, (p) => { p.line(0, 2, 30, 18, 6, INK); p.line(1, 3, 30, 19, 3, STEEL, 0.8); p.line(1, 3, 30, 19, 1, STEEL, 1.4) })
+  add('chute', 40, 16, (p) => { p.line(0, 2, 33, 8, 6, INK); p.line(1, 3, 33, 9, 3, STEEL, 0.8); p.line(1, 3, 33, 9, 1, STEEL, 1.4) })
   add('block', 20, 15, (p) => { p.block(1, 3, 18, 9, YEL, 0); p.px(4, 6, 12, 3, INK); p.glow(9, 7, 2, 1, CYAN); p.px(8, 0, 4, 4, INK); p.px(7, 11, 6, 4, INK); p.px(8, 11, 2, 3, STEEL, 1.4) })
   // Auger: 16 px repeat, scrolled to look like it turns.
   add('auger', 13, 48, (p) => {
@@ -536,10 +537,8 @@ export function buildAtlas() {
     g.px(8, -28, 27, 29, INK); g.px(9, -27, 25, 28, [44, 46, 46]); for (let j = 0; j < 28; j += 6) g.px(9, -27 + j, 25, 1, [44, 46, 46], 0.65); g.px(8, -28, 27, 2, BARK, 1.2)
     g.px(40, -24, 14, 11, INK); g.px(41, -23, 12, 9, [62, 60, 52]); g.glow(42, -22, 4, 4, [255, 196, 120]); g.glow(48, -22, 4, 4, [255, 196, 120]); g.px(46, -23, 2, 9, INK)
     g.hazard(38, -6, 17, 2)
-    g.px(28, -36, 3, 6, INK)
-    for (const [x, y, w, h] of [[42, 6, 5, 14], [34, 0, 21, 5], [31, 4, 27, 6], [36, 9, 17, 4]]) g.px(x - 15, y - 56, w, h, INK)
-    neon(g, WOODY, 29, -38, 29, -48); neon(g, WOODY, 29, -43, 24, -47); neon(g, WOODY, 29, -45, 35, -49)
-    neon(g, SAP, 24, -46, 18, -48, 19, -53, 26, -55, 33, -55, 40, -53, 41, -48, 35, -46); neon(g, SAP, 24, -51, 27, -51); neon(g, SAP, 32, -52, 35, -52)
+    for (const [ay, by, hw] of [[-62, -54, 7], [-57, -48, 10], [-52, -42, 13]]) neon(g, SAP, 30 - hw, by, 30, ay, 30 + hw, by, 30 - hw, by)
+    neon(g, WOODY, 30, -41, 30, -36); neon(g, WOODY, 27, -36, 33, -36)
   })
   // Farm: a glass hoop house rising straight from a stone kneewall, a stone porch for the stand, the domed silo and a windmill on the ridge.
   add('farm', 92, 106, (q) => {
@@ -549,15 +548,18 @@ export function buildAtlas() {
     for (let j = 0; j < 9; j++) { const w = Math.round(19 * Math.sqrt(1 - ((8 - j) / 9) ** 2)); g.px(81 - (w >> 1), -101 + j, w + 1, 1, INK); if (j) g.px(82 - (w >> 1), -101 + j, w - 1, 1, CONC, 1.25 - j * 0.04) }
     g.glow(81, -102, 1, 1, BLU)
     g.px(75, -53, 13, 16, INK); g.px(76, -52, 11, 14, [40, 44, 58])
-    g.px(34, -98, 3, 36, INK); g.px(35, -98, 1, 36, STEEL, 1.15); g.px(32, -101, 7, 5, INK); g.px(33, -100, 5, 3, DARK)
+    g.px(34, -98, 3, 27, INK); g.px(35, -98, 1, 27, STEEL, 1.15); g.px(32, -101, 7, 5, INK); g.px(33, -100, 5, 3, DARK)
+    const eave = -40, roofAt = (x: number) => { const d = Math.abs(x - 35); return d > 23 ? eave - ((36 - d) * 20) / 13 : -72 + (d * 12) / 23 }
     for (let x = 0; x <= 70; x++) {
-      const h = 64 * Math.sqrt(Math.max(0, 1 - ((x - 35) / 35.5) ** 2)), top = -Math.round(h)
-      if (top > -11) continue
-      g.px(x, top, 1, 1, INK)
-      for (let y = top + 1; y < -10; y++) g.px(x, y, 1, 1, x % 8 === 3 || (y + 11) % 12 === 0 ? STEEL : [56, 76, 98], x % 8 === 3 || (y + 11) % 12 === 0 ? 0.9 : 0.74 + (-y) * 0.004)
+      const top = Math.round(roofAt(x))
+      for (let y = eave + 1; y <= 0; y++) g.px(x, y, 1, 1, x === 0 || x === 70 ? INK : [118, 66, 60], (x % 4 === 0 ? 0.62 : 0.95 + (x % 4 === 1 ? 0.12 : 0)) * (x > 66 ? 0.75 : 1))
+      g.px(x, top - 1, 1, 1, INK)
+      for (let y = top; y <= eave; y++) g.px(x, y, 1, 1, [70, 62, 70], (y % 3 === 0 ? 0.7 : 1) * (x < 35 ? 1.12 : 0.85))
+      g.px(x, eave + 1, 1, 1, [200, 196, 188], 0.9)
     }
-    for (const [x, c] of [[40, 2], [48, 0], [56, 2], [62, 0]] as const) { g.px(x, -18, 1, 7, [92, 122, 96]); g.px(x - 1, -20, 3, 3, GEM_RGB[c], 0.6) }
-    g.block(0, -10, 71, 11, [124, 120, 114], 5)
+    g.px(29, -67, 13, 12, INK); g.px(30, -66, 11, 10, [70, 52, 40]); g.glow(31, -65, 9, 8, [180, 120, 60]); g.line(30, -66, 40, -57, 1, [200, 196, 188], 0.9); g.line(40, -66, 30, -57, 1, [200, 196, 188], 0.9)
+    g.px(39, -30, 29, 31, INK); g.px(40, -29, 27, 29, [96, 54, 50]); g.px(53, -29, 1, 29, INK)
+    for (const x0 of [40, 54]) { g.line(x0, -29, x0 + 12, -1, 1, [200, 196, 188], 0.85); g.line(x0 + 12, -29, x0, -1, 1, [200, 196, 188], 0.85); g.px(x0, -29, 13, 1, [200, 196, 188], 0.85); g.px(x0, -1, 13, 1, [200, 196, 188], 0.85) }
     g.block(1, -30, 36, 3, [124, 120, 114], 0); for (const x of [1, 34]) g.block(x, -28, 3, 14, [124, 120, 114], 0)
     g.px(5, -27, 27, 14, INK); g.px(6, -26, 25, 13, [48, 50, 64]); g.glow(6, -27, 25, 1, [200, 214, 255])
     g.block(3, -14, 31, 15, [116, 116, 126], 0); g.px(3, -16, 31, 3, INK); g.px(4, -16, 29, 2, [168, 160, 156]); g.hazard(5, -4, 27, 2)
