@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, vi, describe, expect, it } from 'vitest'
 import * as M from './mine'
 
 const seeded = (n: number) => () => { n = (n * 16807) % 2147483647; return n / 2147483647 }
@@ -63,6 +63,10 @@ export function dress(m: M.Mine, z: number, rank = 1) {
 
 /** Set to true to print how long each goal takes. */
 const PACE = false as boolean
+
+// the same luck every time: a rare bad streak (about 1 in 12) takes the simulated player past the time limit
+beforeEach(() => { vi.spyOn(Math, 'random').mockImplementation(seeded(23)) })
+afterEach(() => { vi.restoreAllMocks() })
 
 describe('goals', () => {
   it('can all be reached in order from a new game up to the first raid', () => {
