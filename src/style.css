@@ -273,7 +273,7 @@ button:focus-visible { outline: 2px solid #6eecff; outline-offset: 2px; }
 #f-gauge[hidden], #f-baits[hidden] { display: none; }
 #f-say { text-align: center; color: #c3c5cc; } .good #f-say { color: #8dee98; } .hot #f-say, .run #f-say { color: #ff8d7d; }
 #f-gauge .r-bar { background: #14161d; } #f-gauge .r-bar i { background: #7fa6b8; } #f-gauge.good .r-bar i { background: #5cd67a; } #f-gauge.hot .r-bar i { background: #e8434f; }
-#f-gauge u { position: absolute; left: 50%; width: 38%; top: 0; bottom: 0; border: solid #8dee98; border-width: 0 2px; }
+#f-gauge u { position: absolute; left: 60%; width: 28%; top: 0; bottom: 0; border: solid #8dee98; border-width: 0 2px; }
 .f-way { position: relative; height: 6px; margin: 2px 8px 0; background: #14161d; border: 2px solid #000; box-sizing: content-box; } .f-way i { position: absolute; top: -4px; width: 6px; height: 14px; margin-left: -3px; background: #7fdcf0; border: 2px solid #000; box-sizing: border-box; }
 #f-baits { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; width: 100%; }
 #f-baits .up { display: block; text-align: center; min-width: 0; border-image-source: var(--slab); } #f-baits .up:disabled { border-image-source: var(--slab-off); } #f-baits .up[aria-pressed=true] { border-image-source: var(--slab-green); }

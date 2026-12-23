@@ -194,8 +194,8 @@ export const ORE_PER_SEC = 1
 /** Ore for each click on the drill. */
 export const ORE_PER_TAP = 5
 /** Chance that a dug ore comes with a piece of static ore. */
-export const STATIC_CHANCE = 0.01
-export const STATIC_PRICE = 20
+export const STATIC_CHANCE = 0.003
+export const STATIC_PRICE = 60
 /** Ore sells in lots of this size, for each metal's `lot` price. */
 export const ORE_LOT = 10
 /** Ingots' worth of ore that selling leaves for the forge. */
@@ -279,7 +279,7 @@ export function openVeins(m: Mine) { while (m.veins < METALS.length && veinOpen(
 export const perTap = (m: Mine) => Math.round((ORE_PER_TAP + m.up.bit) * (1 + mod(m, 'tap')))
 /** Gems turn up this many times faster. */
 export const gemSpeed = (m: Mine) => (1 + 0.15 * m.up.scanner) * (1 + fx(m, 'drill', 'gems') + mod(m, 'gems'))
-export const staticChance = (m: Mine) => (STATIC_CHANCE + 0.005 * m.up.sensor) * (1 + fx(m, 'drill', 'static') + mod(m, 'static'))
+export const staticChance = (m: Mine) => (STATIC_CHANCE + 0.0015 * m.up.sensor) * (1 + fx(m, 'drill', 'static') + mod(m, 'static'))
 export const barOre = (m: Mine) => BAR_ORE - 2 * m.up.moulds
 /** Seconds for one bar: of the metal in the furnace, or the one chosen next. */
 export const smeltSec = (m: Mine) => SMELT_SEC * METALS[m.smelt < 0 ? m.melt : m.hot].smelt * 0.87 ** m.up.heat * ((m.smelt < 0 ? m.fuelOn && m.wood > 0 : m.fueled) ? FUEL : 1) / pace(m, 'forge')
@@ -416,10 +416,10 @@ function placeGem(m: Mine, rnd: () => number, solid: Solid): Gem | null {
 
 /** Advance the game. Returns what happened, for effects. */
 /** Add ore, and now and then static ore with it. Returns how many pieces of static ore came up. */
-function dig(m: Mine, ore: number, rnd: () => number, ev?: Event[]): number {
+function dig(m: Mine, ore: number, rnd: () => number, ev?: Event[], rolls = ore): number {
   gain(m, 'drill', ore * chances(m).reduce((a, p, k) => a + p / METALS[k].rate, 0), ev)
   seek(m, 'drill', ore, rnd, ev)
-  const due = ore * staticChance(m), n = Math.floor(due) + (rnd() < due % 1 ? 1 : 0)
+  const due = rolls * staticChance(m), n = Math.floor(due) + (rnd() < due % 1 ? 1 : 0)
   m.st.dug += ore
   m.rare += n; m.rareFound += n
   if (m.veins === 1) { m.vein = 0; m.ore[0] += ore; return n }
@@ -659,7 +659,7 @@ export function makeRing(m: Mine): boolean {
 export function tapDrill(m: Mine, rnd: () => number = Math.random) {
   const ore = perTap(m)
   m.st.taps++
-  return { ore, rare: dig(m, ore, rnd) }
+  return { ore, rare: dig(m, ore, rnd, undefined, 1) } // one roll a tap, however much ore it brings
 }
 
 export function smeltNext(m: Mine, k: number): boolean {

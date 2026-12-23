@@ -177,7 +177,7 @@ const STATS: Record<Shown, () => [string, string][]> = {
 const VALUE: Record<M.UpgradeId, [string, (q: M.Mine) => string]> = {
   motor: ['ore/s', (q) => (M.perSec(q) < 10 ? M.perSec(q).toFixed(2) : fmt(M.perSec(q)))], bit: ['ore per click', (q) => fmt(M.perTap(q))],
   scanner: ['per gem', (q) => sec((M.GEM_EVERY[0] + M.GEM_EVERY[1]) / 2 / M.gemSpeed(q))],
-  sensor: ['static ore', (q) => `${+(M.staticChance(q) * 100).toFixed(1)}%`],
+  sensor: ['static ore', (q) => `${+(M.staticChance(q) * 100).toFixed(2)}%`],
   heat: ['per ingot', (q) => sec(M.smeltSec(q))], moulds: ['ore per ingot', (q) => `${M.barOre(q)}`], rack: ['ingots stored', (q) => `${M.maxBars(q)}`],
   cut: ['per ring', (q) => `$${fmt(M.ringPrice(q))}`], hands: ['per ring', (q) => sec(M.craftSec(q))], counter: ['rings on show', (q) => `${M.maxRings(q)}`],
   anvil: ['per piece', (q) => sec(M.pieceSec(q))], temper: ['prices', (q) => `+${q.up.temper * 10}%`], stand: ['pieces for sale', (q) => `${M.maxGoods(q)}`],

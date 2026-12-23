@@ -12,9 +12,9 @@ export interface Meal { hp?: number; atk?: number; def?: number; ward?: [Ward, n
 export interface FishDef { name: string; lv: number; often: number; pull: number; kg: [number, number]; price: number; meal: Meal; old?: Mods }
 /** Never renumber: saves hold the numbers. The old ones (with `old`) are there once each. */
 export const FISH: FishDef[] = [
-  { name: 'Mudfin', lv: 1, often: 10, pull: 0.5, kg: [0.4, 2], price: 30, meal: { hp: 0.08 } },
-  { name: 'Lantern eel', lv: 1, often: 5, pull: 0.75, kg: [0.6, 3], price: 55, meal: { atk: 0.06 } },
-  { name: 'Slate carp', lv: 5, often: 7, pull: 0.8, kg: [2, 9], price: 80, meal: { def: 0.12 } },
+  { name: 'Mudfin', lv: 1, often: 10, pull: 0.75, kg: [0.4, 2], price: 30, meal: { hp: 0.08 } },
+  { name: 'Lantern eel', lv: 1, often: 5, pull: 0.92, kg: [0.6, 3], price: 55, meal: { atk: 0.06 } },
+  { name: 'Slate carp', lv: 5, often: 7, pull: 0.9, kg: [2, 9], price: 80, meal: { def: 0.12 } },
   { name: 'Rotgill', lv: 10, often: 5, pull: 0.95, kg: [1, 6], price: 130, meal: { hp: 0.06, ward: ['rot', 12] } },
   { name: 'Copper pike', lv: 16, often: 5, pull: 1.1, kg: [2, 12], price: 200, meal: { atk: 0.05, ward: ['shock', 16] } },
   { name: 'Cinder ray', lv: 23, often: 4, pull: 1.2, kg: [4, 22], price: 320, meal: { def: 0.06, ward: ['heat', 20] } },
@@ -23,8 +23,8 @@ export const FISH: FishDef[] = [
   { name: 'Needle gar', lv: 47, often: 3, pull: 1.6, kg: [5, 30], price: 1100, meal: { atk: 0.1, fx: { crit: 0.08 } } },
   { name: 'Static koi', lv: 58, often: 2, pull: 1.75, kg: [2, 14], price: 1800, meal: { atk: 0.12, hp: 0.12, fx: { haste: 0.08 } } },
   { name: 'Old Grumble', lv: 15, often: 0, pull: 1.35, kg: [60, 60], price: 0, meal: {}, old: { hpp: 0.05 } },
-  { name: 'The Moth Fish', lv: 35, often: 0, pull: 1.7, kg: [90, 90], price: 0, meal: {}, old: { crush: 0.06 } },
-  { name: 'The Long One', lv: 60, often: 0, pull: 2.1, kg: [400, 400], price: 0, meal: {}, old: { crush: 0.06, sturdy: 0.05, luck: 0.15 } },
+  { name: 'The Moth Fish', lv: 35, often: 0, pull: 1.5, kg: [90, 90], price: 0, meal: {}, old: { crush: 0.06 } },
+  { name: 'The Long One', lv: 60, often: 0, pull: 1.75, kg: [400, 400], price: 0, meal: {}, old: { crush: 0.06, sturdy: 0.05, luck: 0.15 } },
 ]
 export const isOld = (k: number) => !!FISH[k].old
 export interface Bait { name: string; text: string }
@@ -36,9 +36,9 @@ export const baitHeld = (m: Mine, k: number) => (k === 1 ? m.crops[0] : k === 2 
 export interface Rod { name: string; line: number; cost: Price }
 export const RODS: Rod[] = [
   { name: 'Stick and string', line: 1, cost: {} },
-  { name: 'Ash rod', line: 1.3, cost: { cash: 1200, wood: 25 } },
-  { name: 'Steel rod', line: 1.7, cost: { cash: 9000, bars: 25, wood: 30 } },
-  { name: 'Static rod', line: 2.2, cost: { cash: 50000, rare: 40, cores: 3 } },
+  { name: 'Ash rod', line: 1.25, cost: { cash: 1200, wood: 25 } },
+  { name: 'Steel rod', line: 1.55, cost: { cash: 9000, bars: 25, wood: 30 } },
+  { name: 'Static rod', line: 1.9, cost: { cash: 50000, rare: 40, cores: 3 } },
 ]
 export interface FishState { xp: number; held: number[]; best: number[]; bait: number; rod: number; meal: number; caught: number; chests: number }
 export const newFish = (): FishState => ({ xp: 0, held: FISH.map(() => 0), best: FISH.map(() => 0), bait: 0, rod: 0, meal: -1, caught: 0, chests: 0 })
@@ -83,11 +83,11 @@ export function buyRod(m: Mine): boolean {
 }
 
 // ---------------------------------------------------------------- one cast
-export const HOOK_SEC = 1.1
+export const HOOK_SEC = 0.7
 /** Hooked this fast, the fish starts closer. */
-export const QUICK_SEC = 0.4
+export const QUICK_SEC = 0.3
 /** Between these the line is tight enough to reel fast. */
-export const TIGHT: [number, number] = [0.5, 0.88]
+export const TIGHT: [number, number] = [0.6, 0.88]
 const CHEST = [0.05, 0.05, 0.05, 0.16]
 const OLD_CHANCE = 0.14
 /** kind -1 is a chest. dist: 0 is at the jetty, 1 is gone. */
@@ -141,14 +141,14 @@ export function stepCast(m: Mine, c: Cast, dt: number, rnd: () => number = Math.
   if (c.phase === 'bite') { if (c.t > HOOK_SEC) ev.push(lose(c, 'Too slow. It took the bait and left.')); return ev }
   const line = RODS[m.fish.rod].line, pullK = might(c), run = c.surge > 0, tight = c.tension >= TIGHT[0] && c.tension <= TIGHT[1]
   if (run) c.surge -= dt
-  else if (c.kind >= 0 && (c.next -= dt) <= 0) { c.surge = 0.7 + rnd() * 0.7; c.next = 1.6 + rnd() * 2; ev.push('surge') }
+  else if (c.kind >= 0 && (c.next -= dt) <= 0) { c.surge = 0.6 + rnd() * 0.8; c.next = 1.15 + rnd() * 1.9; ev.push('surge') }
   c.tire = Math.max(0.55, c.tire - dt * 0.018)
   if (c.hold) {
     c.tension += (dt * (0.42 + pullK * (run ? 1.25 : 0.1))) / line
-    c.dist -= dt * 0.085 * (tight ? 1.8 : 1) * (run ? 0.2 : 1)
+    c.dist -= dt * 0.08 * (tight ? 1.8 : 1) * (run ? 0.2 : 1)
   } else {
     c.tension = Math.max(0, c.tension - dt * (run ? 0.45 : 0.85))
-    c.dist += dt * (run ? 0.13 * pullK : 0.025)
+    c.dist += dt * (run ? 0.14 * pullK : 0.04)
   }
   if (c.tension >= 1) ev.push(lose(c, 'The line snapped. Let go when it runs.'))
   else if (c.dist >= 1) ev.push(lose(c, 'It got too far away. Keep the line tight.'))
