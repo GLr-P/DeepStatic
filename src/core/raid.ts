@@ -3,6 +3,7 @@
 import type { Mine } from './mine'
 import { dropItem, type Item, LEGENDARY, mods, type Mods, newItem, stow, takeBars } from './loot'
 import type { FxId } from './tree'
+import { eatMeal, readied } from './fish'
 import { ATTRS, hero, HEALTH_SHARE, WARD_NAME, statLevel, type Attr, type Stat, type Style, type Ward } from './hero'
 import { CLASS_FX, LEGEND_BASE, LEGEND_DROP, LEGENDS, TROPHY_DROP } from './legends'
 import { level, MAX_LEVEL, XP_AT } from './skills'
@@ -262,7 +263,8 @@ export const descentOpen = (m: Mine) => m.dug.beacon
 export function startRaid(m: Mine, zone = FIRST, rank = 1): Run | null {
   const endless = zone < 0
   if (!canRaid(m) || !(endless ? descentOpen(m) : zoneOpen(m, zone) && rankOpen(m, zone, rank))) return null
-  const h = hero(m), mix: Mods = { ...mods(m) }
+  const h = readied(m), mix: Mods = { ...mods(m) }
+  for (const [f, n] of Object.entries(eatMeal(m)) as [FxId, number][]) mix[f] = (mix[f] ?? 0) + n
   for (const [f, n] of Object.entries(CLASS_FX[h.title] ?? {}) as [FxId, number][]) mix[f] = (mix[f] ?? 0) + n
   if (mix['l-heart']) mix.crush = (mix.crush ?? 0) + Math.floor(level(m, 'forester') / 3) / 100
   if (mix['l-eye']) mix.sentry = 1

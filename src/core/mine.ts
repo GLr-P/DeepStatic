@@ -19,6 +19,8 @@ import { loadTree } from './tree'
 export * from './tree'
 import { canPay, HOUSES, loadRooms, newRooms, ROOM, roomOffered, ROOMS, type RoomState, workRooms } from './rooms'
 export * from './rooms'
+export * from './fish'
+import { type FishState, loadFish, newFish } from './fish'
 export * from './legends'
 export * from './quests'
 import { moveQuests, skipQuests, STOKE_GOAL } from './quests'
@@ -134,6 +136,7 @@ export interface Customer { id: number; x: number; look: number; shop: Shop; ite
 export const COUNTS = ['time', 'taps', 'stokes', 'dug', 'smelted', 'rings', 'gear', 'gearSold', 'earned', 'wood', 'crops', 'cropsSold', 'beasts', 'meat', 'meatSold'] as const
 export type Count = (typeof COUNTS)[number]
 export interface Mine extends Land, RoomState {
+  fish: FishState
   st: Record<Count, number>
   /** Buildings that have shown up, so they can be built. */
   seen: Record<Building, boolean>
@@ -261,7 +264,7 @@ export const newMine = (): Mine => ({
   perks: Object.fromEntries(PLACES.map((p) => [p, PERKS[p].map(() => -1)])) as Record<Place, number[]>, finds: FINDS.map(() => 0), ring: 0, making: 0, ware: 0, wareOn: true, wait: null, worm: null,
   rings: [], smelt: -1, craft: -1,
   runner: { x: SPOT.forge, metal: 0, leg: 'load' }, customers: [], next: { jeweler: 3, armory: 3, farm: 3, butcher: 3 },
-  quest: 0, paid: [], heat: { forge: 0, jeweler: 0, armory: 0 }, job: null, goods: [], own: GEAR.map(() => 0), bag: [], nextItem: 1, scrap: 0, tree: [], ...newRooms(), ...newHero(), raid: newRaidSave(),
+  quest: 0, paid: [], heat: { forge: 0, jeweler: 0, armory: 0 }, job: null, goods: [], own: GEAR.map(() => 0), bag: [], nextItem: 1, scrap: 0, tree: [], ...newRooms(), fish: newFish(), ...newHero(), raid: newRaidSave(),
   up: { motor: 0, bit: 0, scanner: 0, sensor: 0, heat: 0, moulds: 0, rack: 0, cut: 0, hands: 0, counter: 0, anvil: 0, temper: 0, stand: 0, saw: 0, roots: 0, shed: 0, soil: 0, seed: 0, silo: 0, pen: 0, blade: 0, cold: 0 },
 })
 /** The chance of each metal in a piece of ore. Every metal the Mining level has reached turns up. */
@@ -353,6 +356,7 @@ export function loadMine(raw: unknown): Mine {
   }
   m.goods = (Array.isArray(r.goods) ? r.goods.slice(0, maxGoods(m)) : []).map((k) => Math.floor(num(k)) % WARES.length)
   m.own = GEAR.map((_, i) => Math.floor(num(Array.isArray(r.own) ? r.own[i] : 0)))
+  loadFish(m, r.fish)
   loadBag(m, r)
   loadHero(m, r)
   loadTree(m, r.tree)

@@ -253,6 +253,7 @@ export function reroll(m: Mine, id: number, rnd: () => number = Math.random): bo
 }
 
 // ------------------------------------------------------------------ what worn quirks and the skill tree add up to
+import { FISH } from './fish'
 export type Mods = Partial<Record<FxId, number>>
 const totals = new WeakMap<Mine, Mods>()
 /** Call after anything that changes what is worn or its quirks, or the skill tree. */
@@ -269,6 +270,7 @@ export function mods(m: Mine): Mods {
     for (const id of m.done) add(projectOf(id)!.fx)
     for (const h of HOUSES.slice(0, m.houses)) add(h.fx)
     for (const q of perkMods(m)) add(q)
+    FISH.forEach((f, k) => { if (f.old && m.fish.best[k]) add(f.old) })
     totals.set(m, t)
   }
   return t

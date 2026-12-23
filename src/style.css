@@ -258,6 +258,30 @@ button:focus-visible { outline: 2px solid #6eecff; outline-offset: 2px; }
 .raiding #dock { bottom: calc(var(--safe-b) + 136px); }
 #r-side { position: absolute; right: calc(var(--safe-r) + 12px); bottom: calc(var(--safe-b) + 104px); display: flex; flex-direction: column; gap: 6px; width: 150px; }
 #r-side .up { border-image-source: var(--slab); }
+/* fishing: the scene is the button; the line's gauge, the baits and the catch sit at the bottom */
+.fishing #top, .fishing #nav, .fishing #zoom, .fishing #panel, .fishing #cards, .fishing #hint, .fishing #goal, .fishing #arrow, .fishing .open { display: none !important; }
+#f-top { position: absolute; left: calc(var(--safe-l) + 12px); top: calc(var(--safe-t) + 12px); width: 190px; flex-direction: column; align-items: stretch; gap: 0; padding: 2px 6px 4px; }
+#f-top .r-head b { color: #7fdcf0; } #f-top .xpbar { width: auto; }
+#f-side { position: absolute; right: calc(var(--safe-r) + 12px); top: calc(var(--safe-t) + 12px); display: flex; gap: 6px; }
+#f-side .up { display: block; border-image-source: var(--slab); min-height: 44px; padding: 0 8px; }
+#f-low { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 16px); transform: translateX(-50%); width: min(560px, calc(100% - 16px)); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+#f-low button { pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+#f-out { gap: 12px; padding: 4px 10px; max-width: 100%; } #f-out:empty { display: none; }
+.fishing #dock { bottom: auto; top: calc(var(--safe-t) + 110px); }
+#f-out img { width: 72px; height: auto; flex: none; image-rendering: pixelated; } #f-out b { color: #ffd772; } #f-out small { display: block; color: #c3c5cc; white-space: normal; }
+#f-gauge { width: min(380px, 100%); flex-direction: column; align-items: stretch; gap: 4px; padding: 2px 8px 8px; }
+#f-gauge[hidden], #f-baits[hidden] { display: none; }
+#f-say { text-align: center; color: #c3c5cc; } .good #f-say { color: #8dee98; } .hot #f-say, .run #f-say { color: #ff8d7d; }
+#f-gauge .r-bar { background: #14161d; } #f-gauge .r-bar i { background: #7fa6b8; } #f-gauge.good .r-bar i { background: #5cd67a; } #f-gauge.hot .r-bar i { background: #e8434f; }
+#f-gauge u { position: absolute; left: 50%; width: 38%; top: 0; bottom: 0; border: solid #8dee98; border-width: 0 2px; }
+.f-way { position: relative; height: 6px; margin: 2px 8px 0; background: #14161d; border: 2px solid #000; box-sizing: content-box; } .f-way i { position: absolute; top: -4px; width: 6px; height: 14px; margin-left: -3px; background: #7fdcf0; border: 2px solid #000; box-sizing: border-box; }
+#f-baits { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; width: 100%; }
+#f-baits .up { display: block; text-align: center; min-width: 0; border-image-source: var(--slab); } #f-baits .up:disabled { border-image-source: var(--slab-off); } #f-baits .up[aria-pressed=true] { border-image-source: var(--slab-green); }
+#f-baits i { font-style: normal; color: #ffd772; } #f-baits small { display: block; white-space: normal; }
+#f-go { width: min(300px, 100%); } #f-go.bite { border-image-source: var(--slab-white); color: #17130a; } #f-go.bite b { text-shadow: none; }
+.fishrow { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; } .fishrow img { width: 52px; height: auto; image-rendering: pixelated; flex: none; } .fishrow div { flex: 1; min-width: 0; } .fishrow small { display: block; color: #c3c5cc; white-space: normal; } .fishrow b i { font-style: normal; color: #ffd772; }
+.fishrow .up { display: block; flex: none; min-height: 44px; } .fishrow .up[aria-pressed=true] { border-image-source: var(--slab-gold); color: #17130a; } .fishrow.unseen img { filter: brightness(0) opacity(0.6); } .fishrow.unseen b { color: var(--dim); }
+@media (max-width: 720px) { #f-baits { grid-template-columns: 1fr 1fr; } #f-top { width: 150px; } }
 #r-acts { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 16px); transform: translateX(-50%); display: flex; gap: 10px; align-items: stretch; }
 .r-act { position: relative; width: 150px; min-height: 72px; padding: 2px 4px; display: flex; flex-direction: column; justify-content: center; text-align: center; overflow: hidden; border: 8px solid #000; border-image: var(--slab-off) 16 fill / 8px / 0 round; }
 .r-act b, .r-act small { position: relative; }

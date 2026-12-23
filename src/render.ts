@@ -28,7 +28,7 @@ export const MARK = { drill: { x: -84, y: -20, bx: -50, by: -27 }, ...Object.fro
 export const WORK_AT: Record<M.Hot, { x: number; y: number; w: number; h: number; hot: [number, number] }> = {
   forge: { x: PLACE.forge.x + 34, y: 0, w: 48, h: 36, hot: [43, -10] }, jeweler: { x: PLACE.jeweler.x + 28, y: 0, w: 56, h: 38, hot: [67, -18] }, armory: { x: PLACE.armory.x + 58, y: 0, w: 44, h: 46, hot: [87, -18] },
 }
-export const ROOM_AT: Record<M.Room, { x: number; y: number; w: number; h: number }> = { crew: { x: -204, y: 152, w: 124, h: 56 }, lab: { x: 12, y: 250, w: 130, h: 64 }, trade: { x: -212, y: 346, w: 132, h: 62 }, beacon: { x: 764, y: 1, w: 72, h: 150 }, town: { x: -526, y: 748, w: 440, h: 100 } }
+export const ROOM_AT: Record<M.Room, { x: number; y: number; w: number; h: number }> = { pool: { x: 62, y: 152, w: 150, h: 72 }, crew: { x: -204, y: 152, w: 124, h: 56 }, lab: { x: 12, y: 250, w: 130, h: 64 }, trade: { x: -212, y: 346, w: 132, h: 62 }, beacon: { x: 764, y: 1, w: 72, h: 150 }, town: { x: -526, y: 748, w: 440, h: 100 } }
 /** The cave town: left edge and width of the square and each house, from the lift outward. */
 const HOUSE_AT: [string, number][] = [['house0', -206], ['house1', -246], ['house2', -316], ['house3', -384], ['house4', -424], ['house5', -524]]
 const SQUARE = -146
@@ -234,7 +234,7 @@ export class Renderer {
   }
   /** True when there is only rock within a gem's reach of this spot. */
   solid = (x: number, y: number) => {
-    for (const q of [ROOM_AT.crew, ROOM_AT.lab, ROOM_AT.trade]) if (x > q.x - 20 && x < q.x + q.w + 20 && y > q.y - q.h - 20 && y < q.y + 20) return false
+    for (const q of [ROOM_AT.pool, ROOM_AT.crew, ROOM_AT.lab, ROOM_AT.trade]) if (x > q.x - 20 && x < q.x + q.w + 20 && y > q.y - q.h - 20 && y < q.y + 20) return false
     if (x > -100 && x < -20 && y < 360) return false // the lift and the tunnel to the lab
     const { w, h } = S.TERRAIN, r = 18
     for (let j = -r; j <= r; j += 3) for (let i = -r; i <= r; i += 3) {
@@ -333,7 +333,7 @@ export class Renderer {
   nextStop() {
     const left = WEST.filter((q) => this.built[q[0]])
     const stops = [() => this.home(), ...(this.narrow ? [() => this.town(), ...(this.built.armory ? [() => this.town('armory')] : []), ...(this.built.yard ? [() => this.town('yard')] : [])] : []),
-      ...(this.rooms.beacon ? [() => this.lookAt('beacon')] : []), ...left.map((q) => () => this.town(q[0])), ...(this.rooms.crew ? [() => this.lookAt('below')] : []), ...(this.rooms.town ? [() => this.lookAt('town')] : [])]
+      ...(this.rooms.beacon ? [() => this.lookAt('beacon')] : []), ...(this.rooms.pool && !this.rooms.crew ? [() => this.lookAt('pool')] : []), ...left.map((q) => () => this.town(q[0])), ...(this.rooms.crew ? [() => this.lookAt('below')] : []), ...(this.rooms.town ? [() => this.lookAt('town')] : [])]
     const now = this.want, at = stops.findIndex((go) => { go(); return Math.hypot(this.want.x - now.x, this.want.y - now.y) < 12 && Math.abs(this.want.zoom / now.zoom - 1) < 0.1 })
     const next = (at + 1) % stops.length
     this.touched = next > 0 // so a resize keeps this view
@@ -1049,7 +1049,7 @@ export class Renderer {
     }
   }
   /** How far each room has been dug (0 to 1), and where the lift is. */
-  private dugOut: Record<M.Room, number> = { crew: 1, lab: 1, trade: 1, beacon: 1, town: 1 }
+  private dugOut: Record<M.Room, number> = { crew: 1, lab: 1, trade: 1, beacon: 1, town: 1, pool: 1 }
   private cab = { y: 0, to: 0, wait: 2 }
   private roomT = 0
   /** A room breaks through, or the beacon goes up. */
@@ -1091,7 +1091,13 @@ export class Renderer {
       this.spr('liftcab', LIFT.x + 1, y - 20); this.light(LIFT.x + 8, y - 14, 34, [1.2, 0.95, 0.6], 0.5)
       if (m.dug.lab) this.light(-39, LIFT.floors.lab - 12, 34, [1.2, 0.9, 0.5], 0.55)
     }
-    for (const r of ['crew', 'lab', 'trade', 'beacon'] as const) if (m.dug[r]) { const q = ROOM_AT[r]; if (r === 'beacon' && this.raid) continue; const k = 1 - (1 - this.dugOut[r]) ** 3, h = Math.max(1, Math.round(q.h * k)); this.spr(r, q.x, r === 'beacon' ? q.y - h : q.y - q.h, { sh: h }) }
+    if (m.dug.pool) { // the way down: a hatch beside the drill and a ladder
+      const q = ROOM_AT.pool, x = q.x + 9, g = groundY(x + 6)
+      for (let y = g + 1; y < q.y - q.h + 4; y += 8) this.spr('ladder', x, y, { sh: Math.min(8, q.y - q.h + 4 - y) })
+      this.spr('hatch', x - 3, g - 4)
+    }
+    for (const r of ['pool', 'crew', 'lab', 'trade', 'beacon'] as const) if (m.dug[r]) { const q = ROOM_AT[r]; if (r === 'beacon' && this.raid) continue; const k = 1 - (1 - this.dugOut[r]) ** 3, h = Math.max(1, Math.round(q.h * k)); this.spr(r, q.x, r === 'beacon' ? q.y - h : q.y - q.h, { sh: h }) }
+    if (dug('pool')) this.pool(dt)
     if (dug('crew')) {
       const { x, y, h } = ROOM_AT.crew, top = y - h, sway = Math.sin(t * 0.8) * 1.5, fire = 0.75 + 0.25 * Math.sin(t * 11) * Math.sin(t * 7.3)
       this.light(x + 99 + sway, top + 24, 62, [1.3, 0.95, 0.5], 0.95); this.light(x + 112, top + 41, 34, [1.4, 0.6, 0.2], 0.8 * fire); this.light(x + 40, top + 26, 50, [1.1, 0.8, 0.5], 0.35)
@@ -1145,6 +1151,56 @@ export class Renderer {
       this.tube(x, 0, 72, 1, c, 0.6)
       if (Math.random() < dt * 6) this.part({ x: x + rand(26, 46), y: y - 16, vx: rand(-3, 3), vy: rand(-22, -8), g: 0, c, glow: 0.8, life: rand(0.5, 1.3) })
     }
+  }
+  /** The cast being played, if any, and whether someone is fishing at all. */
+  line: M.Cast | null = null
+  angling = false
+  private float = { x: 0, y: 0 }
+  fishFx(e: M.CastEvent, c: M.Cast) {
+    const { x, y } = this.float, n = { nibble: 3, bite: 12, surge: 14, landed: 34, lost: 10 }[e]
+    for (let i = 0; i < n; i++) this.part({ x: x + rand(-3, 3), y: y - 1, vx: rand(-22, 22), vy: rand(e === 'nibble' ? -14 : -60, -10), c: [0.5, 0.8, 0.9], life: rand(0.3, 0.8), fl: y })
+    if (e === 'landed' && c.kind < 0) for (let i = 0; i < 20; i++) this.part({ x: ROOM_AT.pool.x + 40, y: ROOM_AT.pool.y - 40, vx: rand(-30, 30), vy: rand(-60, -10), c: [1, 0.8, 0.35], glow: 0.7, life: rand(0.4, 1.1) })
+  }
+  /** The flooded cave: water that moves, fish under it, and the angler on the jetty. */
+  private pool(dt: number) {
+    const t = this.t, { x, y, h } = ROOM_AT.pool, top = y - h, sea = top + 42, c = this.line
+    const swell = (dx: number) => Math.round(Math.sin(t * 1.3 + dx * 0.14) * 0.6 + Math.sin(t * 0.8 - dx * 0.09) * 0.5)
+    // the lantern on the jetty post, and the glow of what grows under water
+    const sway = Math.sin(t * 0.9)
+    this.light(x + 27 + sway, top + 24, 66, [1.3, 0.95, 0.5], 0.85); this.light(x + 98, sea + 18, 70, [0.2, 0.7, 0.8], 0.5); this.light(x + 134, sea + 10, 40, [0.3, 0.8, 0.7], 0.3)
+    for (let k = 0; k < 97; k += 2) this.spr('dot', x + 48 + k, sea + swell(k), { w: 2, h: 1, tint: [0.42, 0.66, 0.74], glow: 0.12 })
+    // light from the lantern broken up on the water
+    for (let k = 0; k < 7; k++) { const w = 2 + Math.round(2 * Math.abs(Math.sin(t * 1.6 + k * 2))); this.spr('dot', x + 52 + k * 3 + Math.round(Math.sin(t + k) * 1.5), sea + 2 + k * 2, { w, h: 1, tint: [0.75, 0.6, 0.36], a: 0.6 - k * 0.07 }) }
+    // shadows going round, shy of a fight
+    for (let k = 0; k < 4; k++) {
+      const u = t * (0.16 + k * 0.05) + k * 2.1, fx = x + 96 + Math.sin(u) * (38 - k * 5), left = Math.cos(u) < 0
+      this.spr('fish' + [0, 2, 1, 0][k], fx - 13, sea + 1 + k * 2 + Math.sin(u * 2.3), { flip: left, tint: [0.16, 0.3, 0.36] })
+    }
+    if (Math.random() < dt * 1.2) { const bx = x + rand(56, 140); this.part({ x: bx, y: sea + 20, vy: rand(-12, -7), g: 0, c: [0.5, 0.8, 0.86], life: 1.5 }) }
+    // the angler, rod up; it bends with the pull
+    const fight = c?.phase === 'fight', bend = fight ? c.tension : 0, shakeX = fight && c.surge > 0 ? Math.round(rand(-1, 1)) : 0, ax = x + 33 + shakeX, breathe = Math.sin(t * 1.6) > 0.4 ? 1 : 0
+    this.spr('angler', ax, top + 22 + breathe)
+    const hx = ax + 13, hy = top + 32 + breathe, tipX = hx + 18 - Math.round(bend * 3), tipY = hy - 17 + Math.round(bend * 11)
+    for (let i = 0; i <= 18; i++) { const u = i / 18; this.spr('dot', Math.round(hx + (tipX - hx) * u), Math.round(hy + (tipY - hy) * (u + bend * 0.5 * u * (u - 1) * -1)), { tint: i < 5 ? [0.55, 0.4, 0.28] : [0.72, 0.6, 0.44] }) }
+    if (!c) { // line wound in, hook hanging
+      for (let i = 1; i < 9; i++) this.spr('dot', tipX + Math.round(sway * i * 0.08), tipY + i, { tint: [0.7, 0.72, 0.76], a: 0.7 })
+      this.float.x = tipX; this.float.y = sea
+      return
+    }
+    const live = c.phase !== 'landed' && c.phase !== 'lost', bx = Math.round(x + 58 + (live ? c.dist : 0) * 80), dx = bx - x - 48
+    const under = c.phase === 'bite' ? 4 : fight ? 2 : c.phase === 'wait' && Math.abs(c.t - c.nibble) < 0.18 ? 2 : 0, by = sea + swell(dx) + under
+    this.float.x += (bx - this.float.x) * Math.min(1, dt * 9); this.float.y = by
+    const fx = Math.round(this.float.x)
+    if (live) {
+      for (let i = 0; i <= 26; i++) { const u = i / 26, sag = (1 - bend) * 7 * Math.sin(u * Math.PI); this.spr('dot', Math.round(tipX + (fx - tipX) * u), Math.round(tipY + (by - 2 - tipY) * u + sag), { tint: bend > 0.88 ? [1, 0.45, 0.35] : [0.78, 0.8, 0.84], a: 0.8 }) }
+      if (c.phase === 'bite') { const q = 3 + Math.round((c.t * 14) % 8); this.spr('dot', fx - q, by - 3, { w: 3, h: 1, tint: [0.7, 0.95, 1], glow: 0.3 }); this.spr('dot', fx + q - 1, by - 3, { w: 3, h: 1, tint: [0.7, 0.95, 1], glow: 0.3 }) }
+      if (!fight) { this.spr('dot', fx - 1, by - 2, { w: 3, h: 2, tint: [0.95, 0.3, 0.26], glow: under > 3 ? 0 : 0.35 }); this.spr('dot', fx - 1, by, { w: 3, h: 1, tint: [0.92, 0.92, 0.9] }) }
+      else { // what's on the hook: a dark shape until it is out
+        const run = c.surge > 0, s = c.kind < 0 ? 'fishchest' : 'fish' + c.kind, w = this.atlas.s[s].w, wag = Math.round(Math.sin(t * (run ? 26 : 11)) * (run ? 1.4 : 0.7))
+        this.spr(s, run ? fx - 3 : fx - 3, by + 2 + wag, { flip: !run && c.kind >= 0, tint: [0.26, 0.42, 0.48] })
+        if (Math.random() < dt * (run ? 40 : 9)) this.part({ x: fx + rand(0, w * 0.6), y: sea, vx: rand(-14, 14), vy: rand(run ? -46 : -20, -6), c: [0.55, 0.82, 0.9], life: rand(0.25, 0.6), fl: sea + 1 })
+      }
+    } else if (c.phase === 'landed') { const s = c.kind < 0 ? 'fishchest' : 'fish' + c.kind; for (let i = 1; i < 6; i++) this.spr('dot', tipX, tipY + i, { tint: [0.78, 0.8, 0.84] }); this.spr(s, c.kind < 0 ? tipX - 8 : tipX - 2, tipY + (c.kind < 0 ? 6 : -2) + Math.round(Math.sin(t * 14) * 0.8), { flip: c.kind >= 0 }); this.light(tipX + 6, tipY + 10, 26, [0.8, 0.95, 1], 0.6) }
   }
   /** Lowest ground in the cave under something this wide: nothing hangs in the air. */
   private groundMemo = new Map<number, number>()

@@ -955,6 +955,58 @@ export function buildAtlas() {
     // rack
     p.px(112, 18, 12, 40, INK); p.px(113, 19, 10, 38, DARK, 0.95); for (let y = 21; y < 55; y += 5) { p.px(114, y, 8, 3, INK); p.px(114, y, 8, 1, STEEL, 0.8) }
   })
+  // flooded cave: wet rock, a plank jetty on the left with a ladder up, deep water on the right
+  add('pool', 150, 72, (p) => {
+    carve(p, 150, 72, [74, 82, 88], (x, y) => [[54, 66, 76], 0.5 + 0.16 * Math.sin(x * 0.17 + Math.sin(y * 0.27) * 2.2) + ((x * 5 + y * 11) % 23 === 0 ? 0.18 : 0)])
+    // water, darker as it goes down, and a bed of stones
+    for (let y = 42; y < 66; y++) for (let x = 46; x < 146; x++) { const k = 1 - (y - 42) / 30; p.px(x, y, 1, 1, [28, 74, 88], (0.55 + 0.5 * k) * (0.95 + r() * 0.08)) }
+    for (let x = 46; x < 146; x++) { const q = 2 + Math.round(1.6 + 1.4 * Math.sin(x * 0.31) + Math.sin(x * 0.83)); p.px(x, 66 - q, 1, q, [44, 58, 62], 0.7 + r() * 0.25) }
+    for (const [x, q, c] of [[84, 7, [90, 230, 200]], [90, 5, [90, 230, 200]], [122, 9, [110, 200, 255]], [128, 6, [110, 200, 255]], [140, 7, [90, 230, 200]]] as [number, number, RGB][]) { p.line(x, 65, x + 1, 65 - q, 1, [40, 96, 92]); p.glow(x + 1, 64 - q, 1, 2, c) }
+    // stone that drips
+    for (const [x, q] of [[62, 7], [66, 4], [88, 10], [93, 6], [112, 5], [131, 9], [135, 5]]) for (let j = 0; j < q; j++) p.px(x + (j > q * 0.6 ? 1 : 0), 5 + j, j > q * 0.6 ? 1 : 3, 1, [92, 104, 110], 0.8 - j * 0.03)
+    // rock shelf and jetty
+    for (let y = 42; y < 66; y++) for (let x = 5; x < 30 - Math.floor((y - 42) / 5); x++) p.px(x, y, 1, 1, [74, 82, 88], (y === 42 ? 1.3 : 0.72) * (0.92 + r() * 0.14))
+    for (const x of [33, 45]) { p.px(x, 42, 4, 24, INK); p.px(x + 1, 42, 2, 23, [112, 84, 60], 0.75) }
+    p.px(5, 39, 47, 4, INK); for (let x = 5; x < 51; x++) p.px(x, 39, 1, 2, [140, 106, 74], x % 8 === 0 ? 0.5 : 1.1); p.px(5, 41, 46, 1, [140, 106, 74], 0.65)
+    // ladder, tackle box and bucket, a lantern on a post
+    p.px(10, 4, 1, 35, STEEL, 1.1); p.px(19, 4, 1, 35, STEEL, 0.8); for (let y = 7; y < 39; y += 4) p.px(11, y, 8, 1, STEEL, 1.2)
+    p.px(22, 34, 6, 5, INK); p.px(23, 35, 4, 4, [150, 156, 164], 0.9); p.px(23, 34, 4, 1, [60, 130, 146])
+    p.px(29, 12, 1, 27, [112, 84, 60], 0.9); p.px(27, 12, 4, 1, [112, 84, 60], 1.2); p.px(26, 14, 4, 6, INK); p.glow(27, 15, 2, 4, [255, 206, 120])
+  })
+  add('ladder', 12, 8, (p) => { p.px(0, 0, 12, 8, INK); p.px(1, 0, 10, 8, [40, 40, 48]); p.px(1, 0, 1, 8, STEEL, 1); p.px(10, 0, 1, 8, STEEL, 0.75); for (const y of [1, 5]) p.px(2, y, 8, 1, STEEL, 1.1) })
+  add('hatch', 18, 6, (p) => { p.px(0, 1, 18, 5, INK); p.px(1, 2, 16, 3, CONC, 0.9); p.px(1, 2, 16, 1, CONC, 1.3); p.hazard(2, 4, 14, 1); p.px(7, 0, 4, 2, STEEL, 1.2) })
+  // the angler: a round, patient thing under a wide hat, legs over the edge
+  add('angler', 17, 24, (p) => {
+    p.px(9, 17, 2, 6, INK); p.px(12, 17, 2, 6, INK); p.px(9, 18, 1, 5, STEEL); p.px(12, 18, 1, 5, STEEL, 0.8)
+    shape(p, [92, 116, 104], (x, y) => y > 6 && y < 18 && Math.hypot((x - 7) * 1.05, (y - 13) * 0.95) < 5.6)
+    p.px(6, 9, 6, 3, INK); p.glow(8, 10, 1, 1, [255, 224, 140]); p.glow(10, 10, 1, 1, [255, 224, 140])
+    p.px(1, 6, 13, 2, INK); p.px(1, 5, 13, 2, [176, 146, 92], 1.1); p.px(4, 2, 7, 4, [176, 146, 92], 0.95); p.px(4, 5, 7, 1, [130, 60, 60]); p.px(4, 2, 7, 1, [176, 146, 92], 1.35)
+    p.line(9, 13, 14, 11, 2, [92, 116, 104], 1.25)
+  })
+  outline('angler')
+  // fish: long and thin or deep and round, a tail, a fin and one bright eye each
+  const FISH_ART: { l: number; d: number; c: RGB; belly: RGB; eye: RGB; tail: number; spots?: RGB; fin?: number; whisk?: boolean }[] = [
+    { l: 12, d: 6, c: [122, 104, 78], belly: [176, 156, 118], eye: [255, 224, 140], tail: 4, whisk: true }, { l: 19, d: 3, c: [70, 92, 70], belly: [120, 140, 96], eye: [255, 200, 90], tail: 2, spots: [255, 200, 90] },
+    { l: 14, d: 9, c: [112, 122, 134], belly: [164, 172, 180], eye: [240, 240, 220], tail: 4, fin: 2 }, { l: 13, d: 7, c: [96, 122, 66], belly: [150, 150, 90], eye: [190, 255, 110], tail: 4, spots: [150, 220, 90], fin: 1 },
+    { l: 17, d: 5, c: [178, 106, 66], belly: [224, 164, 112], eye: [120, 230, 255], tail: 4, fin: 2 }, { l: 15, d: 9, c: [150, 62, 46], belly: [220, 120, 70], eye: [255, 220, 120], tail: 5, spots: [255, 140, 60] },
+    { l: 14, d: 7, c: [186, 200, 212], belly: [230, 238, 244], eye: [130, 210, 255], tail: 4, fin: 3 }, { l: 18, d: 7, c: [96, 92, 106], belly: [150, 146, 156], eye: [200, 200, 206], tail: 4, fin: 2, whisk: true },
+    { l: 19, d: 4, c: [92, 130, 150], belly: [170, 200, 210], eye: [255, 90, 120], tail: 3, fin: 1 }, { l: 14, d: 8, c: [210, 206, 220], belly: [244, 240, 250], eye: [255, 90, 206], tail: 6, spots: [255, 90, 206], fin: 2 },
+    { l: 17, d: 11, c: [86, 98, 72], belly: [134, 138, 96], eye: [255, 180, 80], tail: 4, fin: 3, whisk: true }, { l: 15, d: 9, c: [136, 112, 150], belly: [200, 180, 206], eye: [255, 240, 180], tail: 7, spots: [255, 220, 150], fin: 4 },
+    { l: 20, d: 4, c: [48, 56, 84], belly: [90, 110, 150], eye: [120, 240, 255], tail: 3, spots: [120, 240, 255], fin: 3 },
+  ]
+  FISH_ART.forEach((f, k) => {
+    add('fish' + k, 26, 16, (p) => {
+      const mid = 8, x1 = 24, x0 = x1 - f.l, thick = (x: number) => { const u = (x - x0) / f.l; return u < 0 || u > 1 ? -1 : (f.d / 2) * Math.min(1, Math.sqrt(Math.max(0, 1 - (2 * u - 1.1) ** 2)) + 0.12) }
+      for (let j = 0; j <= f.tail; j++) { const X = x0 - j, w = 1 + Math.round(j * 0.9); if (X > 0) p.px(X, mid - Math.min(6, w), 1, Math.min(13, w * 2 + 1), f.c, j === f.tail ? 1.25 : 0.85) }
+      for (let j = 0; j < (f.fin ?? 0); j++) p.px(x0 + Math.round(f.l * 0.35) + j, Math.max(1, mid - Math.round(f.d / 2) - 1 - (f.fin! - j > 2 ? 1 : 0)), Math.max(2, 6 - j), 1, f.c, 1.2)
+      for (let x = x0; x <= x1; x++) { const q = Math.round(thick(x)); for (let y = -q; y <= q; y++) p.px(x, mid + y, 1, 1, y > q * 0.3 ? f.belly : f.c, y === -q ? 1.35 : y === q ? 0.75 : 0.95 + r() * 0.1) }
+      if (f.spots) for (let j = 0; j < 4; j++) p.glow(x0 + 3 + j * Math.floor(f.l / 5), mid - (j % 2 && f.d > 5 ? 2 : 0), 1, 1, f.spots)
+      p.px(x1 - 4, mid + 1, 1, 2, f.c, 0.5); p.px(x1 - 3, mid - 1, 2, 2, INK); p.glow(x1 - 2, mid - 1, 1, 1, f.eye)
+      if (f.whisk) { p.px(x1 - 1, mid + 2, 1, 3, f.belly, 0.8); p.px(x1 - 3, mid + 3, 1, 2, f.belly, 0.7) }
+    })
+    outline('fish' + k)
+  })
+  add('fishchest', 18, 15, (p) => { p.px(1, 2, 16, 12, INK); p.px(2, 3, 14, 4, [122, 86, 56], 1.2); p.px(2, 8, 14, 5, [122, 86, 56], 0.95); for (const x of [4, 12]) p.px(x, 3, 2, 10, GOLD, 0.8); p.glow(8, 7, 2, 3, GOLD); p.px(2, 12, 4, 1, [70, 120, 90]); p.px(9, 3, 3, 1, [70, 120, 90]) })
   // deep traders: bare rock, timber props, a cloth roof, a counter with scales, wares all round
   add('trade', 132, 62, (p) => {
     carve(p, 132, 62, [70, 60, 68], (x, y) => [[72, 60, 74], (0.62 + 0.2 * Math.sin(x * 0.21 + Math.sin(y * 0.33) * 2) + ((x * 7 + y * 13) % 17 === 0 ? 0.22 : 0))])

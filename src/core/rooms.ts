@@ -6,10 +6,11 @@ import { FINDS, totalLevel } from './skills'
 import { type FxId } from './tree'
 import { ROUTE } from './raid'
 
-export type Room = 'crew' | 'lab' | 'trade' | 'beacon' | 'town'
-export const ROOMS: Room[] = ['crew', 'lab', 'trade', 'beacon', 'town']
+export type Room = 'crew' | 'lab' | 'trade' | 'beacon' | 'town' | 'pool'
+export const ROOMS: Room[] = ['pool', 'crew', 'lab', 'trade', 'beacon', 'town']
 export interface Price { cash?: number; gems?: number; bars?: number; wood?: number; rare?: number; cores?: number }
 export const ROOM: Record<Room, { name: string; text: string; cost: Price }> = {
+  pool: { name: 'Flooded cave', text: 'Fishing: raid meals, money and old chests', cost: { cash: 250, gems: 4, wood: 8 } },
   crew: { name: 'Crew quarters', text: 'Two buildings in focus at once, and the rest run faster', cost: { cash: 1500, gems: 30, bars: 10, wood: 20 } },
   lab: { name: 'Research lab', text: 'One project at a time, for good', cost: { cash: 4000, gems: 45, bars: 15, rare: 10 } },
   trade: { name: 'Deep traders', text: 'They sell what the surface can\'t', cost: { cash: 9000, gems: 60, wood: 40, rare: 20 } },
@@ -36,6 +37,7 @@ export function buildHouse(m: Mine): House | null {
 }
 /** When each one is offered: enough skill levels all together, and the one before it dug. */
 const DUE: Record<Room, (m: Mine) => boolean> = {
+  pool: (m) => m.forester,
   crew: (m) => m.armory && totalLevel(m) >= 50,
   lab: (m) => m.dug.crew && totalLevel(m) >= 70,
   trade: (m) => m.dug.lab && totalLevel(m) >= 100,
@@ -144,7 +146,7 @@ export function workRooms(m: Mine, dt: number, rnd: () => number = Math.random):
   return id
 }
 export interface RoomState { dug: Record<Room, boolean>; done: string[]; project: { id: string; left: number } | null; offers: Offer[]; restock: number; also: Place[]; houses: number }
-export const newRooms = (): RoomState => ({ dug: { crew: false, lab: false, trade: false, beacon: false, town: false }, done: [], project: null, offers: [], restock: 0, also: [], houses: 0 })
+export const newRooms = (): RoomState => ({ dug: { crew: false, lab: false, trade: false, beacon: false, town: false, pool: false }, done: [], project: null, offers: [], restock: 0, also: [], houses: 0 })
 export function loadRooms(m: Mine, r: Record<string, unknown>) {
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0)
   for (const k of ROOMS) m.dug[k] = (r.dug as Record<string, unknown> | undefined)?.[k] === true

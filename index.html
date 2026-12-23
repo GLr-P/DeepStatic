@@ -72,6 +72,7 @@
         <section id="p-lab"></section>
         <section id="p-trade"></section>
         <section id="p-town"></section>
+        <section id="p-pool"></section>
         <section id="p-dev"></section>
         <section id="p-friends" hidden></section>
         <section id="p-settings" hidden></section>
@@ -108,6 +109,16 @@
         </div>
         <div id="r-boons" class="overlay" hidden><div class="sheet"><h2>Pick a boon</h2><p>It lasts for this run.</p><div id="r-cards"></div></div></div>
         <div id="r-end" class="overlay" hidden><div class="sheet"><h2 id="r-end-h"></h2><p id="r-end-p"></p><div id="r-end-items"></div><button id="r-end-again" type="button" class="up"><b></b><small></small></button><button id="r-end-ok" type="button" class="primary">Back to town</button></div></div>
+      </div>
+      <div id="fish" hidden>
+        <div id="f-top" class="pill"><div class="r-head"><b>Fishing</b><small id="f-lv"></small></div><i class="xpbar"><i id="f-xp"></i></i></div>
+        <div id="f-side"><button id="f-catch" type="button" class="up"><b>Catch</b></button><button id="f-leave" type="button" class="up"><b>Leave</b></button></div>
+        <div id="f-low">
+          <div id="f-out" class="pill" aria-live="polite"></div>
+          <div id="f-gauge" class="pill" hidden><b id="f-say"></b><div class="r-bar"><i id="f-tension"></i><u></u></div><div class="f-way"><i id="f-dist"></i></div></div>
+          <div id="f-baits"></div>
+          <button id="f-go" type="button" class="r-act"><b></b><small></small></button>
+        </div>
       </div>
       <div id="away" class="overlay" hidden>
         <div class="sheet">

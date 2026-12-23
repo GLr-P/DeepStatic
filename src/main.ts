@@ -4,6 +4,7 @@ import * as M from './core/mine'
 import { frameStep } from './core/time'
 import { fmt, fmtTime } from './format'
 import { missing, priceText, roomPages } from './rooms-ui'
+import { fishing } from './fish-ui'
 import { ROOM_AT, WORK_AT } from './render'
 import { treePage } from './tree-ui'
 import { raidPage } from './raid-ui'
@@ -67,20 +68,20 @@ function placeSpots() {
   const z = view.cam.zoom
   for (const q of spots) {
     const c = view.toScreen(MARK[q.b].bx + 6.5, MARK[q.b].by + 3.5)
-    q.open.hidden = !!run || (q.b !== 'drill' && !m[q.b]) || z < 1.15 || c.x < 0 || c.x > innerWidth || c.y < 0 || c.y > innerHeight
+    q.open.hidden = !!run || angling.on || (q.b !== 'drill' && !m[q.b]) || z < 1.15 || c.x < 0 || c.x > innerWidth || c.y < 0 || c.y > innerHeight
     q.open.style.transform = `translate(${Math.round(c.x)}px, ${Math.round(c.y)}px) translate(-50%, -50%)`
   }
 }
 
 // ------------------------------------------------------------------ info and upgrades
 /** 'all' is the overview: every resource and upgrade in one place. */
-type Page = 'upgrades' | 'levels' | 'hero' | 'resources' | 'skills' | 'research' | 'raid' | 'stats' | 'all' | 'dev' | 'crew' | 'trade' | 'town' | 'friends' | 'settings'
+type Page = 'upgrades' | 'levels' | 'hero' | 'resources' | 'skills' | 'research' | 'raid' | 'stats' | 'all' | 'dev' | 'crew' | 'trade' | 'town' | 'pool' | 'friends' | 'settings'
 /** 'gear' is the weaponsmith's second page: things made for yourself. */
 type Shown = M.Place | Page | 'gear'
 /** The bottom bar, left to right: label and neon colour. */
 const PAGES: Record<Page, [string, string]> = {
   upgrades: ['Upgrades', '#5cf09a'], levels: ['Skills', '#7cffd8'], hero: ['Hero', '#ffb84a'], resources: ['Resources', '#ffc84a'], skills: ['Skill tree', '#b07cff'], research: ['Research', '#5fe4ff'],
-  raid: ['Raid', '#ff5a5a'], stats: ['Stats', '#ff9a4a'], all: ['Home', '#ff62d0'], dev: ['Dev', '#ffffff'], crew: ['Crew quarters', '#ffc06a'], trade: ['Deep traders', '#d88cff'], town: ['Cave town', '#8cf0d0'], friends: ['Friends', '#7cc8ff'], settings: ['Settings', '#c9ccd6'],
+  raid: ['Raid', '#ff5a5a'], stats: ['Stats', '#ff9a4a'], all: ['Home', '#ff62d0'], dev: ['Dev', '#ffffff'], crew: ['Crew quarters', '#ffc06a'], trade: ['Deep traders', '#d88cff'], town: ['Cave town', '#8cf0d0'], pool: ['Flooded cave', '#6ad0e8'], friends: ['Friends', '#7cc8ff'], settings: ['Settings', '#c9ccd6'],
 }
 /** Dev tools: open the game with ?dev once (remembered on this device, ?dev=off forgets). */
 const DEV = (() => {
@@ -105,6 +106,7 @@ const ABOUT: Partial<Record<Shown, string>> = {
   upgrades: 'Bought with cash, and they last for good.', levels: 'The building in focus works fast and earns XP. Every 10 levels you pick a perk.',
   resources: 'Everything you hold.', research: 'One project at a time, in real time. It goes on while you are away.', raid: 'Your hero goes down into the cave for gear, gems and boss cores.',
   trade: 'They sell gear and materials the surface doesn\'t have, and pay double for rare finds.', town: 'Each house adds something for good.', stats: 'What you have done so far.',
+  pool: 'The drill broke into this one. Something down there bites.',
   crew: 'With the crew here, two buildings can be in focus.', all: 'Every building at a glance.',
 }
 /** The shops hold back while the next build is being saved for. */
@@ -153,6 +155,7 @@ const bench = () => (m.job ? `${(m.job.keep ? M.GEAR : M.WARES)[m.job.gear].name
 const STATS: Record<Shown, () => [string, string][]> = {
   upgrades: () => [['Cash', `$${fmt(m.money)}`]], resources: () => [], dev: () => [], friends: () => [], settings: () => [],
   town: () => [['Houses', `${m.houses} of ${M.HOUSES.length}`]],
+  pool: () => [['Fishing', `Level ${M.fishLevel(m)}`], ['Fish caught', fmt(m.fish.caught)]],
   hero: () => [], trade: () => [['Cash', `$${fmt(m.money)}`]],
   crew: () => [['In focus', `${1 + m.also.length} of ${M.focusSlots(m)}`], ['The rest run at', `${Math.round(M.SPEED.slow * (1 + M.CREW_SPEED + M.mod(m, 'crew')) * 100)}% speed`]],
   yard: () => tab !== 'make' ? [] : [['XP per bout', M.focused(m, 'yard') ? fmt(Math.round(M.BOUT_XP * M.xpRate(m, 'yard'))) : 'None out of focus']],
@@ -299,8 +302,8 @@ function openPanel(b: Shown, to?: Tab) {
   tab = b === 'gear' ? 'gear' : to ?? (at ? TABS[at][0][0] : 'make')
   fillTabs(at)
   $('p-icon').hidden = !at && b === 'dev'
-  if (at) { $('panel').style.setProperty('--c', TINT[at]); $('p-icon').style.setProperty('--i', `var(--ic-${at})`) } else if (isPage(b)) { $('panel').style.setProperty('--c', PAGES[b][1]); $('p-icon').style.setProperty('--i', b === 'crew' || b === 'trade' || b === 'town' ? `var(--ic-${b})` : `var(--nav-${b})`) }
-  $('p-icon').classList.toggle('nav', !at && b !== 'crew' && b !== 'trade' && b !== 'town')
+  if (at) { $('panel').style.setProperty('--c', TINT[at]); $('p-icon').style.setProperty('--i', `var(--ic-${at})`) } else if (isPage(b)) { $('panel').style.setProperty('--c', PAGES[b][1]); $('p-icon').style.setProperty('--i', b === 'crew' || b === 'trade' || b === 'town' || b === 'pool' ? `var(--ic-${b})` : `var(--nav-${b})`) }
+  $('p-icon').classList.toggle('nav', !at && b !== 'crew' && b !== 'trade' && b !== 'town' && b !== 'pool')
   $('p-home').hidden = b !== 'all'
   if (b === 'all') fillHome()
   $('panel').classList.toggle('wide', b === 'hero')
@@ -346,6 +349,7 @@ function openPanel(b: Shown, to?: Tab) {
   $('p-lab').hidden = b !== 'research' || !m.dug.lab
   $('p-trade').hidden = b !== 'trade'
   $('p-town').hidden = b !== 'town'
+  $('p-pool').hidden = b !== 'pool'
   $('p-train').hidden = b !== 'yard' || tab !== 'make'
   $('p-hero').hidden = b !== 'hero'
   if (b === 'hero') heroUi.open(); else heroUi.close()
@@ -440,6 +444,7 @@ function updatePanel() {
   if (shown === 'research' && m.dug.lab) rooms.updateLab()
   if (shown === 'trade') rooms.updateShop()
   if (shown === 'town') rooms.updateTown()
+  if (shown === 'pool') angling.updatePage()
   if (shown === 'hero') heroUi.update()
   raidUi.update()
   if (shown === 'levels' || shown === 'crew') for (const r of skillRows) { r.el.hidden = !M.canFocus(m, r.at) && r.at !== 'drill' && !m.seen[r.at as M.Building]; skillRow(r.el, r.at) }
@@ -675,6 +680,14 @@ for (const k of ['friends', 'settings'] as const) {
   el.addEventListener('click', () => (shown === k ? closePanel() : openPanel(k)))
 }
 
+// ------------------------------------------------------------------ fishing
+const angling = fishing({
+  m, url, tip: (t) => tip(t), changed: () => { update(); save() },
+  enter: () => { closePanel(); document.body.classList.add('fishing'); view.lookAt('pool') },
+  leave: (toPage) => { document.body.classList.remove('fishing'); if (toPage) openPanel('pool') },
+  effect: (e, c) => view.fishFx(e, c),
+})
+
 // ------------------------------------------------------------------ raids
 let run: M.Run | null = null
 let ended = false
@@ -861,7 +874,7 @@ if (DEV) {
     ['Skills', '+1 level in focus', () => { const l = M.level(m, m.focus); m.xp[m.focus] = M.XP_AT[Math.min(M.MAX_LEVEL, l + 1)] }],
     ['', '+10 levels in focus', () => { const l = M.level(m, m.focus); m.xp[m.focus] = M.XP_AT[Math.min(M.MAX_LEVEL, l + 10)] }],
     ['', 'Every skill to 50', () => { for (const p of M.PLACES) m.xp[p] = Math.max(m.xp[p], M.XP_AT[50]) }], ['', 'Skills back to 1', () => { for (const p of M.PLACES) m.xp[p] = 0 }],
-    ['Below', 'Dig every room', () => { for (const r of M.ROOMS) { if (!m.dug[r]) view.digOut(r); m.dug[r] = true } if (!m.offers.length) M.restock(m); view.setBuilt(m) }], ['', 'Finish the project', () => { if (m.project) m.project.left = 1 }], ['', 'Look below', () => { view.lookAt('below') }],
+    ['Below', 'Dig every room', () => { for (const r of M.ROOMS) { if (!m.dug[r]) view.digOut(r); m.dug[r] = true } if (!m.offers.length) M.restock(m); view.setBuilt(m) }], ['', 'Fishing level +5', () => { m.fish.xp = M.XP_AT[Math.min(99, M.fishLevel(m) + 5)]; m.fish.held = m.fish.held.map((n, k) => (M.isOld(k) ? 0 : n + 1)) }], ['', 'Finish the project', () => { if (m.project) m.project.left = 1 }], ['', 'Look below', () => { view.lookAt('below') }],
     ['Raids', 'Open every zone', () => { m.raid.won = m.raid.won.map((n) => Math.max(1, n)); m.raid.rank = m.raid.rank.map((n) => Math.max(1, n)); m.raid.clears = Math.max(1, m.raid.clears); m.dug.beacon = true }], ['', 'Open every rank', () => { m.raid.rank = m.raid.rank.map(() => M.RANKS) }], ['', '20 zone drops, level 10', () => { for (let i = 0; i < 20; i++) M.stow(m, M.dropItem(m, 10, 3, Math.random, i % 9)) }], ['', '+1 of each trophy', () => { m.raid.trophies = m.raid.trophies.map((n) => n + 1) }], ['', 'Next house', () => { if (m.dug.town && m.houses < M.HOUSES.length) { m.houses++; M.refit(m); view.raiseHouse(m.houses - 1) } }],
     ['Time', 'Skip 10 minutes', () => { M.run(m, 600) }], ['', 'Skip 1 hour', () => { M.run(m, 3600) }],
     ['', 'Away for 8 hours', () => { const r = M.offline(m, 8 * 3600); tip(`8 h away: ${fmt(r.ore)} ore, $${fmt(r.money)}`) }],
@@ -912,7 +925,7 @@ for (const [id, sell] of [['sell-ore', M.sellOre], ['sell-static', M.sellStatic]
   update()
   save()
 })
-const navs = (Object.keys(PAGES) as Page[]).filter((b) => (b !== 'dev' || DEV) && b !== 'crew' && b !== 'trade' && b !== 'town' && b !== 'friends' && b !== 'settings').map((b) => {
+const navs = (Object.keys(PAGES) as Page[]).filter((b) => (b !== 'dev' || DEV) && b !== 'crew' && b !== 'trade' && b !== 'town' && b !== 'pool' && b !== 'friends' && b !== 'settings').map((b) => {
   const el = document.createElement('button')
   el.type = 'button'
   el.setAttribute('aria-label', PAGES[b][0])
@@ -993,7 +1006,7 @@ function placeArrow() {
   const el = $('arrow'), q = M.quest(m)
   let x = -1, y = -1
   const over = (e: Element | null | undefined) => { const r = e?.getBoundingClientRect(); if (r?.width) { x = r.left + r.width / 2; y = r.top + 4 } }
-  if (q && prefs.goal && !run && !M.questDone(m) && (m.quest < ALWAYS_POINT || pointT > 0) && $('away').hidden) {
+  if (q && prefs.goal && !run && !angling.on && !M.questDone(m) && (m.quest < ALWAYS_POINT || pointT > 0) && $('away').hidden) {
     const { at } = M.aim(m), world = (wx: number, wy: number) => { const p = view.toScreen(wx, wy); if (p.x > 10 && p.x < innerWidth - 10 && p.y > 50 && p.y < innerHeight - 60) { x = p.x; y = p.y } }
     if ('page' in at) { if (shown !== at.page) over(navs.find((n) => n.b === at.page)?.el); else if (at.page === 'upgrades') over(rows.find((r) => !r.el.disabled && r.el.getBoundingClientRect().bottom < $('panel').getBoundingClientRect().bottom)?.cost) }
     else if ('build' in at) over(cards.find((c) => c.b === at.build)?.el)
@@ -1050,11 +1063,11 @@ function digRoom(r: M.Room) {
   view.setBuilt(m)
   view.digOut(r)
   view.lookAt(r)
-  tip(`${M.ROOM[r].name}: ${r === 'crew' ? 'two buildings can be in focus now' : r === 'lab' ? 'pick a project on the Research page' : r === 'trade' ? 'tap the room to see what they sell' : r === 'town' ? 'tap it to build houses' : 'the descent is open on the Raid page'}`)
+  tip(`${M.ROOM[r].name}: ${r === 'crew' ? 'two buildings can be in focus now' : r === 'lab' ? 'pick a project on the Research page' : r === 'trade' ? 'tap the room to see what they sell' : r === 'town' ? 'tap it to build houses' : r === 'pool' ? 'tap the water to fish' : 'the descent is open on the Raid page'}`)
   if (isPage(shown)) openPanel(shown)
   update(); save()
 }
-function openRoom(r: M.Room) { if (m.dug[r]) openPanel(r === 'lab' ? 'research' : r === 'beacon' ? 'raid' : r); else digRoom(r) }
+function openRoom(r: M.Room) { if (r === 'pool' && m.dug.pool) angling.open(); else if (m.dug[r]) openPanel(r === 'lab' ? 'research' : r === 'beacon' ? 'raid' : r); else digRoom(r) }
 const priceOf = (b: M.Building) => { const c = M.BUILD_COST[b]; return [`${Math.min(m.gems, c.gems)}/${c.gems}`, `${Math.min(M.allBars(m), c.bars)}/${c.bars}`, `${Math.min(m.wood, c.wood)}/${c.wood}`] }
 function build(b: M.Building) {
   if (!M.build(m, b)) return
@@ -1215,6 +1228,7 @@ const onDrill = (x: number, y: number, touch: boolean) => { const p = view.toWor
 canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return
   canvas.setPointerCapture(e.pointerId)
+  if (angling.on) { angling.press(); return } // the whole scene is the button
   if (!down.size) { moved = 0; pinched = false }
   down.set(e.pointerId, { x: e.clientX, y: e.clientY })
   if (down.size > 1) pinched = true
@@ -1224,7 +1238,7 @@ canvas.addEventListener('pointerdown', (e) => {
 })
 canvas.addEventListener('pointermove', (e) => {
   const p = down.get(e.pointerId)
-  if (!p) { canvas.style.cursor = run ? (orbAt(e.clientX, e.clientY, false) ? 'pointer' : 'default') : target(e.clientX, e.clientY, false) ? 'pointer' : 'grab'; return }
+  if (!p) { canvas.style.cursor = angling.on ? 'pointer' : run ? (orbAt(e.clientX, e.clientY, false) ? 'pointer' : 'default') : target(e.clientX, e.clientY, false) ? 'pointer' : 'grab'; return }
   const dx = e.clientX - p.x, dy = e.clientY - p.y
   if (run) return
   if (down.size === 1) {
@@ -1239,6 +1253,7 @@ canvas.addEventListener('pointermove', (e) => {
   p.x = e.clientX; p.y = e.clientY
 })
 const up = (e: PointerEvent) => {
+  if (angling.on) { angling.release(); return }
   if (!down.delete(e.pointerId)) return
   clearInterval(holding)
   if (run) { if (e.type === 'pointerup' && !down.size) raidTap(e.clientX, e.clientY, e.pointerType !== 'mouse'); return }
@@ -1250,7 +1265,7 @@ canvas.addEventListener('pointerup', up)
 canvas.addEventListener('pointercancel', up)
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault()
-  if (run) return
+  if (run || angling.on) return
   const px = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY
   view.zoomAt(Math.exp(-Math.max(-240, Math.min(240, px)) * 0.0022), e.clientX, e.clientY)
 }, { passive: false })
@@ -1299,6 +1314,8 @@ function frame(t: number) {
   const dt = frameStep(t, last)
   last = t
   if (run) stepRun(Math.min(0.5, real > 2 ? 0.5 : real))
+  if (angling.on) angling.step(Math.min(0.5, real))
+  view.line = angling.on ? angling.cast : null; view.angling = angling.on
   view.draw(dt, m)
   placeSpots()
   if (pointT > 0) pointT -= dt
@@ -1323,4 +1340,4 @@ A.start({
   stop: () => { save(); saving = false }, go: () => { saving = true; clock = Date.now() },
 })
 
-;(window as unknown as { deepStatic: unknown }).deepStatic = { m, M, WORK_AT, view, collect, build, openPanel, update, raid: { start: startRun, step: stepRun, get run() { return run } } }
+;(window as unknown as { deepStatic: unknown }).deepStatic = { m, M, WORK_AT, view, collect, build, openPanel, angling, update, raid: { start: startRun, step: stepRun, get run() { return run } } }

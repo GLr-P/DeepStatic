@@ -34,7 +34,10 @@ export function progress(m: Mine, at: Place): number {
   const l = level(m, at)
   return l >= MAX_LEVEL ? 1 : (m.xp[at] - XP_AT[l]) / (XP_AT[l + 1] - XP_AT[l])
 }
-export const totalLevel = (m: Mine) => PLACES.reduce((a, p) => a + level(m, p), 0)
+export const fishLevel = (m: Mine) => levelOf(m.fish.xp)
+export function fishProgress(m: Mine): number { const l = fishLevel(m); return l >= MAX_LEVEL ? 1 : (m.fish.xp - XP_AT[l]) / (XP_AT[l + 1] - XP_AT[l]) }
+/** Every building's skill, and what fishing has gone up by. */
+export const totalLevel = (m: Mine) => PLACES.reduce((a, p) => a + level(m, p), 0) + fishLevel(m) - 1
 
 // ------------------------------------------------------------------ perks
 /** What a perk changes at its building. speed, xp, price: +share. double: chance of two. save: chance the inputs
