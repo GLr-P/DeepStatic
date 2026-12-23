@@ -337,6 +337,7 @@ button:focus-visible { outline: 2px solid #6eecff; outline-offset: 2px; }
 #r-end-items { display: grid; gap: 8px; margin-bottom: 12px; max-height: 46vh; overflow-y: auto; }
 .found { display: flex; gap: 8px; align-items: center; text-align: left; padding: 6px; background: #14151b; border: 2px solid var(--t); }
 .found small { color: #c3c5cc; }
+#r-end-again { width: 100%; display: grid; grid-template-columns: auto; justify-items: center; align-content: center; min-height: 44px; margin-bottom: 8px; } #r-end-again b, #r-end-again small { grid-column: 1; } #r-end-again small:empty { display: none; }
 .found > div { flex: 1; } .found em { display: block; margin-top: 4px; color: #a5ffb0; } .found em.no { color: var(--dim); } .found .up { flex: none; display: grid; place-items: center; grid-template-columns: auto; min-height: 44px; padding: 0 8px; }
 .floater.loot { color: var(--t); font-size: 16px; animation-duration: 1.8s; text-shadow: 0 2px 0 #000; white-space: nowrap; }
 @media (min-width: 721px) {

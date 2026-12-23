@@ -709,6 +709,10 @@ function endRun() {
     : (r.endless ? 'Floors cleared: <b>' + M.floorsDone(r) + '</b>, deepest ' + m.raid.depth + '. ' : '') + (got ? 'You brought home <b>' + got + '</b>.' : 'You brought nothing home.') + (r.parries ? ' Parries: <b>' + r.parries + '</b>.' : '')
   found = loot.items
   showFound()
+  const again = $('r-end-again') as HTMLButtonElement, have = Math.floor(m.bars.reduce((a, n) => a + n, 0))
+  again.disabled = m.raid.broken && !M.canRepair(m)
+  again.querySelector('b')!.textContent = m.raid.broken ? 'Repair and go again' : 'Go again'
+  again.querySelector('small')!.textContent = m.raid.broken ? `${have}/${M.REPAIR_BARS} ingots` : ''
   $('r-boons').hidden = true
   $('r-end').hidden = false
   save()
@@ -727,6 +731,13 @@ function foundNote(i: M.Item): string {
 $('r-end-items').addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-wear]')
   if (b && M.wear(m, +b.dataset.wear!)) { showFound(); save() }
+})
+$('r-end-again').addEventListener('click', () => {
+  if (!run) return
+  const { zone, rank } = run
+  $('r-end-ok').click()
+  if (m.raid.broken) M.repair(m)
+  startRun(zone, rank)
 })
 $('r-end-ok').addEventListener('click', () => {
   run = null
