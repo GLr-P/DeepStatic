@@ -29,6 +29,9 @@ const ICON: Record<string, string> = {
   turret: '......###|..#######|..#####..|...###...|...###...|..#####..|.##.#.##.|##..#..##|#...#...#', ring: '...###...|..#####..|...###...|..#####..|.#.....#.|#.......#|#.......#|.#.....#.|..#####..',
   up: '....#....|...###...|..##.##..|.##...##.|....#....|...###...|..##.##..|.##...##.|.........', meat: '.######..|#######..|#######..|#.#####..|#######..|......#..|......##.|.......##|........#',
   spikes: '#...#...#|#...#...#|##.###.##|##.###.##|#########|#########|.#######.|..#####..|...###...', tree: '...###...|.#######.|#########|####.####|.###.###.|...###...|....#....|...###...|..#####..',
+  snow: '....#....|.#..#..#.|..#.#.#..|...###...|#########|...###...|..#.#.#..|.#..#..#.|....#....', chain: '.####....|##..##...|#....#...|##..####.|.####..##|...#....#|...##..##|....####.|.........',
+  leap: '...###...|..#####..|.##...##.|.#.....#.|.........|....#....|#...#...#|##.###.##|#########', comet: '......###|.....####|....#####|...#.###.|..#.#.#..|.#.#.#...|#.#.#....|.#.#.....|#.#......', bomb: '......#.#|.....#...|...##..#.|..#####..|.#######.|.#######.|.#######.|..#####..|...###...',
+  cloud: '.........|..###....|.#####.#.|#########|#########|.#######.|..#...#..|#...#...#|..#...#..', rain: '#..#..#..|#..#..#..|##.##.##.|.#..#..#.|.........|..#..#..#|..#..#..#|.##.##.##|..#..#..#', hand: '..#.#.#..|..#.#.#..|..#.#.#.#|..#####.#|#.#######|########.|.#######.|..#####..|..#####..',
   anvil: '#########|.########|..#######|...####..|....##...|....##...|...####..|.########|.########',
 }
 const FX_ICON: Partial<Record<M.FxId, string>> = {
@@ -36,6 +39,8 @@ const FX_ICON: Partial<Record<M.FxId, string>> = {
   execute: 'skull', haste: 'bolt', burn: 'flame', echo: 'up', gems: 'gem', static: 'bolt', dodge: 'boot', foreman: 'clock', sentry: 'turret', crit: 'eye', cruel: 'skull', bane: 'skull', feast: 'meat', luck: 'star', opener: 'arrow',
   regen: 'heart', xp: 'up', offline: 'clock', overheal: 'heart', block: 'shield', thorns: 'spikes', ward: 'shield', bulk: 'shield', crew: 'house', price: 'coin', arc: 'bolt', over: 'up', ricochet: 'arrow', bark: 'tree', counter: 'spikes',
   spree: 'skull', primed: 'bolt', calm: 'eye', sturdy: 'shield', stay: 'flame', blaze: 'flame', tap: 'drill', store: 'house', sale: 'coin', lab: 'star', smith: 'anvil', scrap: 'gear', slots: 'house', greed: 'coin', soft: 'shield',
+  combo: 'chain', rage: 'flame', soul: 'skull', rend: 'axe', chill: 'snow', tempo: 'clock', ready: 'bolt', bounty: 'star', hands: 'hand', 'w-rot': 'leaf', 'w-shock': 'bolt', 'w-heat': 'flame', 'w-cold': 'snow',
+  'a-leap': 'leap', 'a-meteor': 'comet', 'a-bash': 'shield', 'a-cloud': 'cloud', 'a-rain': 'rain', 'a-mine': 'bomb',
   'at-forester': 'tree', 'at-jeweler': 'ring', 'at-drill': 'drill', 'at-butcher': 'meat', 'at-farm': 'leaf', 'at-forge': 'anvil', 'at-armory': 'hammer',
 }
 const R: Record<M.NodeKind, number> = { core: 13, small: 8, notable: 11, hybrid: 11, key: 15 }

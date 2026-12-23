@@ -71,13 +71,13 @@ describe('the endless descent', () => {
     const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
     const m = town(); all(m)
     const r = M.startRaid(m, -1)!, ev: M.RaidEvent[] = []
-    Object.assign(r, { atk, def: atk, max, hp: max })
+    Object.assign(r, { atk, def: atk, max, hp: max, wards: { rot: 99, shock: 99, heat: 99, cold: 99 } })
     for (let i = 0; i < 60000 && r.phase !== 'lost' && r.wave < 24; i++) { M.stepRaid(r, m, 0.05, rnd, ev); if (r.phase === 'boon') M.pickBoon(r, 0, ev); if (M.parryOpen(r)) M.parry(r, rnd, ev); M.cast(r, 0, rnd, ev); M.cast(r, 1, rnd, ev) }
     return { m, r }
   }
   it('needs the beacon, goes past bosses, and gets harder', () => {
     expect(M.startRaid(town(), -1)).toBeNull()
-    const weak = dive(16, 120), strong = dive(200, 4000)
+    const weak = dive(16, 120), strong = dive(400, 9000)
     expect(weak.r.phase).toBe('lost')
     expect(strong.r.wave).toBeGreaterThan(weak.r.wave + 5)
     expect(M.floorArea(20).scale).toBeGreaterThan(M.floorArea(10).scale * 2)

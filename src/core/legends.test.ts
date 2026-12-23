@@ -14,7 +14,7 @@ function ready(lv = 50, st = 40) {
 const put = (m: M.Mine, base: number, tier = 1) => { const i = M.newItem(m, base, tier, 1, () => 0.5); i.quirk = 'greed'; m.bag.push(i); M.wear(m, i.id); return i }
 const boss = (m: M.Mine, z: number) => {
   const r = M.startRaid(m, z)!, ev: M.RaidEvent[] = [], rnd = seeded(5)
-  r.phase = 'boss'; r.wave = r.area.waves.length; r.queue = [r.area.boss]; r.max = r.hp = 1e6; r.atk = 1
+  r.phase = 'boss'; r.wave = r.area.waves.length; r.queue = [r.area.boss]; r.max = r.hp = 1e6; r.atk = 1; r.lack = 0
   for (let i = 0; i < 20; i++) M.stepRaid(r, m, 0.05, rnd, ev)
   return { r, ev, rnd, f: r.foes[0] }
 }
@@ -55,9 +55,13 @@ describe('legendaries', () => {
 })
 describe('deeper zones', () => {
   it('open one after another', () => {
-    const m = ready(); m.raid.won = [1, 0, 0, 0]
-    expect(M.ZONES.map((_, z) => M.zoneOpen(m, z))).toEqual([true, true, false, false])
-    m.dug.beacon = false; expect(M.zoneOpen(m, 1)).toBe(false)
+    const m = ready(); const open = () => M.ROUTE.map((z) => M.zoneOpen(m, z))
+    m.raid.won = M.ZONES.map((_, z) => (z === 4 || z === 0 ? 1 : 0))
+    expect(open()).toEqual([true, true, true, false, false, false, false, false, false])
+    m.dug.beacon = false; expect(M.zoneOpen(m, 5)).toBe(false)
+    m.raid.won = M.ZONES.map(() => 0); expect(open().filter(Boolean).length).toBe(1)
+    // a save from before the zones in between were there keeps what it had
+    m.dug.beacon = true; m.raid.won[2] = 1; expect(open().slice(0, 6).every(Boolean)).toBe(true)
   })
   it('the Choir heals while it sings, until an ability lands', () => {
     const { r, f, ev, rnd } = boss(ready(), 1)
@@ -92,7 +96,7 @@ describe('deeper zones', () => {
     r.phase = 'boon'; r.wave = 4; r.area = M.floorArea(5); r.offer = ['sharp']
     r.orbs = [{ id: 9, x: 50, kind: 'core', n: 1, life: 999 }]
     M.pickBoon(r, 0, ev)
-    expect([r.pot.cores, r.area.look]).toEqual([1, 1]); expect(ev.some((e) => e.type === 'deeper')).toBe(true)
+    expect([r.pot.cores, r.area.look]).toEqual([1, M.ROUTE[2]]); expect(ev.some((e) => e.type === 'deeper')).toBe(true)
   })
 })
 describe('the cave town', () => {

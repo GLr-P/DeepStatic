@@ -1,9 +1,10 @@
 // The town below: rooms carved beside the shaft (crew quarters, research lab, deep traders) and the Static beacon up on
 // the surface. Part of core/mine.ts (re-exported there).
 import type { Mine, Place } from './mine'
-import { craftLevel, mod, type Item, newItem, refit, rollTier, stow, takeBars } from './loot'
+import { craftLevel, mod, dropItem, type Item, refit, stow, takeBars } from './loot'
 import { FINDS, totalLevel } from './skills'
 import { type FxId } from './tree'
+import { ROUTE } from './raid'
 
 export type Room = 'crew' | 'lab' | 'trade' | 'beacon' | 'town'
 export const ROOMS: Room[] = ['crew', 'lab', 'trade', 'beacon', 'town']
@@ -38,7 +39,7 @@ const DUE: Record<Room, (m: Mine) => boolean> = {
   crew: (m) => m.armory && totalLevel(m) >= 50,
   lab: (m) => m.dug.crew && totalLevel(m) >= 70,
   trade: (m) => m.dug.lab && totalLevel(m) >= 100,
-  beacon: (m) => m.yard && m.raid.clears > 0,
+  beacon: (m) => m.yard && m.raid.won[0] > 0,
   town: (m) => m.dug.trade && m.raid.won[1] > 0,
 }
 export const roomOffered = (m: Mine, r: Room) => !m.dug[r] && DUE[r](m)
@@ -97,7 +98,7 @@ const GEAR_PRICE = [400, 1200, 4000, 14000, 70000, 300000]
 export const HURRY_COST = 750
 export function restock(m: Mine, rnd: () => number = Math.random) {
   const lv = Math.max(craftLevel(m), 1 + Math.floor(m.raid.depth / 3)), between = (a: number, b: number) => a + Math.floor(rnd() * (b - a + 1))
-  const gear = (): Offer => { const base = 100 + Math.floor(rnd() * 12), tier = Math.max(2, rollTier(rnd, 1.5)), item = newItem(m, base, tier, lv, rnd); return { kind: 'gear', n: 1, item, price: Math.round((GEAR_PRICE[tier] * (1 + 0.25 * (lv - 1)) * (0.85 + rnd() * 0.3)) / 50) * 50, sold: false } }
+  const gear = (): Offer => { const been = ROUTE.filter((z) => m.raid.won[z] > 0), item = dropItem(m, lv, 1.5, rnd, been.length ? been[Math.floor(rnd() * been.length)] : -1, 2), tier = item.tier; return { kind: 'gear', n: 1, item, price: Math.round((GEAR_PRICE[tier] * (1 + 0.25 * (lv - 1)) * (0.85 + rnd() * 0.3)) / 50) * 50, sold: false } }
   const goods: (() => Offer)[] = [
     () => ({ kind: 'cores', n: 1, price: between(55, 80) * 100, sold: false }), () => { const n = between(8, 15); return { kind: 'rare', n, price: n * between(14, 20) * 10, sold: false } },
     () => { const n = between(15, 30); return { kind: 'gems', n, price: n * between(5, 8) * 10, sold: false } }, () => { const metal = Math.floor(rnd() * m.veins), n = between(5, 10); return { kind: 'bars', metal, n, price: n * between(5, 8) * 10 * (metal + 1), sold: false } },

@@ -52,7 +52,7 @@ describe('loot', () => {
   })
   it('upgrades cost materials, are certain to +4, and a failed one never hurts the item', () => {
     const m = smithy()
-    m.scrap = 1e4; m.money = 1e7; m.bars = [99, 0, 0, 0]
+    m.scrap = 1e4; m.raid.cores = 99; m.money = 1e7; m.bars = [99, 0, 0, 0]
     m.bag = [M.newItem(m, 1, 0, 1, () => 0.5)]
     for (let i = 0; i < 4; i++) expect(M.plusUp(m, 1, () => 0.999)).toBe('up')
     const before = [m.scrap, m.bars[0]]
@@ -73,6 +73,30 @@ describe('loot', () => {
       expect(m.bag[0].quirk).not.toBe(was)
       expect(Object.keys(M.mods(m))).toEqual([m.bag[0].quirk])
     }
+  })
+  it('strong gear takes a strong hero', () => {
+    const m = smithy(), i = M.newItem(m, 1, 0, 6, () => 0.5); m.bag = [i]
+    expect(M.wear(m, i.id)).toBe(false)
+    for (const s of M.STATS) m.cxp[s] = M.XP_AT[20]
+    expect(M.wear(m, i.id)).toBe(true)
+  })
+  it('refining goes up a tier, brings quirks and stops at legendary', () => {
+    const m = smithy(), i = M.newItem(m, 1, 0, 3, () => 0.5); m.bag = [i]
+    expect(M.refine(m, i.id)).toBe(false)
+    Object.assign(m, { money: 1e9, gems: 1e5, rare: 1e5 }); m.raid.cores = 99
+    const was = M.worth(i)
+    for (let k = 0; k < 4; k++) expect(M.refine(m, i.id, seeded(k + 3))).toBe(true)
+    expect(M.refine(m, i.id)).toBe(false)
+    expect([i.tier, i.more!.length]).toEqual([4, 2])
+    expect(new Set([i.quirk, ...i.more!.map((q) => q.q)]).size).toBe(3)
+    expect(M.worth(i)).toBeGreaterThan(was * 2)
+    expect(copy(m).bag).toEqual(m.bag)
+  })
+  it('zones drop their own gear most of the time', () => {
+    const m = smithy(), rnd = seeded(4); let own = 0
+    for (let k = 0; k < 300; k++) if ((M.baseOf(M.dropItem(m, 5, 0, rnd, 2).base) as M.Base).zone === 2) own++
+    expect(own / 300).toBeGreaterThan(0.55)
+    M.ZONES.forEach((_, z) => expect(M.DROPS.filter((d) => d.zone === z).length).toBe(4))
   })
   it('town quirks speed up buildings', () => {
     const m = smithy(), was = [M.pace(m, 'drill'), M.pace(m, 'forge')]

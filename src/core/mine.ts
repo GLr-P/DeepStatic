@@ -6,12 +6,12 @@
 // The forester, farm and slaughterer live in land.ts.
 import { BASKET, baskets, CROPS, cropPrice, FUEL, type Land, loadLand, maxWood, meatPrice, newLand, workLand } from './land'
 export * from './land'
-import { FINDS, fx, gain, level, pace, PERKS, PLACES, roll, seek, totalLevel, XP_AT } from './skills'
+import { FINDS, fx, gain, LEARN, level, pace, PERKS, PLACES, roll, seek, totalLevel, XP_AT } from './skills'
 export * from './skills'
 import { focusSlots } from './skills'
-import { loadHero, newHero, wear, type Slot, type Stat, type Style, type Attr, type Train, workYard } from './hero'
+import { loadHero, newHero, wear, type Slot, type Stat, type Style, type Attr, type Train, type Ward, workYard } from './hero'
 export * from './hero'
-import { loadRaidSave, newRaidSave, type RaidSave } from './raid'
+import { type Ability, loadRaidSave, newRaidSave, type RaidSave } from './raid'
 export * from './raid'
 import { craftItem, type Item, loadBag, mod, stow } from './loot'
 export * from './loot'
@@ -21,7 +21,7 @@ import { canPay, HOUSES, loadRooms, newRooms, ROOM, roomOffered, ROOMS, type Roo
 export * from './rooms'
 export * from './legends'
 export * from './quests'
-import { skipQuests, STOKE_GOAL } from './quests'
+import { moveQuests, skipQuests, STOKE_GOAL } from './quests'
 
 export interface Gem { id: number; x: number; y: number; kind: number; age: number }
 export type Place = 'drill' | Building
@@ -94,7 +94,7 @@ export const WARES: Ware[] = [
 export const WOOD_WARES = 6
 /** Your own gear: never sold. Each one made is its own item with its own rolls (loot.ts). */
 /** What a piece does on the hero: its slot, and what it adds. */
-export interface GearStat { slot: Slot; atk?: number; def?: number; hp?: number; style?: Style; attr?: Partial<Record<Attr, number>> }
+export interface GearStat { slot: Slot; atk?: number; def?: number; hp?: number; style?: Style; attr?: Partial<Record<Attr, number>>; ward?: Partial<Record<Ward, number>> }
 export interface Gear extends Recipe { kind: 'Tool' | 'Weapon' | 'Head' | 'Body' | 'Feet' | 'Hands' | 'Legs' | 'Back' | 'Charm' | 'Ring'; stat: GearStat }
 export const GEAR: Gear[] = [
   { name: 'Drift pick', kind: 'Tool', bars: [0, 5, 0, 0], gems: 0, rare: 0, lv: 3, stat: { slot: 'weapon', style: 'melee', atk: 3, attr: { tech: 2 } } },
@@ -112,9 +112,19 @@ export const GEAR: Gear[] = [
   { name: 'Knuckle ring', kind: 'Ring', bars: [2, 0, 0, 0], gems: 6, rare: 0, bone: 3, lv: 18, stat: { slot: 'ring', atk: 2, attr: { arcana: 3 } } },
   { name: 'Sap cloak', kind: 'Back', bars: [1, 0, 0, 0], gems: 0, rare: 0, wood: 8, hide: 10, lv: 22, stat: { slot: 'cape', def: 2, hp: 8, attr: { vigour: 3 } } },
   { name: 'Gut bow', kind: 'Weapon', bars: [0, 1, 0, 0], gems: 0, rare: 0, wood: 10, hide: 6, lv: 26, stat: { slot: 'weapon', style: 'ranged', atk: 10, attr: { precision: 3 } } },
+  // the first things anyone can make, and gear against what the deeper zones do
+  { name: 'Scrap blade', kind: 'Weapon', bars: [3, 0, 0, 0], gems: 0, rare: 0, lv: 1, stat: { slot: 'weapon', style: 'melee', atk: 3 } },
+  { name: 'Scrap vest', kind: 'Body', bars: [4, 0, 0, 0], gems: 0, rare: 0, lv: 1, stat: { slot: 'chest', def: 3, hp: 5 } },
+  { name: 'Filter mask', kind: 'Head', bars: [0, 3, 0, 0], gems: 0, rare: 0, wood: 6, hide: 8, lv: 13, stat: { slot: 'helmet', def: 3, hp: 4, ward: { rot: 16 } } },
+  { name: 'Rubber soles', kind: 'Feet', bars: [0, 0, 3, 0], gems: 0, rare: 0, wood: 10, hide: 10, lv: 19, stat: { slot: 'boots', def: 4, ward: { shock: 16 } } },
+  { name: 'Heat apron', kind: 'Body', bars: [0, 2, 4, 0], gems: 0, rare: 0, hide: 16, lv: 25, stat: { slot: 'chest', def: 8, hp: 8, ward: { heat: 24 } } },
+  { name: 'Earthing gloves', kind: 'Hands', bars: [4, 0, 2, 0], gems: 0, rare: 3, hide: 8, lv: 29, stat: { slot: 'gloves', atk: 2, def: 3, ward: { shock: 18 } } },
+  { name: 'Fur hood', kind: 'Head', bars: [0, 0, 2, 2], gems: 0, rare: 4, hide: 18, bone: 6, lv: 36, stat: { slot: 'helmet', def: 7, hp: 8, ward: { cold: 24 } } },
+  { name: 'Long barrel', kind: 'Weapon', bars: [0, 6, 0, 5], gems: 8, rare: 8, lv: 40, stat: { slot: 'weapon', style: 'ranged', atk: 15, attr: { precision: 3, tech: 2 } } },
+  { name: 'Umbral staff', kind: 'Weapon', bars: [3, 0, 0, 6], gems: 20, rare: 8, wood: 20, lv: 43, stat: { slot: 'weapon', style: 'magic', atk: 15, attr: { arcana: 4 } } },
 ]
-/** Gear from this one on is armour, made from the slaughterer's hide and bone. */
-export const ARMOUR = 6
+/** Weapons and tools are on one shelf of the weaponsmith, clothes on the other. */
+export const isArmour = (g: Gear) => g.stat.slot !== 'weapon' && g.stat.slot !== 'accessory'
 /** A piece in work: one of GEAR when keep is set, else one of WARES. t counts from the moment the robot leaves. */
 export interface Job { gear: number; keep: boolean; t: number }
 /** leg: 'load' waits at the forge, 'go' carries a bar over, 'back' walks home. */
@@ -156,6 +166,8 @@ export interface Mine extends Land, RoomState {
   /** The weaponsmith: the order in work, things on the rack for sale, and how many of each you kept. */
   /** The goal being worked on, an index in quests(). */
   quest: number
+  /** Goals paid under the old order, for saves from before it changed. */
+  paid: string[]
   /** How hot each workplace runs, 0 to 1: taps heat it, and it cools by itself. */
   heat: Record<Hot, number>
   job: Job | null; goods: number[]; own: number[]
@@ -165,6 +177,8 @@ export interface Mine extends Land, RoomState {
   tree: string[]
   /** The hero: the item worn in each slot (its id, -1 empty), combat XP, the stat the yard trains, seconds into a bout. */
   worn: Record<Slot, number>; cxp: Record<Stat, number>; train: Train; bout: number
+  /** Abilities picked for raids, besides the weapon's own. */
+  acts: Ability[]
   /** Raids: boss cores, whether the hero needs repair, and records. */
   raid: RaidSave
   runner: Runner; customers: Customer[]; next: Record<Shop, number>
@@ -199,7 +213,7 @@ export type Solid = (x: number, y: number) => boolean
 /** Gems, and ingots of any metal. The forge is the only source of ingots, so it can't cost any. */
 export const BUILD_COST: Record<Building, { gems: number; bars: number; wood: number }> = {
   forge: { gems: 5, bars: 0, wood: 0 }, jeweler: { gems: 5, bars: 5, wood: 0 }, armory: { gems: 5, bars: 5, wood: 0 },
-  forester: { gems: 5, bars: 5, wood: 0 }, farm: { gems: 5, bars: 5, wood: 10 }, butcher: { gems: 5, bars: 5, wood: 15 }, yard: { gems: 10, bars: 10, wood: 0 },
+  forester: { gems: 5, bars: 5, wood: 0 }, farm: { gems: 5, bars: 5, wood: 10 }, butcher: { gems: 5, bars: 5, wood: 15 }, yard: { gems: 5, bars: 4, wood: 0 },
 }
 /** What makes each building show up. */
 export const SHOWS_AT = { dug: 20, smelted: 5, gems: 5, money: 500, gearSold: 5, wood: 20, crops: 20 }
@@ -226,6 +240,8 @@ export const LOOKS = 5
 export const FETCH_SEC = 9
 /** Seconds of making for each ingot in a piece. */
 export const GEAR_SEC = 45
+/** The very first pieces are thrown together, so the first raid isn't far off. */
+export const QUICK = 0.35
 export const MAX_GOODS = 3
 /** Spots along the street (world x). */
 export const SPOT = { forge: 214, jeweler: 246, queue: { jeweler: [322, 341, 360], armory: [518, 537, 556], farm: [-530, -549, -568], butcher: [-828, -847, -866] }, edge: 790, west: -985 }
@@ -245,7 +261,7 @@ export const newMine = (): Mine => ({
   perks: Object.fromEntries(PLACES.map((p) => [p, PERKS[p].map(() => -1)])) as Record<Place, number[]>, finds: FINDS.map(() => 0), ring: 0, making: 0, ware: 0, wareOn: true, wait: null, worm: null,
   rings: [], smelt: -1, craft: -1,
   runner: { x: SPOT.forge, metal: 0, leg: 'load' }, customers: [], next: { jeweler: 3, armory: 3, farm: 3, butcher: 3 },
-  quest: 0, heat: { forge: 0, jeweler: 0, armory: 0 }, job: null, goods: [], own: GEAR.map(() => 0), bag: [], nextItem: 1, scrap: 0, tree: [], ...newRooms(), ...newHero(), raid: newRaidSave(),
+  quest: 0, paid: [], heat: { forge: 0, jeweler: 0, armory: 0 }, job: null, goods: [], own: GEAR.map(() => 0), bag: [], nextItem: 1, scrap: 0, tree: [], ...newRooms(), ...newHero(), raid: newRaidSave(),
   up: { motor: 0, bit: 0, scanner: 0, sensor: 0, heat: 0, moulds: 0, rack: 0, cut: 0, hands: 0, counter: 0, anvil: 0, temper: 0, stand: 0, saw: 0, roots: 0, shed: 0, soil: 0, seed: 0, silo: 0, pen: 0, blade: 0, cold: 0 },
 })
 /** The chance of each metal in a piece of ore. Every metal the Mining level has reached turns up. */
@@ -271,7 +287,7 @@ export const ringPrice = (m: Mine, k = m.ring) => Math.round(RINGS[k].price * (1
 export const maxRings = (m: Mine) => MAX_RINGS + 2 * m.up.counter
 /** Ingots in a piece of work (the one in work, else the goods picked). */
 const pieceBars = (j: Job | null) => (j ? (j.keep ? GEAR : WARES)[j.gear] : null)?.bars.reduce((a, n) => a + n, 0)
-export const gearSec = (m: Mine, j: Job | null = m.job) => GEAR_SEC * (pieceBars(j) ?? WARES[m.ware].bars.reduce((a, n) => a + n, 0)) * 0.87 ** m.up.anvil
+export const gearSec = (m: Mine, j: Job | null = m.job) => (j?.keep && GEAR[j.gear].lv < 2 ? QUICK : 1) * GEAR_SEC * (pieceBars(j) ?? WARES[m.ware].bars.reduce((a, n) => a + n, 0)) * 0.87 ** m.up.anvil
 /** Real seconds for a whole piece: the fetch at full speed, the making slower out of focus. */
 export const pieceSec = (m: Mine) => FETCH_SEC + gearSec(m) / pace(m, 'armory')
 export const warePrice = (m: Mine, k = m.ware) => Math.round(WARES[k].price * (1 + 0.1 * m.up.temper) * (1 + fx(m, 'armory', 'price') + mod(m, 'price')))
@@ -376,7 +392,11 @@ export function loadMine(raw: unknown): Mine {
       m.field.push({ id: m.nextId++, x: g.x, y: g.y, kind: Math.floor(num(g.kind)) % GEM_KINDS, age: 9 })
     }
   }
-  if (typeof r.quest === 'number' && r.quest >= 0) m.quest = Math.floor(r.quest) + (r.quest >= STOKE_GOAL && (r.st as Record<string, unknown> | undefined)?.stokes === undefined ? 1 : 0); else skipQuests(m)
+  const goal = typeof r.quest === 'number' && r.quest >= 0 ? Math.floor(r.quest) + (r.quest >= STOKE_GOAL && (r.st as Record<string, unknown> | undefined)?.stokes === undefined ? 1 : 0) : -1
+  if (goal < 0) skipQuests(m)
+  else if (Array.isArray(r.paid)) { m.quest = goal; m.paid = r.paid.filter((p): p is string => typeof p === 'string') }
+  else if (goal <= 12) m.quest = goal
+  else moveQuests(m, goal)
   openVeins(m)
   return m
 }
@@ -721,13 +741,16 @@ export function collect(m: Mine, id: number): Gem | null {
   return m.field.splice(i, 1)[0]
 }
 
-/** Time away (up to 8 hours): everything keeps working at half speed, focus and XP included. */
+/** Time away (up to 8 hours): the town keeps making and selling at half speed, but nobody learns: XP is for playing. */
 export const OFFLINE_SPEED = 0.5
 /** The longest stretch away that counts, in seconds. */
 export const awayCap = (m: Mine) => OFFLINE_CAP + 3600 * mod(m, 'awaycap')
 /** How fast the town runs while away. */
 export const awaySpeed = (m: Mine) => OFFLINE_SPEED * (1 + mod(m, 'offline'))
-export const offline = (m: Mine, seconds: number, rnd: () => number = Math.random) => run(m, Math.min(Math.max(0, seconds), awayCap(m)), awaySpeed(m), rnd)
+export function offline(m: Mine, seconds: number, rnd: () => number = Math.random) {
+  LEARN.on = false
+  try { return run(m, Math.min(Math.max(0, seconds), awayCap(m)), awaySpeed(m), rnd) } finally { LEARN.on = true }
+}
 /** Play s seconds in one go, at a share of full speed. */
 export function run(m: Mine, s: number, speed = 1, rnd: () => number = Math.random) {
   const before = { money: m.money, dug: m.st.dug, rare: m.rareFound, lv: totalLevel(m) }

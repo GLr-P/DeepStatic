@@ -454,12 +454,12 @@ describe('mine', () => {
     const m = skilled()
     m.armory = true; m.wareOn = false
     m.bars = [5, 5, 5, 5]; m.hide = 14; m.bone = 3
-    expect(M.gearState(m, M.ARMOUR + 1)).toBe('need')
+    expect(M.gearState(m, 7)).toBe('need')
     m.bone = 4
-    expect(M.makeGear(m, M.ARMOUR + 1)).toBe(true)
+    expect(M.makeGear(m, 7)).toBe(true)
     expect([m.hide, m.bone]).toEqual([0, 0])
     run(m, 110)
-    expect(m.own[M.ARMOUR + 1]).toBe(1)
+    expect(m.own[7]).toBe(1)
   })
   it('caps time away and survives bad saves', () => {
     const m = skilled()
@@ -514,8 +514,11 @@ describe('skills and focus', () => {
     const m = M.newMine()
     const r = M.offline(m, 3600)
     expect(r.ore).toBeGreaterThan(1800 * 0.9) // iron joins in on the way, and is slower to dig
-    expect(r.ore).toBeLessThan(1800 * 1.15) // a few drill levels on the way
-    expect(m.xp.drill).toBeGreaterThan(1000)
+    expect(r.ore).toBeLessThan(1800 * 1.05)
+    expect(m.xp.drill).toBe(0) // nobody learns while you are away
+    m.yard = true; m.focus = 'yard'; M.offline(m, 3600)
+    expect([m.xp.yard, m.cxp.melee]).toEqual([0, 0])
+    M.tick(m, 60); expect(m.cxp.melee).toBeGreaterThan(0)
   })
 })
 
@@ -686,7 +689,7 @@ describe('hero', () => {
     expect(M.title({ ...a, precision: 4, tech: 4 })).toBe('Gunslinger')
   })
   it('saves keep the hero, and drop gear that is no longer owned', () => {
-    const m = yard(); m.bag = [M.newItem(m, 6, 2, 3, () => 0.7)]; M.wear(m, 1); m.cxp.magic = 500; m.train = 'magic'
+    const m = yard(); m.bag = [M.newItem(m, 6, 1, 1, () => 0.7)]; M.wear(m, 1); m.cxp.magic = 500; m.train = 'magic'
     const back = M.loadMine(JSON.parse(JSON.stringify(m)))
     expect([back.worn.helmet, back.cxp.magic, back.train, back.yard]).toEqual([1, 500, 'magic', true])
     expect(back.bag).toEqual(m.bag)

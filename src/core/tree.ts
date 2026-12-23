@@ -2,18 +2,24 @@
 // there); town nodes are spread through it. Paid with points from the total level, big nodes also with static ore and
 // boss cores. Part of core/mine.ts (re-exported there).
 import type { Mine, Place } from './mine'
-import { ATTR, ATTRS, type Attr } from './hero'
+import { ATTR, ATTRS, type Attr, type Ward, WARD_NAME } from './hero'
 import { QUIRK, type QuirkId, refit } from './loot'
 import { PLACES, SKILL, totalLevel } from './skills'
 
 /** Effects only the tree has. Shares, except atk, def, hp, the paths, sentry and overheal. */
 import { LEGEND_TEXT, type LegendId } from './legends'
+import { ABILITY, type Ability } from './raid'
 export type TreeFx = Attr | 'atk' | 'def' | 'hp' | 'hpp' | 'crush' | 'frail' | 'soft' | 'cruel' | 'echo' | 'overheal' | 'sentry' | 'arc' | 'ricochet' | 'over' | 'bulk' | 'bark' | 'counter'
   | 'spree' | 'primed' | 'calm' | 'sturdy' | 'stay' | 'blaze' | 'tap' | 'store' | 'sale' | 'lab' | 'smith' | 'scrap'
   | 'price' | 'xp' | 'offline' | 'awaycap' | 'slots' | 'gems' | 'static' | 'find' | `at-${Place}`
+  | 'combo' | 'rage' | 'soul' | 'rend' | 'chill' | 'tempo' | 'ready' | 'bounty' | `w-${Ward}` | `a-${Ability}` | 'hands'
 export type FxId = QuirkId | TreeFx | LegendId
 const pc = (n: number) => `${n < 0.02 ? (n * 100).toFixed(1) : Math.round(n * 100)}%`
-const TEXT: Record<Exclude<TreeFx, Attr | `at-${Place}`>, (n: number) => string> = {
+const TEXT: Record<Exclude<TreeFx, Attr | `at-${Place}` | `w-${Ward}` | `a-${Ability}`>, (n: number) => string> = {
+  hands: () => 'Take one more ability on raids',
+  combo: (n) => `Each hit in a row on the same foe does ${pc(n)} more, up to 10 hits`, rage: (n) => `Up to ${pc(n)} more damage the lower your health`, soul: (n) => `Every kill adds ${pc(n)} damage for the rest of the raid, up to 30 kills`,
+  rend: (n) => `Hits tear armour: the foe takes ${pc(n)} more from you each time, up to 8 times`, chill: (n) => `${pc(n)} chance a hit freezes a foe for a moment`, tempo: (n) => `A parry makes you attack ${pc(n)} faster for 5 s`,
+  ready: (n) => `Every wave starts with ${pc(n)} charge in your abilities`, bounty: (n) => `${pc(n)} better chance that a boss drops a second piece of gear`,
   atk: (n) => `+${n} attack`, def: (n) => `+${n} defence`, hp: (n) => `+${n} health`, hpp: (n) => `${pc(n)} more health`,
   crush: (n) => `${pc(n)} more damage`, frail: (n) => `You take ${pc(n)} more damage`, soft: (n) => `Hits that aren't critical do ${pc(n)} less`,
   cruel: () => 'Critical hits do triple damage instead of double', echo: (n) => `${pc(n)} chance an ability is ready again at once`,
@@ -29,6 +35,8 @@ const TEXT: Record<Exclude<TreeFx, Attr | `at-${Place}`>, (n: number) => string>
 }
 export function fxText(id: FxId, n: number): string {
   if (id in LEGEND_TEXT) return LEGEND_TEXT[id as LegendId]
+  if (id.startsWith('w-')) return `+${n} ${WARD_NAME[id.slice(2) as Ward]} ward`
+  if (id.startsWith('a-')) { const a = ABILITY[id.slice(2) as Ability]; return `Teaches ${a.name}: ${a.text[0].toLowerCase()}${a.text.slice(1)}` }
   if (id.startsWith('at-')) return `${SKILL[id.slice(3) as Place]} works ${pc(n)} faster`
   if ((ATTRS as string[]).includes(id)) return `+${n} ${ATTR[id as Attr].name}`
   return id in QUIRK ? QUIRK[id as QuirkId].text(pc(n)) : TEXT[id as keyof typeof TEXT](n)
@@ -48,63 +56,63 @@ type Row = [name: string, kind: NodeKind, u: number, v: number, fx: Partial<Reco
  *  Links point at earlier rows of the same path; row 0 joins the centre. */
 const PATHS: Record<Attr, Row[]> = {
   might: [
-    ['Sap', 'small', 46, 0, { might: 2 }, []], ['Heavy arms', 'small', 76, -5, { atk: 2 }, [0]], ['Long swing', 'notable', 104, 3, { crush: 0.12 }, [1]],
+    ['Sap', 'small', 46, 0, { might: 2 }, []], ['Heavy arms', 'small', 76, -5, { atk: 2 }, [0]], ['Leap', 'notable', 104, 3, { 'a-leap': 1, crush: 0.05 }, [1]],
     ['Rising sap', 'small', 134, 0, { might: 2 }, [2]], ['Thirst', 'small', 116, -32, { leech: 0.02 }, [2]], ['Whetted saws', 'small', 114, 36, { 'at-forester': 0.15 }, [2]],
-    ['Bloodwood', 'notable', 150, -46, { leech: 0.04, hpp: 0.06 }, [4]], ['Heart sense', 'small', 146, 46, { find: 0.5 }, [5]], ['Quick axe', 'small', 164, 7, { swift: 0.06 }, [3]],
+    ['Bloodwood', 'notable', 150, -46, { leech: 0.04, hpp: 0.06 }, [4]], ['Heart sense', 'small', 146, 46, { find: 0.5 }, [5]], ['Momentum', 'small', 164, 7, { combo: 0.02 }, [3]],
     ['Blood price', 'key', 202, -6, { crush: 0.4, frail: 0.25 }, [8, 6]], ['Finish it', 'small', 180, 40, { execute: 0.2 }, [7, 8]],
     // past the keystone
-    ['Deep cut', 'small', 238, -6, { crush: 0.06 }, [9]], ['Broad blade', 'small', 230, -46, { atk: 3 }, [11]], ['Wide stance', 'small', 230, 36, { hpp: 0.05 }, [11, 10]],
+    ['Deep cut', 'small', 238, -6, { crush: 0.06 }, [9]], ['Bad blood', 'small', 230, -46, { rage: 0.25 }, [11]], ['Wide stance', 'small', 230, 36, { hpp: 0.05 }, [11, 10]],
     ['Gorged', 'notable', 252, -84, { leech: 0.04, hp: 15 }, [12]], ['Lumber rights', 'notable', 252, 78, { 'at-forester': 0.25, store: 0.1 }, [13]], ['Red harvest', 'notable', 274, -34, { execute: 0.25, crush: 0.1 }, [11, 12]],
-    ['Roar', 'small', 274, 24, { swift: 0.08 }, [11, 13]], ['Timber', 'small', 290, -98, { might: 3 }, [14]], ['Old rings', 'small', 290, 98, { find: 0.5 }, [15]], ['Avalanche', 'key', 316, -4, { spree: 0.15 }, [16, 17]],
+    ['Body count', 'small', 274, 24, { soul: 0.008 }, [11, 13]], ['Timber', 'small', 290, -98, { might: 3 }, [14]], ['Old rings', 'small', 290, 98, { find: 0.5 }, [15]], ['Avalanche', 'key', 316, -4, { spree: 0.15 }, [16, 17]],
   ],
   arcana: [
     ['Spark', 'small', 46, 0, { arcana: 2 }, []], ['Quick charge', 'small', 80, -24, { haste: 0.08 }, [0]], ['Bright edge', 'small', 80, 24, { atk: 2 }, [0]],
-    ['Fine cutting', 'notable', 118, -32, { 'at-jeweler': 0.2, price: 0.05 }, [1]], ['Searing light', 'notable', 118, 32, { burn: 0.15, atk: 2 }, [2]], ['Facet', 'small', 152, -18, { arcana: 2 }, [3]],
-    ['Ember', 'small', 152, 18, { burn: 0.1 }, [4]], ['Faceted mind', 'notable', 114, 0, { arcana: 3, haste: 0.08 }, [1, 2]], ['Echo', 'key', 192, 0, { echo: 0.3 }, [5, 6]],
+    ['Fine cutting', 'notable', 118, -32, { 'at-jeweler': 0.2, price: 0.05 }, [1]], ['Searing light', 'notable', 118, 32, { burn: 0.15, atk: 2 }, [2]], ['Frostbite', 'small', 152, -18, { chill: 0.08 }, [3]],
+    ['Ember', 'small', 152, 18, { burn: 0.1 }, [4]], ['Falling star', 'notable', 114, 0, { 'a-meteor': 1, arcana: 1 }, [1, 2]], ['Echo', 'key', 192, 0, { echo: 0.3 }, [5, 6]],
     ['Steady loupe', 'small', 148, -52, { 'at-jeweler': 0.15 }, [3]], ['Gem song', 'small', 148, 52, { gems: 0.25 }, [4]],
     // past the keystone
-    ['Afterglow', 'small', 230, 0, { arcana: 2 }, [8]], ['Lens', 'small', 214, -46, { haste: 0.08 }, [8, 9]], ['Kindling', 'small', 214, 46, { burn: 0.1 }, [8, 10]],
+    ['Afterglow', 'small', 230, 0, { arcana: 2 }, [8]], ['Head start', 'small', 214, -46, { ready: 0.12 }, [8, 9]], ['Kindling', 'small', 214, 46, { burn: 0.1 }, [8, 10]],
     ['Showroom', 'notable', 252, -74, { sale: 0.2, 'at-jeweler': 0.2 }, [12]], ['White heat', 'notable', 252, 74, { blaze: 0.5, stay: 0.25 }, [13]], ['Overflow', 'notable', 266, -24, { over: 0.15, arcana: 2 }, [11]],
     ['Wildfire', 'small', 266, 24, { burn: 0.12 }, [11]], ['Cut glass', 'small', 294, -62, { price: 0.04 }, [14, 16]], ['Gem fever', 'small', 294, 62, { gems: 0.25 }, [15, 17]], ['Twin spark', 'key', 318, 0, { primed: 1 }, [16, 17]],
   ],
   tech: [
     ['Spare parts', 'small', 46, 0, { tech: 2 }, []], ['Oiled gears', 'small', 76, 0, { 'at-drill': 0.15 }, [0]], ['Wiring', 'small', 76, -28, { tech: 2 }, [1]],
     ['Servo grip', 'notable', 108, -28, { swift: 0.1, atk: 2 }, [2]], ['Tuned sensor', 'small', 76, 28, { static: 0.25 }, [1]], ['Second motor', 'small', 108, 28, { 'at-drill': 0.15 }, [4]],
-    ['Sure footing', 'notable', 108, 0, { dodge: 0.06, def: 2 }, [1]], ['Side step', 'small', 142, -28, { dodge: 0.03 }, [3]], ['Foreman\'s clock', 'notable', 142, 28, { foreman: 0.12 }, [5]],
-    ['Main board', 'small', 172, 0, { tech: 3 }, [6, 7, 8]], ['Standing sentry', 'key', 206, 0, { sentry: 1 }, [9]],
+    ['Mine layer', 'notable', 108, 0, { 'a-mine': 1, dodge: 0.03 }, [1]], ['Side step', 'small', 142, -28, { dodge: 0.03 }, [3]], ['Foreman\'s clock', 'notable', 142, 28, { foreman: 0.12 }, [5]],
+    ['Extra hand', 'key', 172, 0, { hands: 1 }, [6, 7, 8]], ['Standing sentry', 'key', 206, 0, { sentry: 1 }, [9]],
     // past the keystone
-    ['Bus line', 'small', 240, 0, { tech: 2 }, [10]], ['Relay', 'small', 240, -36, { haste: 0.06 }, [11]], ['Conveyor', 'small', 240, 36, { 'at-drill': 0.15 }, [11]],
+    ['Bus line', 'small', 240, 0, { tech: 2 }, [10]], ['Loose rivets', 'small', 240, -36, { rend: 0.02 }, [11]], ['Conveyor', 'small', 240, 36, { 'at-drill': 0.15 }, [11]],
     ['Assembly line', 'notable', 240, -74, { smith: 0.25, 'at-armory': 0.2 }, [12]], ['Big bits', 'notable', 240, 74, { tap: 0.5, 'at-drill': 0.15 }, [13]], ['Overdrive', 'small', 276, -36, { swift: 0.06 }, [12]],
     ['Test bench', 'notable', 276, 36, { lab: 0.25 }, [13]], ['Backup cell', 'small', 276, -74, { tech: 3 }, [14, 16]], ['Magnet', 'small', 276, 74, { static: 0.25 }, [15, 17]], ['Third shift', 'key', 316, 0, { slots: 1 }, [16, 17]],
   ],
   precision: [
-    ['Still hands', 'small', 46, 0, { precision: 2 }, []], ['Clean cut', 'small', 74, 0, { atk: 2 }, [0]], ['Steady breath', 'notable', 104, 0, { crit: 0.08 }, [1]],
+    ['Still hands', 'small', 46, 0, { precision: 2 }, []], ['Clean cut', 'small', 74, 0, { atk: 2 }, [0]], ['Arrow rain', 'notable', 104, 0, { 'a-rain': 1, crit: 0.04 }, [1]],
     ['Long sight', 'small', 132, 0, { precision: 2 }, [2]], ['Soft spot', 'small', 158, 0, { crit: 0.04 }, [3]], ['Cold read', 'key', 208, 0, { cruel: 1, soft: 0.1 }, [4]],
     ['Merciless', 'small', 178, -30, { execute: 0.25 }, [4, 5]], ['Big game', 'small', 178, 30, { bane: 0.12 }, [4, 5]], ['Sharp knives', 'small', 88, -30, { 'at-butcher': 0.15 }, [1]],
     ['Good meal', 'small', 88, 30, { feast: 0.3 }, [1]], ['Nothing wasted', 'notable', 124, -42, { 'at-butcher': 0.2, luck: 0.15 }, [8]], ['First blood', 'notable', 124, 42, { opener: 0.5 }, [9]],
     // past the keystone
-    ['Draw', 'small', 236, 0, { precision: 2 }, [5]], ['Upper ring', 'small', 257, -36, { crit: 0.04 }, [12]], ['Lower ring', 'small', 257, 36, { atk: 3 }, [12]],
+    ['Draw', 'small', 236, 0, { precision: 2 }, [5]], ['Upper ring', 'small', 257, -36, { crit: 0.04 }, [12]], ['Trophy wall', 'small', 257, 36, { bounty: 0.15 }, [12]],
     ['Quick hands', 'notable', 299, -36, { swift: 0.1, crit: 0.04 }, [13]], ['Marked prey', 'notable', 299, 36, { bane: 0.15, opener: 0.3 }, [14]], ['Far ring', 'small', 320, 0, { precision: 3 }, [15, 16]], ['Dead calm', 'key', 278, 0, { calm: 0.05 }, [15, 16]],
     ['Smokehouse', 'notable', 238, -80, { 'at-butcher': 0.2, store: 0.1 }, [13]], ['Scavenger', 'notable', 238, 80, { scrap: 0.3, luck: 0.2 }, [14]], ['Long table', 'small', 276, -94, { feast: 0.4 }, [19]], ['Keen nose', 'small', 276, 94, { greed: 0.25 }, [20]],
   ],
   vigour: [
     ['Seed', 'small', 46, 0, { vigour: 2 }, []], ['Thick skin', 'small', 73, -17, { hp: 8 }, [0]], ['Rich soil', 'small', 76, 19, { 'at-farm': 0.15 }, [0]],
-    ['Slow mend', 'small', 102, -38, { regen: 0.003 }, [1]], ['Thick blood', 'notable', 107, -6, { hpp: 0.12 }, [1]], ['Good harvest', 'notable', 106, 34, { 'at-farm': 0.2, xp: 0.05 }, [2]],
-    ['Deep roots', 'small', 136, -54, { hp: 10 }, [3]], ['New growth', 'small', 140, -22, { vigour: 2 }, [4]], ['Night dew', 'small', 143, 14, { regen: 0.003 }, [4]],
+    ['Slow mend', 'small', 102, -38, { regen: 0.003 }, [1]], ['Spore cloud', 'notable', 107, -6, { 'a-cloud': 1, hpp: 0.05 }, [1]], ['Good harvest', 'notable', 106, 34, { 'at-farm': 0.2, xp: 0.05 }, [2]],
+    ['Moss lining', 'small', 136, -54, { 'w-rot': 12, hp: 4 }, [3]], ['New growth', 'small', 140, -22, { vigour: 2 }, [4]], ['Night dew', 'small', 143, 14, { regen: 0.003 }, [4]],
     ['Slow seasons', 'small', 140, 54, { offline: 0.15 }, [5]], ['Second spring', 'notable', 172, -42, { regen: 0.007 }, [6, 7]], ['Overgrowth', 'key', 202, 6, { overheal: 1 }, [8, 10]],
     // past the keystone
     ['Trunk', 'small', 238, 4, { vigour: 2 }, [11]], ['Low bough', 'small', 226, -42, { hp: 12 }, [11, 10]], ['Fallow field', 'small', 222, 52, { 'at-farm': 0.15 }, [11, 9]],
-    ['High bough', 'notable', 266, -28, { hpp: 0.1, regen: 0.004 }, [12]], ['Sun side', 'small', 266, 34, { vigour: 2 }, [12]], ['Ironwood', 'notable', 256, -80, { def: 4, hp: 15 }, [13]], ['Granary', 'notable', 256, 86, { store: 0.25, 'at-farm': 0.15 }, [14]],
+    ['High bough', 'notable', 266, -28, { hpp: 0.1, regen: 0.004 }, [12]], ['Rubber bark', 'small', 266, 34, { 'w-shock': 16 }, [12]], ['Ironwood', 'notable', 256, -80, { def: 4, hp: 15 }, [13]], ['Granary', 'notable', 256, 86, { store: 0.25, 'at-farm': 0.15 }, [14]],
     ['Crown', 'small', 298, -56, { regen: 0.004 }, [15, 17]], ['Long summer', 'small', 298, 62, { offline: 0.15 }, [16, 18]], ['Old growth', 'key', 314, 4, { hpp: 0.25, sturdy: 0.1 }, [15, 16]],
   ],
   guard: [
     ['Rivet', 'small', 46, 0, { guard: 2 }, []], ['Plating', 'small', 84, -32, { def: 2 }, [0]], ['Hot forge', 'small', 84, 32, { 'at-forge': 0.15 }, [0]],
-    ['Braced stance', 'notable', 96, 0, { block: 0.07 }, [0]], ['Barbed plate', 'notable', 130, -50, { thorns: 0.5 }, [1]], ['Two shifts', 'notable', 130, 50, { 'at-forge': 0.15, 'at-armory': 0.15 }, [2]],
-    ['Crossbar', 'small', 134, 0, { guard: 2 }, [3]], ['Thick plate', 'small', 172, -42, { def: 3 }, [4]], ['Good tools', 'small', 172, 42, { 'at-armory': 0.15 }, [5]],
+    ['Shield bash', 'notable', 96, 0, { 'a-bash': 1, block: 0.04 }, [0]], ['Barbed plate', 'notable', 130, -50, { thorns: 0.5 }, [1]], ['Two shifts', 'notable', 130, 50, { 'at-forge': 0.15, 'at-armory': 0.15 }, [2]],
+    ['Quick answer', 'small', 134, 0, { tempo: 0.35 }, [3]], ['Heat shield', 'small', 172, -42, { 'w-heat': 12, def: 1 }, [4]], ['Good tools', 'small', 172, 42, { 'at-armory': 0.15 }, [5]],
     ['Standing guard', 'small', 176, 0, { ward: 0.08 }, [6, 7, 8]], ['Living wall', 'key', 210, 0, { bulk: 0.3 }, [9]],
     // past the keystone
     ['Gate', 'small', 246, 0, { guard: 2 }, [10]], ['West wall', 'small', 246, -38, { def: 3 }, [11]], ['East wall', 'small', 246, 38, { 'at-forge': 0.15 }, [11]],
-    ['Spiked wall', 'notable', 246, -78, { thorns: 0.5, block: 0.04 }, [12]], ['Banked coals', 'notable', 246, 78, { stay: 0.5, 'at-forge': 0.15 }, [13]], ['Tower', 'small', 280, -58, { ward: 0.08 }, [12, 14]], ['Kiln', 'small', 280, 58, { blaze: 0.25 }, [13, 15]],
+    ['Spiked wall', 'notable', 246, -78, { thorns: 0.5, block: 0.04 }, [12]], ['Banked coals', 'notable', 246, 78, { stay: 0.5, 'at-forge': 0.15 }, [13]], ['Fur lining', 'small', 280, -58, { 'w-cold': 18 }, [12, 14]], ['Kiln', 'small', 280, 58, { blaze: 0.25 }, [13, 15]],
     ['Keep', 'notable', 284, 0, { sturdy: 0.08, hp: 15 }, [11]], ['Unbroken', 'key', 322, 0, { sturdy: 0.15, soft: 0.1 }, [18]], ['Storehouse', 'small', 288, 94, { store: 0.15 }, [15]], ['Watchtower', 'small', 288, -94, { guard: 3 }, [14]],
   ],
 }
@@ -152,11 +160,11 @@ export const nodeOf = (id: string) => BY.get(id)
 export const mixOf = (n: TreeNode): [Attr, Attr] => { const k = +n.id.split('.')[1]; return [RING[k], RING[(k + 1) % 6]] }
 
 /** Levels (all skills together) for one point. Raids give the rest: each zone's boss once, and the descent by its deepest floor. */
-export const LEVELS_PER_TREE_POINT = 4
+export const LEVELS_PER_TREE_POINT = 6
 export const BOSS_POINTS = 5
 export const FLOORS_PER_POINT = 5
 export const MAX_FLOOR_POINTS = 20
-export const raidPoints = (m: Mine) => m.raid.won.filter((n) => n > 0).length * BOSS_POINTS + Math.min(MAX_FLOOR_POINTS, Math.floor(m.raid.depth / FLOORS_PER_POINT))
+export const raidPoints = (m: Mine) => m.raid.won.filter((n) => n > 0).length * BOSS_POINTS + m.raid.rank.reduce((a, n) => a + Math.max(0, n - 1), 0) + Math.min(MAX_FLOOR_POINTS, Math.floor(m.raid.depth / FLOORS_PER_POINT))
 export const treePoints = (m: Mine) => Math.floor((totalLevel(m) - PLACES.length) / LEVELS_PER_TREE_POINT) + raidPoints(m)
 export const pointsUsed = (m: Mine) => m.tree.reduce((a, id) => a + NODE_COST[BY.get(id)!.kind].pts, 0)
 export const pointsLeft = (m: Mine) => treePoints(m) - pointsUsed(m)

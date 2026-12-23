@@ -14,7 +14,7 @@ export const MAX_LEVEL = 99
  *  An object so tests of single buildings can switch both off. */
 export const SPEED = { slow: 0.1, level: 0.01 }
 /** XP per action grows with level, so the top levels take weeks instead of years. */
-export const XP_GROWTH = 0.1
+export const XP_GROWTH = 0.02
 
 /** Total XP to reach each level (index = level); the usual 1-99 curve: 83 for level 2, about 101k for 50, 13M for 99. */
 export const XP_AT: number[] = (() => {
@@ -224,9 +224,11 @@ export const pace = (m: Mine, at: Place) => (focused(m, at) ? 1 + mod(m, 'forema
 /** XP for one action is worth this much more at the building's level, and with XP perks. */
 export const xpRate = (m: Mine, at: Place) => (1 + XP_GROWTH * (level(m, at) - 1)) * (1 + fx(m, at, 'xp') + mod(m, 'xp'))
 
+/** Off while the time away is worked through: the town keeps making things, but nobody learns. */
+export const LEARN = { on: true }
 /** Add XP for work done at a building; only the focused one learns. */
 export function gain(m: Mine, at: Place, xp: number, ev?: Event[]) {
-  if (!focused(m, at) || xp <= 0) return
+  if (!LEARN.on || !focused(m, at) || xp <= 0) return
   const before = level(m, at)
   m.xp[at] = Math.min(XP_AT[MAX_LEVEL], m.xp[at] + xp * xpRate(m, at))
   const now = level(m, at)

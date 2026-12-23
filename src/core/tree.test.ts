@@ -7,7 +7,7 @@ const all = (m: M.Mine) => { for (let more = true; more;) { more = false; for (c
 describe('skill tree', () => {
   it('holds together: links both ways, everything reachable, nothing on top of anything', () => {
     for (const n of M.NODES) for (const l of n.links) expect(M.nodeOf(l)!.links).toContain(n.id)
-    const m = rich(99); m.raid.won = [1, 1, 1, 1]; m.raid.depth = 100; all(m)
+    const m = rich(99); m.raid.won = M.ZONES.map(() => 1); m.raid.rank = M.ZONES.map(() => 5); m.raid.depth = 100; all(m)
     const cost = M.NODES.reduce((a, n) => a + M.NODE_COST[n.kind].pts, 0)
     expect(M.treePoints(m)).toBeGreaterThan(cost) // a maxed town can have it all
     expect(m.tree.length).toBe(M.NODES.length - 1)
@@ -17,13 +17,13 @@ describe('skill tree', () => {
     for (const n of M.NODES.slice(1)) for (const [f, v] of Object.entries(n.fx)) expect(M.fxText(f as M.FxId, v)).toMatch(/\w{3}/)
     expect(new Set(M.NODES.map((n) => n.name)).size).toBeGreaterThan(M.NODES.length - 3)
   })
-  it('gives a point every four levels, from none, and some for raids', () => {
+  it('gives a point every few levels, from none, and some for raids', () => {
     const m = M.newMine()
     expect(M.treePoints(m)).toBe(0)
     m.raid.won = [3, 0, 0, 0]; m.raid.depth = 11
     expect(M.treePoints(m)).toBe(M.BOSS_POINTS + 2)
     m.raid.won = [0, 0, 0, 0]; m.raid.depth = 0
-    m.xp.drill = M.XP_AT[5]
+    m.xp.drill = M.XP_AT[1 + M.LEVELS_PER_TREE_POINT]
     expect(M.treePoints(m)).toBe(1)
     expect(M.nodeState(m, 'might.1')).toBe('far')
     expect(M.learn(m, 'might.0')).toBe(true)

@@ -1,5 +1,7 @@
 // Pixel art drawn in code: the sprite sheet (rig, props, gems) and the three skyline layers.
 
+import { raidArt } from './art-raid'
+
 export interface Spr { x: number; y: number; w: number; h: number }
 export type RGB = [number, number, number]
 
@@ -15,7 +17,7 @@ function canvas(w: number, h: number) {
 const css = (c: RGB, k = 1, a = 1) => `rgba(${c.map((v) => Math.max(0, Math.min(255, Math.round(v * k)))).join()},${a})`
 
 /** Drawing helpers in sprite-local pixels. Alpha 0.8 marks a pixel as glowing (see SPRITE_FS). */
-class Pen {
+export class Pen {
   constructor(private g: CanvasRenderingContext2D, private ox: number, private oy: number, private r: () => number) {}
   px(x: number, y: number, w: number, h: number, c: RGB, k = 1) { this.g.fillStyle = css(c, k); this.g.fillRect(this.ox + x, this.oy + y, w, h) }
   glow(x: number, y: number, w: number, h: number, c: RGB) { this.clear(x, y, w, h); this.g.fillStyle = css(c, 1, 0.8); this.g.fillRect(this.ox + x, this.oy + y, w, h) }
@@ -1226,6 +1228,7 @@ export function buildAtlas() {
     (p) => { p.line(4, 2, 12, 4, 2, [216, 218, 232]); p.line(12, 4, 16, 9, 3, [216, 218, 232]); p.line(16, 9, 18, 17, 2, [216, 218, 232], 0.9); p.line(4, 2, 18, 17, 1, [255, 120, 210]); p.px(13, 5, 3, 3, INK); p.glow(14, 6, 1, 1, HOT); p.line(3, 17, 13, 7, 1, GOLD); p.px(2, 16, 3, 3, GOLD, 0.8); p.glow(12, 7, 2, 1, WH) }, // white bow, arrow drawn
   ]
   legends.forEach((draw, k) => { add('legend' + k, 20, 20, draw); outline('legend' + k) })
+  raidArt({ add, outline, shape, arc, diag, r: rng(23) })
   // the tech path's turret: a small tripod with a glowing barrel
   add('turret', 12, 11, (p) => {
     p.line(3, 6, 1, 10, 1, STEEL); p.line(8, 6, 10, 10, 1, STEEL); p.line(6, 6, 6, 10, 1, STEEL, 0.8)
@@ -1283,6 +1286,7 @@ export function buildAtlas() {
     p.glow(1, 6, 6, 1, c as RGB)
   }))
   for (let k = 0; k < 3; k++) add('puff' + k, 9 + k * 3, 9 + k * 3, (p) => { const q = 4 + k * 1.5; for (let j = 0; j < 9 + k * 3; j++) for (let i = 0; i < 9 + k * 3; i++) if (Math.hypot(i - q, j - q) < q - r() * 1.6) p.px(i, j, 1, 1, [150, 148, 154], j < q ? 1 : 0.78) })
+  if (cy + row > 2048) throw new Error('sprite sheet is full: ' + (cy + row))
   return { canvas: c, s }
 }
 

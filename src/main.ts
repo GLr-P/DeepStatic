@@ -6,6 +6,7 @@ import { fmt, fmtTime } from './format'
 import { missing, priceText, roomPages } from './rooms-ui'
 import { ROOM_AT, WORK_AT } from './render'
 import { treePage } from './tree-ui'
+import { raidPage } from './raid-ui'
 import { heroPage, nameOf, quirkText } from './hero-ui'
 import { MARK, PLACE, Renderer, TAG } from './render'
 import { dressUi } from './ui'
@@ -171,7 +172,7 @@ const VALUE: Record<M.UpgradeId, [string, (q: M.Mine) => string]> = {
 // Choices: the vein to dig, the metal to smelt, the piece to make.
 const url = (name: string, size: number) => spriteUrl(view.atlas.canvas, s[name], size)
 const nugUrl = M.METALS.map((_, k) => url('nug' + k, 16)), barUrl = M.METALS.map((_, k) => url('bar' + k, 11)), rareUrl = url('staticicon', 16)
-let design = 0
+let design = 15
 /** Pick a piece of gear, and bring its price and button into view. */
 const showDesign = (k: number) => { design = k; requestAnimationFrame(() => $('make-gear').scrollIntoView({ block: 'nearest' })) }
 function picks(id: string, n: number, img: (k: number) => string, name: (k: number) => string, act: (k: number) => void) {
@@ -198,7 +199,12 @@ const melts = picks('p-smelt', 4, (k) => barUrl[k], (k) => M.METALS[k].name, (k)
 const plain = (n: number, sprite: string) => (k: number) => url(sprite + k, n)
 const ringPicks = picks('p-rings', M.RINGS.length, plain(20, 'bigring'), (k) => M.RINGS[k].name, (k) => { m.ring = k })
 const warePicks = picks('p-wares', M.WARES.length, plain(20, 'ware'), (k) => M.WARES[k].name, (k) => { m.ware = k })
-const gearPicks = [...picks('p-make', M.ARMOUR, plain(20, 'gear'), (k) => M.GEAR[k].name, (k) => showDesign(k)), ...picks('p-armour', M.GEAR.length - M.ARMOUR, (k) => url('gear' + (k + M.ARMOUR), 20), (k) => M.GEAR[k + M.ARMOUR].name, (k) => showDesign(k + M.ARMOUR))]
+/** By number in GEAR, shown on two shelves in the order they open up. */
+const gearPicks: ReturnType<typeof picks> = []
+for (const [id, worn] of [['p-make', false], ['p-armour', true]] as const) {
+  const on = M.GEAR.map((_, k) => k).filter((k) => M.isArmour(M.GEAR[k]) === worn).sort((a, b) => M.GEAR[a].lv - M.GEAR[b].lv)
+  picks(id, on.length, (i) => url('gear' + on[i], 20), (i) => M.GEAR[on[i]].name, (i) => showDesign(on[i])).forEach((q, i) => { gearPicks[on[i]] = q })
+}
 const sowPicks = picks('p-sow', M.CROPS.length, plain(16, 'icrop'), (k) => M.CROPS[k].name, (k) => { m.sow = k })
 const findUrl = [url('staticicon', 16), url('log', 16), url('icrop2', 16), url('bone', 16)]
 const cropUrl = M.CROPS.map((_, k) => url('icrop' + k, 16)), woodUrl = url('log', 16), meatUrl = url('meat', 16), hideUrl = url('hide', 16), boneUrl = url('bone', 16)
@@ -265,8 +271,7 @@ function updatePicks() {
   flip('crop-switch', m.cropSell, !m.cropSell ? 'Off: keeps every crop' : m.butcher ? `On: keeps ${M.KEEP_CROPS} of each for the beasts` : `On: ${M.BASKET} at a time`)
   flip('meat-switch', m.meatSell, m.meatSell ? `On: $${M.meatPrice(m)} each` : 'Off: keeps the meat')
   if (!shows('armory', 'gear')) return
-  $('p-armour').hidden = !m.butcher
-  gearPicks.forEach((q, k) => { const has = m.bag.filter((i) => i.base === k).length; q.note.textContent = has ? `Have ${has}` : M.gearOpen(m, k) ? M.GEAR[k].kind : `Level ${M.GEAR[k].lv}`; q.el.classList.toggle('locked', !M.gearOpen(m, k)); q.el.classList.toggle('have', has > 0); q.el.setAttribute('aria-pressed', String(k === design)) })
+  gearPicks.forEach((q, k) => { const has = m.bag.filter((i) => i.base === k).length; q.note.textContent = has ? `Have ${has}` : M.gearOpen(m, k) ? M.GEAR[k].kind : `Level ${M.GEAR[k].lv}`; q.el.classList.toggle('locked', !M.gearOpen(m, k)); q.el.classList.toggle('have', has > 0); q.el.hidden = !has && M.GEAR[k].lv > M.level(m, 'armory') + 12; q.el.setAttribute('aria-pressed', String(k === design)) })
   const g = M.GEAR[design], st = M.gearState(m, design), el = $('make-gear') as HTMLButtonElement
   cost('p-make', g, statText(g), m.bars)
   el.disabled = st !== 'ok'
@@ -337,7 +342,7 @@ function openPanel(b: Shown, to?: Tab) {
   $('p-up-head').hidden = true
   const soon = isPage(b) && !(b === 'raid' && m.yard) && !(b === 'research' && m.dug.lab) ? SOON[b] : undefined
   $('p-raid').hidden = b !== 'raid' || !m.yard
-  raidPageKey = ''
+  raidUi.open()
   $('p-soon').hidden = !soon
   if (soon && isPage(b)) {
     $('p-soon').querySelector('p')!.textContent = soon
@@ -423,7 +428,7 @@ function updatePanel() {
   if (shown === 'trade') rooms.updateShop()
   if (shown === 'town') rooms.updateTown()
   if (shown === 'hero') heroUi.update()
-  updateRaidPage()
+  raidUi.update()
   if (shown === 'levels' || shown === 'crew') for (const r of skillRows) { r.el.hidden = !M.canFocus(m, r.at) && r.at !== 'drill' && !m.seen[r.at as M.Building]; skillRow(r.el, r.at) }
   $('smelt-switch').setAttribute('aria-checked', String(m.smeltAutoOn))
   $('smelt-switch').querySelector('small')!.textContent = m.smeltAutoOn ? 'On: fills the rack with every metal' : 'Off: smelts the metal you pick'
@@ -627,7 +632,7 @@ const skillRows = M.PLACES.map((at) => {
 
 // ------------------------------------------------------------------ the hero
 function statText(g: M.Gear) {
-  const q = g.stat, parts = [q.atk ? `+${q.atk} attack` : '', q.def ? `+${q.def} defence` : '', q.hp ? `+${q.hp} health` : '', ...Object.entries(q.attr ?? {}).map(([a, n]) => `+${n} ${M.ATTR[a as M.Attr].name}`)]
+  const q = g.stat, parts = [q.atk ? `+${q.atk} attack` : '', q.def ? `+${q.def} defence` : '', q.hp ? `+${q.hp} health` : '', ...Object.entries(q.attr ?? {}).map(([a, n]) => `+${n} ${M.ATTR[a as M.Attr].name}`), ...Object.entries(q.ward ?? {}).map(([a, n]) => `+${n} ${M.WARD_NAME[a as M.Ward].toLowerCase()} ward`)]
   return parts.filter(Boolean).join(', ') + (q.style ? `, ${M.STAT_NAME[q.style]}` : '')
 }
 const trainIcon = ['gear1', 'gear14', 'gear3', 'gear7']
@@ -659,38 +664,15 @@ for (const k of ['friends', 'settings'] as const) {
 
 // ------------------------------------------------------------------ raids
 let run: M.Run | null = null
-let raidPageKey = ''
 let ended = false
 const lootText = (l: M.Loot) => [l.cash ? '$' + fmt(l.cash) : '', l.gems ? fmt(l.gems) + (l.gems === 1 ? ' gem' : ' gems') : '', l.static ? fmt(l.static) + ' static ore' : '', l.cores ? (l.cores > 1 ? l.cores + ' boss cores' : 'a boss core') : '', l.items.length ? (l.items.length > 1 ? l.items.length + ' pieces of gear' : 'a piece of gear') : '', ...l.trophies.map((n, z) => (n ? M.TROPHY[z] : ''))].filter(Boolean).join(', ')
-function updateRaidPage() {
-  if (shown !== 'raid' || !m.yard) return
-  const h = M.hero(m), bars = m.bars.reduce((t, b) => t + b, 0)
-  const key = JSON.stringify([h.power, m.raid, m.dug.beacon, bars >= M.REPAIR_BARS])
-  if (key === raidPageKey) return
-  raidPageKey = key
-  const acts = M.abilities(h.style, h.attr).map((a) => '<dt>' + M.ABILITY[a].name + '</dt><dd>' + M.ABILITY[a].text + '</dd>').join('')
-  const best = (k: number) => { const b = m.raid.best[k], n = M.ZONES[k].waves.length; return m.raid.won[k] ? 'Boss beaten ' + (m.raid.won[k] > 1 ? m.raid.won[k] + ' times' : 'once') : b > n ? 'Best: the boss' : b ? 'Best: wave ' + b : 'Not tried yet' }
-  const fit = (power: number) => (h.power < power * 0.8 ? ['less', 'Too strong for you'] : h.power > power * 1.4 ? ['more', 'Easy'] : ['even', 'Good match'])
-  const row = (k: number, name: string, text: string, power: number, note: string) => { const [c, say] = fit(power); return '<div class="zone ' + c + '"><b>' + name + '</b><small>' + text + '</small><p><i class="' + c + '">' + say + '</i><small>Power ' + fmt(power) + '</small><small>' + note + '</small></p><button type="button" class="price" data-raid="' + k + '" ' + (m.raid.broken ? 'disabled' : '') + '>Raid</button></div>' }
-  const go = m.raid.broken
-    ? '<button type="button" class="up" data-repair ' + (M.canRepair(m) ? '' : 'disabled') + '><b>Repair your hero</b><small>They fell in the last raid</small><span>' + M.REPAIR_BARS + ' ingots</span></button>'
-    : ''
-  const next = M.ZONES.findIndex((_, k) => !M.zoneOpen(m, k))
-  $('p-raid').innerHTML = go + M.ZONES.map((z, k) => (M.zoneOpen(m, k) ? row(k, z.name, z.text, z.power, best(k)) : '')).join('') +
-    (M.descentOpen(m) ? row(-1, 'The descent', 'No bottom, no end. A boss every ' + M.BOSS_FLOOR + ' floors, better loot the deeper you go. Leave while you can.', M.floorArea(Math.max(1, m.raid.depth)).power, m.raid.depth ? 'Deepest: floor ' + m.raid.depth : 'Not tried yet') : '') +
-    (!m.dug.beacon ? '<p class="how">' + (m.raid.clears ? 'Something deeper is calling. Build the Static beacon on the surface to find it.' : 'Beat the boss to learn where the static comes from.') + '</p>' : next > 0 ? '<p class="how">The beacon points further down. Beat ' + M.FOE[M.ZONES[next - 1].boss].name + ' to open the way.</p>' : '') +
-    '<h3>Your abilities</h3><dl class="acts">' + acts + '</dl>' +
-    '<p class="how">Your hero fights by themselves. Tap abilities when they glow, tap loot orbs before they fade, and when the boss winds up, tap Parry as its ring turns white. Meat heals between waves.</p>'
-}
-$('p-raid').addEventListener('click', (e) => {
-  const b = (e.target as HTMLElement).closest('button')
-  if (!b) return
-  if (b.dataset.repair !== undefined) { if (M.repair(m)) { tip('Your hero is ready again'); view.sparks(TAG.yard.x, TAG.yard.y + 60, [1, 0.8, 0.4], 20) } update(); save() }
-  else if (b.dataset.raid !== undefined) startRun(+b.dataset.raid)
+const raidUi = raidPage({
+  m, url, start: (z, rank) => startRun(z, rank), changed: () => { update(); save() },
+  repaired: () => { tip('Your hero is ready again'); view.sparks(TAG.yard.x, TAG.yard.y + 60, [1, 0.8, 0.4], 20) },
 })
-const actEls = [$('r-a0'), $('r-a1')]
-function startRun(zone = 0) {
-  const r = M.startRaid(m, zone)
+const actEls = [$('r-a0'), $('r-a1'), $('r-a2')]
+function startRun(zone = M.FIRST, rank = 1) {
+  const r = M.startRaid(m, zone, rank)
   if (!r) return
   run = r; ended = false
   r.auto = prefs.auto
@@ -698,8 +680,8 @@ function startRun(zone = 0) {
   document.body.classList.add('raiding')
   $('raid').hidden = false
   $('r-end').hidden = true; $('r-boons').hidden = true
-  $('r-zone').textContent = r.area.name
-  actEls.forEach((el, i) => { const a = M.ABILITY[r.acts[i]]; el.querySelector('b')!.textContent = a.name; el.querySelector('small')!.textContent = a.text })
+  $('r-zone').textContent = r.area.name + (r.rank > 1 ? ', rank ' + r.rank : '')
+  actEls.forEach((el, i) => { el.hidden = !r.acts[i]; if (el.hidden) return; const a = M.ABILITY[r.acts[i]]; el.querySelector('b')!.textContent = a.name; el.querySelector('small')!.textContent = a.text })
   view.beginRaid(r)
   updateRun()
 }
@@ -727,7 +709,7 @@ $('r-end-ok').addEventListener('click', () => {
 })
 $('r-leave').addEventListener('click', () => { if (run && !ended) endRun() })
 $('r-auto').addEventListener('click', () => { if (run) { run.auto = !run.auto; setPref('auto', run.auto); updateRun() } })
-actEls.forEach((el, i) => el.addEventListener('click', () => { if (run) { const ev: M.RaidEvent[] = []; M.cast(run, i as 0 | 1, Math.random, ev); raidEvents(ev) } }))
+actEls.forEach((el, i) => el.addEventListener('click', () => { if (run) { const ev: M.RaidEvent[] = []; M.cast(run, i, Math.random, ev); raidEvents(ev) } }))
 $('r-parry').addEventListener('click', () => { if (run) { const ev: M.RaidEvent[] = []; M.parry(run, Math.random, ev); raidEvents(ev) } })
 $('r-cards').addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('button')
@@ -739,7 +721,7 @@ window.addEventListener('keydown', (e) => {
   if (!run || ended || document.querySelector('.modal')) return
   const ev: M.RaidEvent[] = []
   if (e.key === ' ' || e.key === 'p') { e.preventDefault(); M.parry(run, Math.random, ev) }
-  else if (e.key === '1' || e.key === '2') M.cast(run, (+e.key - 1) as 0 | 1, Math.random, ev)
+  else if (['1', '2', '3'].includes(e.key)) M.cast(run, +e.key - 1, Math.random, ev)
   else if (run.phase === 'boon' && ['q', 'w', 'e'].includes(e.key)) { if (M.pickBoon(run, ['q', 'w', 'e'].indexOf(e.key), ev)) $('r-boons').hidden = true }
   raidEvents(ev)
 })
@@ -768,12 +750,14 @@ function raidEvents(ev: M.RaidEvent[]) {
     else if (e.type === 'eat') { const p = view.heroSpot; rise('+' + e.heal, p.x, p.y - 14, 'heal'); tip('Your hero ate some meat') }
     else if (e.type === 'cast' && (e.ability === 'mend' || e.ability === 'second')) { const p = view.heroSpot; rise('Healed', p.x, p.y - 14, 'heal') }
     else if (e.type === 'grab') { const p = view.orbSpot(e.orb); if (e.orb.item) { const i = e.orb.item; rise(M.TIERS[i.tier].name + ' ' + nameOf(i), p.x, p.y - 8, 'loot t' + i.tier); if (i.tier > 1) tip(M.TIERS[i.tier].name + ': ' + nameOf(i)) } else rise(e.orb.kind === 'cash' ? '$' + fmt(e.orb.n) : e.orb.kind === 'gems' ? '+' + e.orb.n + ' gems' : e.orb.kind === 'static' ? '+1 static ore' : e.orb.kind === 'trophy' ? M.TROPHY[e.orb.n] : 'Boss core', p.x, p.y - 8) }
-    else if (e.type === 'wave') tip(m.raid.runs === 0 && e.wave < 2 ? (e.wave ? 'Tap the loot orbs before they fade' : 'Your hero fights alone. Tap an ability when it lights up') : run.endless ? 'Floor ' + (e.wave + 1) : 'Wave ' + (e.wave + 1) + ' of ' + run.area.waves.length)
+    else if (e.type === 'wave') tip(m.raid.runs === 0 && e.wave < 2 ? (e.wave ? 'Tap the loot orbs before they fade' : 'Your hero fights alone. Tap an ability when it lights up') : e.wave === 0 && run.lack > 0.05 ? 'Not enough ' + run.area.harm.filter(([w, n]) => run!.wards[w] < n).map(([w]) => M.WARD_NAME[w].toLowerCase()).join(', ') + ' ward. This place wears you down' : run.endless ? 'Floor ' + (e.wave + 1) : 'Wave ' + (e.wave + 1) + ' of ' + run.area.waves.length)
     else if (e.type === 'boss') { $('r-boss-name').textContent = M.FOE[run.area.boss].name; tip(M.FOE[run.area.boss].name + '. ' + run.area.tip) }
     else if (e.type === 'summon') tip('It calls for help')
     else if (e.type === 'song') tip('It starts to sing. Land an ability!')
     else if (e.type === 'hush') { const p = view.foeSpot('choir', e.x); rise('Silenced', p.x, p.y - 26, 'parry') }
     else if (e.type === 'shell') { const p = view.foeSpot('lattice', e.x); rise(e.up ? 'Shell up' : 'Cracked!', p.x, p.y - 26, e.up ? 'hurt' : 'parry') }
+    else if (e.type === 'mirror') { const p = view.foeSpot('double', e.x); rise(e.up ? 'Mirror up' : 'Mirror down', p.x, p.y - 30, e.up ? 'hurt' : 'parry'); if (e.up) tip('Its mirror is up. Hold your abilities') }
+    else if (e.type === 'thrown') { const p = view.heroSpot; rise('Thrown back -' + e.dmg, p.x, p.y - 18, 'hurt') }
     else if (e.type === 'rise') { const p = view.heroSpot; rise('Back up!', p.x, p.y - 18, 'heal') }
     else if (e.type === 'deeper') { tip('The way down opens into ' + M.ZONES[e.look].name) }
     else if (e.type === 'stat') tip(M.STAT_NAME[e.stat] + ' level ' + e.level)
@@ -804,7 +788,11 @@ function updateRun() {
   ;(hp.children[1] as HTMLElement).style.width = pct(r.shield / r.max)
   const boss = r.foes.find((f) => f.kind === r.area.boss)
   $('r-boss').hidden = !boss
-  if (boss) ($('r-boss').querySelector('i') as HTMLElement).style.width = pct(boss.hp / boss.max)
+  if (boss) {
+    ($('r-boss').querySelector('i') as HTMLElement).style.width = pct(boss.hp / boss.max)
+    const say = M.guarded(r, boss) ? 'Kill the spores first' : (boss.mirror ?? 0) > 0 ? 'Mirror up, hold your abilities' : boss.song > 0 ? 'Singing, land an ability' : boss.shell > 0 ? 'In its shell' : ''
+    if ($('r-boss-say').textContent !== say) $('r-boss-say').textContent = say
+  }
   r.charge.forEach((c, i) => { const el = actEls[i]; (el.querySelector('.r-fill') as HTMLElement).style.height = pct(c); el.classList.toggle('ready', c >= 1 && (r.phase === 'fight' || r.phase === 'boss')) })
   const w = M.windUp(r), pe = $('r-parry')
   pe.classList.toggle('wind', !!w); pe.classList.toggle('open', M.parryOpen(r))
@@ -834,9 +822,9 @@ if (DEV) {
     ['', '+10 levels in focus', () => { const l = M.level(m, m.focus); m.xp[m.focus] = M.XP_AT[Math.min(M.MAX_LEVEL, l + 10)] }],
     ['', 'Every skill to 50', () => { for (const p of M.PLACES) m.xp[p] = Math.max(m.xp[p], M.XP_AT[50]) }], ['', 'Skills back to 1', () => { for (const p of M.PLACES) m.xp[p] = 0 }],
     ['Below', 'Dig every room', () => { for (const r of M.ROOMS) { if (!m.dug[r]) view.digOut(r); m.dug[r] = true } if (!m.offers.length) M.restock(m); view.setBuilt(m) }], ['', 'Finish the project', () => { if (m.project) m.project.left = 1 }], ['', 'Look below', () => { view.lookAt('below') }],
-    ['Raids', 'Open every zone', () => { m.raid.won = m.raid.won.map((n) => Math.max(1, n)); m.raid.clears = Math.max(1, m.raid.clears); m.dug.beacon = true }], ['', '+1 of each trophy', () => { m.raid.trophies = m.raid.trophies.map((n) => n + 1) }], ['', 'Next house', () => { if (m.dug.town && m.houses < M.HOUSES.length) { m.houses++; M.refit(m); view.raiseHouse(m.houses - 1) } }],
+    ['Raids', 'Open every zone', () => { m.raid.won = m.raid.won.map((n) => Math.max(1, n)); m.raid.rank = m.raid.rank.map((n) => Math.max(1, n)); m.raid.clears = Math.max(1, m.raid.clears); m.dug.beacon = true }], ['', 'Open every rank', () => { m.raid.rank = m.raid.rank.map(() => M.RANKS) }], ['', '20 zone drops, level 10', () => { for (let i = 0; i < 20; i++) M.stow(m, M.dropItem(m, 10, 3, Math.random, i % 9)) }], ['', '+1 of each trophy', () => { m.raid.trophies = m.raid.trophies.map((n) => n + 1) }], ['', 'Next house', () => { if (m.dug.town && m.houses < M.HOUSES.length) { m.houses++; M.refit(m); view.raiseHouse(m.houses - 1) } }],
     ['Time', 'Skip 10 minutes', () => { M.run(m, 600) }], ['', 'Skip 1 hour', () => { M.run(m, 3600) }],
-    ['', 'Away for 8 hours', () => { const r = M.offline(m, 8 * 3600); tip(`8 h away: ${fmt(r.ore)} ore, $${fmt(r.money)}, +${r.levels} levels`) }],
+    ['', 'Away for 8 hours', () => { const r = M.offline(m, 8 * 3600); tip(`8 h away: ${fmt(r.ore)} ore, $${fmt(r.money)}`) }],
     ['', 'Start over', () => { if (confirm('Wipe this save and start over?')) { localStorage.removeItem(SAVE_KEY); saving = false; location.reload() } }],
   ]
   for (const [head, label, act] of tools) {
@@ -1246,7 +1234,7 @@ function frame(t: number) {
   if (real > 2) {
     const r = M.offline(m, real)
     if (real > 120 && prefs.away) {
-      $('away-text').innerHTML = `Everything ran at ${Math.round(M.awaySpeed(m) * 100)}% speed for <b>${fmtTime(r.seconds)}</b>. The drill dug <b>${fmt(Math.floor(r.ore))} ore</b>${r.rare ? ` and <b>${fmt(r.rare)} static ore</b>` : ''}.${r.money ? ` The shops sold <b>$${fmt(r.money)}</b> worth.` : ''}${r.levels ? ` ${M.SKILL[m.focus]} went up <b>${r.levels} level${r.levels > 1 ? 's' : ''}</b>.` : ''}`
+      $('away-text').innerHTML = `Everything ran at ${Math.round(M.awaySpeed(m) * 100)}% speed for <b>${fmtTime(r.seconds)}</b>. The drill dug <b>${fmt(Math.floor(r.ore))} ore</b>${r.rare ? ` and <b>${fmt(r.rare)} static ore</b>` : ''}.${r.money ? ` The shops sold <b>$${fmt(r.money)}</b> worth.` : ''} Skills only grow while you play.`
       $('away').hidden = false
     }
   } else {
