@@ -892,7 +892,7 @@ export class Renderer {
           for (let n = 0; n < 3; n++) { const on = left ? n < left : n === Math.floor(t * 0.8) % 3; if (on) { this.spr('dot', x + 26, y + 4 + n * 7, { w: 5, h: 4, tint: left ? [1.2, 0.25, 0.2] : [1, 0.75, 0.35], glow: left ? 1 : 0.6 }); this.light(x + 28, y + 6 + n * 7, 20, left ? [1.2, 0.25, 0.2] : [1, 0.75, 0.35], 0.5) } }
         }
         if ((f.mirror ?? 0) > 0) { // the mirror: a pane in front of it, with light running down
-          const mx = RX + f.x - (q.w >> 1) - 9
+          const mx = Math.round(Math.max(RX + f.x - (q.w >> 1) - 9, RX + r.x + 11))
           for (let n = 0; n < 46; n++) this.spr('dot', mx + (n % 2), fy(f.x) - 48 + n, { w: 3, tint: [0.6, 0.72, 1.1], glow: 0.35, a: 0.55 })
           for (let n = 0; n < 9; n++) this.spr('dot', mx + 1, fy(f.x) - 48 + ((t * 60 + n * 1.5) % 46), { w: 2, tint: [1, 1, 1], glow: 0.9 })
           this.light(mx, fy(f.x) - 24, 50, [0.7, 0.8, 1.2], 0.7)

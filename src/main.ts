@@ -103,7 +103,7 @@ const ABOUT: Partial<Record<Shown, string>> = {
   armory: 'Turns ingots into tools and weapons for customers.', gear: 'Gear for your own hero. It is never sold to customers.', forester: 'Cuts trees for wood: fuel for the forge, and part of some goods.',
   farm: 'Grows crops to sell, and to feed the beasts.', butcher: 'Beasts eat crops and give meat, hide and bone. Your hero eats the meat in raids.', yard: 'Your hero trains here between raids.',
   upgrades: 'Bought with cash, and they last for good.', levels: 'The building in focus works fast and earns XP. Every 10 levels you pick a perk.',
-  resources: 'Everything you hold.', research: 'One project at a time, in real time. It goes on while you are away.', raid: 'Your hero goes down into the cave for gear, gems and boss cores. Pick a zone near your power.',
+  resources: 'Everything you hold.', research: 'One project at a time, in real time. It goes on while you are away.', raid: 'Your hero goes down into the cave for gear, gems and boss cores.',
   trade: 'They sell gear and materials the surface doesn\'t have, and pay double for rare finds.', town: 'Each house adds something for good.', stats: 'What you have done so far.',
   crew: 'With the crew here, two buildings can be in focus.', all: 'Every building at a glance.',
 }
@@ -143,7 +143,7 @@ const STATS: Record<Shown, () => [string, string][]> = {
   hero: () => [], trade: () => [['Cash', `$${fmt(m.money)}`]],
   crew: () => [['In focus', `${1 + m.also.length} of ${M.focusSlots(m)}`], ['The rest run at', `${Math.round(M.SPEED.slow * (1 + M.CREW_SPEED + M.mod(m, 'crew')) * 100)}% speed`]],
   yard: () => tab !== 'make' ? [] : [['XP per bout', M.focused(m, 'yard') ? fmt(Math.round(M.BOUT_XP * M.xpRate(m, 'yard'))) : 'None out of focus']],
-  levels: () => [['In focus', [m.focus, ...m.also].map((p) => NAME[p]).join(', ')], ['Total level', fmt(M.totalLevel(m))], ['Others run at', `${Math.round(M.SPEED.slow * (1 + (m.dug.crew ? M.CREW_SPEED : 0) + M.mod(m, 'crew')) * 100)}% speed`]], skills: () => [], research: () => [], raid: () => (m.yard ? [['Your power', fmt(M.hero(m).power)], ['Boss cores', fmt(m.raid.cores)]] : []),
+  levels: () => [['In focus', [m.focus, ...m.also].map((p) => NAME[p]).join(', ')], ['Total level', fmt(M.totalLevel(m))], ['Others run at', `${Math.round(M.SPEED.slow * (1 + (m.dug.crew ? M.CREW_SPEED : 0) + M.mod(m, 'crew')) * 100)}% speed`]], skills: () => [], research: () => [], raid: () => (m.yard ? [['Boss cores', fmt(m.raid.cores)]] : []),
   stats: () => [['Time played', fmtTime(m.st.time)], ['Money earned', `$${fmt(m.st.earned)}`], ['Ore dug', fmt(Math.floor(m.st.dug))], ['Drill clicks', fmt(m.st.taps)], ['Static ore found', fmt(m.rareFound)], ['Gems found', fmt(m.gemsFound)],
     ['Metals found', `${m.veins} of ${M.METALS.length}`], ['Ingots smelted', fmt(m.st.smelted)], ['Rings made', fmt(m.st.rings)], ['Rings sold', fmt(m.sold)], ['Tools and weapons made', fmt(m.st.gear)], ['Tools and weapons sold', fmt(m.st.gearSold)],
     ...(m.forester ? [['Wood cut', fmt(m.st.wood)] as [string, string]] : []), ...(m.farm ? [['Crops grown', fmt(m.st.crops)], ['Crops sold', fmt(m.st.cropsSold)]] as [string, string][] : []), ...(m.butcher ? [['Beasts raised', fmt(m.st.beasts)], ['Meat sold', fmt(m.st.meatSold)]] as [string, string][] : []),

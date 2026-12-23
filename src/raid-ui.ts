@@ -12,7 +12,7 @@ export function raidPage(d: RaidDeps) {
   let key = '', at: number | null = null, slot = -1
   const rank: number[] = M.ZONES.map(() => 0)
   /** The rank shown for a zone: the one tapped, or the first not beaten yet. */
-  const rankAt = (z: number) => rank[z] || (m.raid.won[z] ? 1 : Math.min(M.RANKS, m.raid.rank[z] + 1))
+  const rankAt = (z: number) => rank[z] || Math.min(M.RANKS, m.raid.rank[z] + 1)
   const fit = (area: M.Zone, h: M.Hero) => {
     const lack = M.lackOf(area, h.wards), p = h.power / area.power
     return p < 0.75 || lack > 0.6 ? ['less', 'This will kill you'] : p < 0.95 || lack > 0.25 ? ['even', 'Risky'] : p > 1.5 && !lack ? ['more', 'Easy'] : ['more', 'You can take it']
@@ -27,17 +27,17 @@ export function raidPage(d: RaidDeps) {
       <dl>${line(h.power >= a.power * 0.95, 'Power', h.power, a.power)}${a.harm.map(([w, n]) => line(h.wards[w] >= n, `${M.WARD_NAME[w]} ward`, h.wards[w], n)).join('')}
       ${deep ? `<dt>Deepest</dt><dd>${m.raid.depth ? `Floor ${m.raid.depth}` : 'Not tried yet'}</dd>` : `<dt>Boss</dt><dd>${M.FOE[a.boss].name}</dd>${match.weak ? `<dt>Weak to</dt><dd class="${match.weak === h.style ? 'more' : ''}">${M.STAT_NAME[match.weak]}</dd>` : ''}${match.tough ? `<dt>Resists</dt><dd class="${match.tough === h.style ? 'less' : ''}">${M.STAT_NAME[match.tough]}</dd>` : ''}`}</dl>
       ${deep ? '' : `<small>${a.tip}</small>`}
-      ${drops.length ? `<h4>Drops${set ? `: ${set.name} set` : ''}, level ${a.lv}</h4><ul class="drops">${drops.map(({ b, k }) => `<li class="${m.bag.some((i) => i.base === M.DROP_BASE + k) ? 'have' : ''}"><img alt="" src="${d.url(`drop${k}`, 20)}">${b.name}</li>`).join('')}</ul>` : ''}
-      <button type="button" class="price" data-raid="${z}" ${m.raid.broken ? 'disabled' : ''}><b>Raid</b><i class="${c}">${say}</i></button></div>`
+      <button type="button" class="price" data-raid="${z}" ${m.raid.broken ? 'disabled' : ''}><b>Raid</b><i class="${c}">${say}</i></button>
+      ${drops.length ? `<h4>Drops${set ? `: ${set.name} set` : ''}, level ${a.lv}</h4><ul class="drops">${drops.map(({ b, k }) => `<li class="${m.bag.some((i) => i.base === M.DROP_BASE + k) ? 'have' : ''}"><img alt="" src="${d.url(`drop${k}`, 20)}">${b.name}</li>`).join('')}</ul>` : ''}</div>`
   }
   function row(z: number): string {
-    if (z === DESCENT) return `<button type="button" class="up zrow" data-zone="-1"><b>The descent</b><em></em><small>${m.raid.depth ? `Deepest: floor ${m.raid.depth}` : 'Not tried yet'}</small><span></span></button>`
+    if (z === DESCENT) return `<button type="button" class="up sell zrow" data-zone="-1"><b>The descent</b><em></em><small>${m.raid.depth ? `Deepest: floor ${m.raid.depth}` : 'Not tried yet'}</small><span></span></button>`
     const won = m.raid.rank[z], n = M.ZONES[z].waves.length, best = m.raid.best[z]
-    return `<button type="button" class="up zrow" data-zone="${z}"><b>${M.ZONES[z].name}</b><em></em><small>${won ? `Beaten at rank ${won}` : best > n ? 'Best: the boss' : best ? `Best: wave ${best} of ${n}` : 'Not tried yet'}</small><span>${won ? '' : `Power ${fmt(M.ZONES[z].power)}`}</span></button>`
+    return `<button type="button" class="up sell zrow" data-zone="${z}"><b>${M.ZONES[z].name}</b><em></em><small>${won ? `Beaten at rank ${won}` : best > n ? 'Best: the boss' : best ? `Best: wave ${best} of ${n}` : 'Not tried yet'}</small><span>${won ? '' : `Power ${fmt(M.ZONES[z].power)}`}</span></button>`
   }
   function acts(): string {
     const load = M.loadout(m), all = M.known(m)
-    return `<h3>Abilities</h3>${load.map((a, i) => `<button type="button" class="up act" data-slot="${i}" aria-expanded="${slot === i}" ${i && all.length > load.length - 1 ? '' : 'disabled'}><b>${M.ABILITY[a].name}</b><em></em><small>${M.ABILITY[a].text}</small><span>${i ? (all.length > load.length - 1 ? 'Swap' : '') : 'From your weapon'}</span></button>${slot === i ? `<div class="swap">${all.filter((q) => !load.includes(q)).map((q) => `<button type="button" class="up" data-act="${q}"><b>${M.ABILITY[q].name}</b><small>${M.ABILITY[q].text}</small></button>`).join('')}</div>` : ''}`).join('')}`
+    return `<h3>Abilities</h3>${load.map((a, i) => `<button type="button" class="up sell act" data-slot="${i}" aria-expanded="${slot === i}" ${i && all.length > load.length - 1 ? '' : 'disabled'}><b>${M.ABILITY[a].name}</b><em></em><small>${M.ABILITY[a].text}</small><span>${i ? (all.length > load.length - 1 ? 'Swap' : '') : 'From your weapon'}</span></button>${slot === i ? `<div class="swap">${all.filter((q) => !load.includes(q)).map((q) => `<button type="button" class="up sell" data-act="${q}"><b>${M.ABILITY[q].name}</b><small>${M.ABILITY[q].text}</small></button>`).join('')}</div>` : ''}`).join('')}`
   }
   function body() {
     const h = M.hero(m), next = M.nextZone(m), seen = M.ROUTE.filter((z) => M.zoneOpen(m, z)), list = [...seen].reverse()
