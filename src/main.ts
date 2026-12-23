@@ -3,7 +3,7 @@ import { GEM_RGB, METAL_RGB, RING_RGB, spriteUrl } from './art'
 import * as M from './core/mine'
 import { frameStep } from './core/time'
 import { fmt, fmtTime } from './format'
-import { priceText, roomPages } from './rooms-ui'
+import { missing, priceText, roomPages } from './rooms-ui'
 import { ROOM_AT, WORK_AT } from './render'
 import { treePage } from './tree-ui'
 import { heroPage, nameOf, quirkText } from './hero-ui'
@@ -196,10 +196,10 @@ const mix = M.METALS.map((q, k) => {
 })
 const melts = picks('p-smelt', 4, (k) => barUrl[k], (k) => M.METALS[k].name, (k) => M.smeltNext(m, k))
 const plain = (n: number, sprite: string) => (k: number) => url(sprite + k, n)
-const ringPicks = picks('p-rings', M.RINGS.length, plain(20, 'bigring'), () => '', (k) => { m.ring = k })
-const warePicks = picks('p-wares', M.WARES.length, plain(20, 'ware'), () => '', (k) => { m.ware = k })
-const gearPicks = [...picks('p-make', M.ARMOUR, plain(20, 'gear'), () => '', (k) => showDesign(k)), ...picks('p-armour', M.GEAR.length - M.ARMOUR, (k) => url('gear' + (k + M.ARMOUR), 20), () => '', (k) => showDesign(k + M.ARMOUR))]
-const sowPicks = picks('p-sow', M.CROPS.length, plain(16, 'icrop'), () => '', (k) => { m.sow = k })
+const ringPicks = picks('p-rings', M.RINGS.length, plain(20, 'bigring'), (k) => M.RINGS[k].name, (k) => { m.ring = k })
+const warePicks = picks('p-wares', M.WARES.length, plain(20, 'ware'), (k) => M.WARES[k].name, (k) => { m.ware = k })
+const gearPicks = [...picks('p-make', M.ARMOUR, plain(20, 'gear'), (k) => M.GEAR[k].name, (k) => showDesign(k)), ...picks('p-armour', M.GEAR.length - M.ARMOUR, (k) => url('gear' + (k + M.ARMOUR), 20), (k) => M.GEAR[k + M.ARMOUR].name, (k) => showDesign(k + M.ARMOUR))]
+const sowPicks = picks('p-sow', M.CROPS.length, plain(16, 'icrop'), (k) => M.CROPS[k].name, (k) => { m.sow = k })
 const findUrl = [url('staticicon', 16), url('log', 16), url('icrop2', 16), url('bone', 16)]
 const cropUrl = M.CROPS.map((_, k) => url('icrop' + k, 16)), woodUrl = url('log', 16), meatUrl = url('meat', 16), hideUrl = url('hide', 16), boneUrl = url('bone', 16)
 for (const [list, of] of [[ringPicks, M.RINGS], [warePicks, M.WARES], [gearPicks, M.GEAR], [sowPicks, M.CROPS]] as const) list.forEach((q, k) => q.el.setAttribute('aria-label', of[k].name))
@@ -213,11 +213,11 @@ $('make-gear').addEventListener('click', () => {
 /** Name and price list of the picked design, redrawn only when a number changes. */
 const costKeys: Record<string, string> = {}
 function cost(id: string, r: M.Recipe, note: string, bars: number[]) {
-  const need: [string, string, number, number][] = [...r.bars.map((n, k): [string, string, number, number] => [barUrl[k], `${M.METALS[k].name} ingots`, bars[k], n]), [gemUrl[0], 'Gems', m.gems, r.gems], [rareUrl, 'Static ore', m.rare, r.rare], [woodUrl, 'Wood', m.wood, r.wood ?? 0], [hideUrl, 'Hide', m.hide, r.hide ?? 0], [boneUrl, 'Bone', m.bone, r.bone ?? 0]]
+  const need: [string, string, number, number][] = [...r.bars.map((n, k): [string, string, number, number] => [barUrl[k], `${M.METALS[k].name.toLowerCase()} ${n === 1 ? 'ingot' : 'ingots'}`, bars[k], n]), [gemUrl[0], r.gems === 1 ? 'gem' : 'gems', m.gems, r.gems], [rareUrl, 'static ore', m.rare, r.rare], [woodUrl, 'wood', m.wood, r.wood ?? 0], [hideUrl, 'hide', m.hide, r.hide ?? 0], [boneUrl, 'bone', m.bone, r.bone ?? 0]]
   const key = r.name + note + need.map((q) => q[2]).join()
   if (key === costKeys[id]) return
   costKeys[id] = key
-  document.querySelector(`#${id} .make-info`)!.innerHTML = `<div><b>${r.name}</b><small>${note}</small></div><p class="make-cost">${need.filter((q) => q[3]).map(([src, alt, have, n]) => `<span class="${have < n ? 'short' : ''}"><img src="${src}" alt="${alt}">${fmt(have)}/${n}</span>`).join('')}</p>`
+  document.querySelector(`#${id} .make-info`)!.innerHTML = `<div><b>${r.name}</b><small>${note}</small></div><p class="make-cost">${need.filter((q) => q[3]).map(([src, alt, have, n]) => `<span class="${have < n ? 'short' : ''}"><img src="${src}" alt="">${fmt(have)}/${n} ${alt}</span>`).join('')}</p>`
 }
 /** A choice that a skill level opens: shows the level it needs until then, and can't be picked. */
 function lockable(q: { el: HTMLButtonElement; note: HTMLElement }, open: boolean, lv: number, note: string, on: boolean) {
@@ -469,20 +469,20 @@ function updateTabs(at: M.Place) {
   for (const q of tabEls) q.el.classList.toggle('dot', q.t === 'perks' ? M.perksDue(m, at) > 0 : q.t === 'ups' && (M.UPGRADES.some((u) => u.at === at && M.canUpgrade(m, u.id)) || (at === 'drill' && !m.worm && m.money >= M.WORM.cost)))
 }
 /** What goes in, how far along it is, and what comes out. */
-type Thing = [src: string, text: string, ok?: boolean]
+type Thing = [src: string, text: string, name: string, ok?: boolean]
 interface Flow { in: Thing[]; out: Thing[]; t: number; text: string }
-const needs = (r: M.Recipe, bars: number[]): Thing[] => [
-  ...r.bars.map((n, k): [string, number, number] => [barUrl[k], bars[k], n]), [gemUrl[0], m.gems, r.gems] as [string, number, number], [rareUrl, m.rare, r.rare] as [string, number, number], [woodUrl, m.wood, r.wood ?? 0] as [string, number, number], [hideUrl, m.hide, r.hide ?? 0] as [string, number, number], [boneUrl, m.bone, r.bone ?? 0] as [string, number, number],
-].filter((q) => q[2]).map(([src, have, n]) => [src, `${fmt(have)}/${n}`, have >= n])
+const needs = (r: M.Recipe, bars: number[]): Thing[] => ([
+  ...r.bars.map((n, k) => [barUrl[k], bars[k], n, `${M.METALS[k].name} ingots`]), [gemUrl[0], m.gems, r.gems, 'Gems'], [rareUrl, m.rare, r.rare, 'Static ore'], [woodUrl, m.wood, r.wood ?? 0, 'Wood'], [hideUrl, m.hide, r.hide ?? 0, 'Hide'], [boneUrl, m.bone, r.bone ?? 0, 'Bone'],
+] as [string, number, number, string][]).filter((q) => q[2]).map(([src, have, n, name]) => [src, `${fmt(have)}/${n}`, name, have >= n])
 function flow(b: M.Place): Flow {
-  if (b === 'drill') return { in: [], t: (m.st.dug % 1), text: `${M.perSec(m) < 10 ? M.perSec(m).toFixed(2) : fmt(M.perSec(m))} ore/s`, out: [[nugUrl[m.vein], fmt(Math.floor(m.ore.reduce((a, n) => a + n, 0)))], [gemUrl[0], fmt(m.gems)], ...(m.rareFound ? [[rareUrl, fmt(m.rare)] as Thing] : [])] }
-  if (b === 'forge') { const on = m.smelt >= 0, k = on ? m.hot : m.melt; return { in: [[nugUrl[k], `${fmt(Math.floor(m.ore[k]))}/${M.barOre(m)}`, on || m.ore[k] >= M.barOre(m)], ...(m.fuelOn ? [[woodUrl, `${fmt(m.wood)}/1`, m.wood > 0] as Thing] : [])], t: on ? m.smelt / M.smeltSec(m) : 0, text: sec(M.smeltSec(m) / M.heatSpeed(m, 'forge')), out: [[barUrl[k], `${m.bars[k]}/${M.maxBars(m)}`]] } }
-  if (b === 'jeweler') return { in: needs(M.RINGS[m.ring], m.bars.map((n, k) => n + m.stock[k])).map(([s, t, ok]) => [s, t, ok || m.craft >= 0]), t: m.craft >= 0 ? m.craft / M.craftSec(m) : 0, text: sec(M.craftSec(m) / M.heatSpeed(m, 'jeweler')), out: [[url('bigring' + m.ring, 20), `${m.rings.length}/${M.maxRings(m)}`]] }
-  if (b === 'armory') { const j = m.job, r: M.Recipe = j ? (j.keep ? M.GEAR : M.WARES)[j.gear] : M.WARES[m.ware]; return { in: needs(r, m.bars).map(([s, t, ok]) => [s, t, ok || !!j]), t: j ? j.t / (M.FETCH_SEC + M.gearSec(m)) : 0, text: sec(M.FETCH_SEC + (M.pieceSec(m) - M.FETCH_SEC) / M.heatSpeed(m, 'armory')), out: [[url((j?.keep ? 'gear' : 'ware') + (j?.gear ?? m.ware), 20), j?.keep ? 'For you' : `${m.goods.length}/${M.maxGoods(m)}`]] } }
-  if (b === 'forester') { const up = m.trees.filter((q) => q.grow >= 1).length; return { in: [[url('sap02', 48), `${up}/${m.trees.length}`, up > 0]], t: Math.max(0, ...m.trees.map((q) => q.cut)), text: sec(M.chopSec(m)), out: [[woodUrl, `${m.wood}/${M.maxWood(m)}`]] } }
-  if (b === 'farm') { const most = Math.max(0, ...m.plots.map((q) => Math.min(1, q.t / M.ripeSec(m, q.k)))); return { in: [], t: most, text: sec(M.ripeSec(m, m.sow)), out: [[cropUrl[m.sow], `${m.crops[m.sow]}/${M.maxCrops(m)}`]] } }
-  if (b === 'butcher') { const n = m.crops.reduce((a, c) => a + c, 0); return { in: [[cropUrl[0], fmt(n), n > 0]], t: m.carve >= 0 ? m.carve / M.carveSec(m) : 0, text: sec(M.carveSec(m)), out: [[meatUrl, `${m.meat}/${M.maxMeat(m)}`], [hideUrl, String(m.hide)], [boneUrl, String(m.bone)]] } }
-  return { in: [], t: m.bout / M.BOUT_SEC, text: sec(M.BOUT_SEC / M.pace(m, 'yard')), out: [[url(trainIcon[M.TRAINS.indexOf(m.train)], 20), `Level ${M.statLevel(m, m.train)}`]] }
+  if (b === 'drill') return { in: [], t: (m.st.dug % 1), text: `${M.perSec(m) < 10 ? M.perSec(m).toFixed(2) : fmt(M.perSec(m))} ore/s`, out: [[nugUrl[m.vein], fmt(Math.floor(m.ore.reduce((a, n) => a + n, 0))), 'Ore'], [gemUrl[0], fmt(m.gems), 'Gems'], ...(m.rareFound ? [[rareUrl, fmt(m.rare), 'Static ore'] as Thing] : [])] }
+  if (b === 'forge') { const on = m.smelt >= 0, k = on ? m.hot : m.melt; return { in: [[nugUrl[k], `${fmt(Math.floor(m.ore[k]))}/${M.barOre(m)}`, `${M.METALS[k].name} ore`, on || m.ore[k] >= M.barOre(m)], ...(m.fuelOn ? [[woodUrl, `${fmt(m.wood)}/1`, 'Wood', m.wood > 0] as Thing] : [])], t: on ? m.smelt / M.smeltSec(m) : 0, text: sec(M.smeltSec(m) / M.heatSpeed(m, 'forge')), out: [[barUrl[k], `${m.bars[k]}/${M.maxBars(m)}`, 'Ingots']] } }
+  if (b === 'jeweler') return { in: needs(M.RINGS[m.ring], m.bars.map((n, k) => n + m.stock[k])).map(([s, t, name, ok]) => [s, t, name, ok || m.craft >= 0]), t: m.craft >= 0 ? m.craft / M.craftSec(m) : 0, text: sec(M.craftSec(m) / M.heatSpeed(m, 'jeweler')), out: [[url('bigring' + m.ring, 20), `${m.rings.length}/${M.maxRings(m)}`, 'Rings']] }
+  if (b === 'armory') { const j = m.job, r: M.Recipe = j ? (j.keep ? M.GEAR : M.WARES)[j.gear] : M.WARES[m.ware]; return { in: needs(r, m.bars).map(([s, t, name, ok]) => [s, t, name, ok || !!j]), t: j ? j.t / (M.FETCH_SEC + M.gearSec(m)) : 0, text: sec(M.FETCH_SEC + (M.pieceSec(m) - M.FETCH_SEC) / M.heatSpeed(m, 'armory')), out: [[url((j?.keep ? 'gear' : 'ware') + (j?.gear ?? m.ware), 20), j?.keep ? 'For you' : `${m.goods.length}/${M.maxGoods(m)}`, j?.keep ? r.name : 'Goods']] } }
+  if (b === 'forester') { const up = m.trees.filter((q) => q.grow >= 1).length; return { in: [[url('sap02', 48), `${up}/${m.trees.length}`, 'Grown trees', up > 0]], t: Math.max(0, ...m.trees.map((q) => q.cut)), text: sec(M.chopSec(m)), out: [[woodUrl, `${m.wood}/${M.maxWood(m)}`, 'Wood']] } }
+  if (b === 'farm') { const most = Math.max(0, ...m.plots.map((q) => Math.min(1, q.t / M.ripeSec(m, q.k)))); return { in: [], t: most, text: sec(M.ripeSec(m, m.sow)), out: [[cropUrl[m.sow], `${m.crops[m.sow]}/${M.maxCrops(m)}`, M.CROPS[m.sow].name]] } }
+  if (b === 'butcher') { const n = m.crops.reduce((a, c) => a + c, 0); return { in: [[cropUrl[0], fmt(n), 'Crops', n > 0]], t: m.carve >= 0 ? m.carve / M.carveSec(m) : 0, text: sec(M.carveSec(m)), out: [[meatUrl, `${m.meat}/${M.maxMeat(m)}`, 'Meat'], [hideUrl, String(m.hide), 'Hide'], [boneUrl, String(m.bone), 'Bone']] } }
+  return { in: [], t: m.bout / M.BOUT_SEC, text: sec(M.BOUT_SEC / M.pace(m, 'yard')), out: [[url(trainIcon[M.TRAINS.indexOf(m.train)], 20), `Level ${M.statLevel(m, m.train)}`, M.STAT_NAME[m.train]]] }
 }
 let flowKey = ''
 function updateFlow(b: M.Place, ok: boolean) {
@@ -490,7 +490,7 @@ function updateFlow(b: M.Place, ok: boolean) {
   const f = flow(b), el = $('p-flow'), key = JSON.stringify([f.in, f.out])
   if (key !== flowKey) {
     flowKey = key
-    const show = (list: Thing[]) => list.map(([src, text, good]) => `<span class="${good === false ? 'short' : ''}"><img alt="" src="${src}">${text}</span>`).join('')
+    const show = (list: Thing[]) => list.map(([src, text, name, good]) => `<span class="${good === false ? 'short' : ''}"><img alt="" src="${src}"><b>${text}<small>${name}</small></b></span>`).join('')
     el.querySelector('.f-in')!.innerHTML = show(f.in)
     el.querySelector('.f-out')!.innerHTML = show(f.out)
     el.classList.toggle('solo', !f.in.length)
@@ -1001,10 +1001,10 @@ const cards = M.BUILDINGS.map((b) => {
   const el = document.createElement('button')
   el.type = 'button'
   el.className = 'card'
-  el.innerHTML = `<b>${INFO[b].name}</b><small>${INFO[b].text}</small><span><img src="${gemUrl[0]}" alt="Gems"><i></i>${M.BUILD_COST[b].bars ? `<img src="${barUrl[0]}" alt="Ingots"><i></i>` : ''}${M.BUILD_COST[b].wood ? `<img src="${woodUrl}" alt="Wood"><i></i>` : ''}</span>`
+  el.innerHTML = `<b>${INFO[b].name}</b><small>${INFO[b].text}</small><span><img src="${gemUrl[0]}" alt=""><i></i>${M.BUILD_COST[b].bars ? `<img src="${barUrl[0]}" alt=""><i></i>` : ''}${M.BUILD_COST[b].wood ? `<img src="${woodUrl}" alt=""><i></i>` : ''}</span>`
   el.addEventListener('click', () => build(b))
   $('cards').append(el)
-  return { b, el, cost: [...el.querySelectorAll('i')] }
+  return { b, el, cost: [...el.querySelectorAll('i')], pays: [0, ...(M.BUILD_COST[b].bars ? [1] : []), ...(M.BUILD_COST[b].wood ? [2] : [])] }
 })
 // rooms below the town, and the beacon
 const roomCards = M.ROOMS.map((r) => {
@@ -1017,7 +1017,7 @@ const roomCards = M.ROOMS.map((r) => {
   return { r, el, cost: el.querySelector('.cost')!, key: '' }
 })
 function digRoom(r: M.Room) {
-  if (!M.digRoom(m, r)) { view.lookAt(r); return }
+  if (!M.digRoom(m, r)) { view.lookAt(r); const t = missing(m, M.ROOM[r].cost); if (t) tip(t); return }
   view.setBuilt(m)
   view.digOut(r)
   view.lookAt(r)
@@ -1067,7 +1067,7 @@ function drill(x: number, y: number) {
   const got = M.tapDrill(m)
   view.bite(view.toWorld(x, y).y)
   if (got.rare) view.strike()
-  float(`+${fmt(got.ore)}`, x + (Math.random() - 0.5) * 34, y - 16, true)
+  float(`+${fmt(got.ore)} ore`, x + (Math.random() - 0.5) * 34, y - 16, true)
   update()
 }
 function pop(id: string) { const el = $(id); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop') }
@@ -1079,8 +1079,9 @@ function update() {
     c.el.hidden = !M.offered(m, c.b)
     c.el.disabled = !M.canBuild(m, c.b)
     const price = priceOf(c.b)
-    c.cost.forEach((el, i) => { el.textContent = price[i] })
+    c.cost.forEach((el, i) => { const k = c.pays[i]; el.textContent = `${price[k]} ${['gems', 'ingots', 'wood'][k]}` })
   }
+  $('cards').classList.toggle('many', cards.filter((c) => !c.el.hidden).length > 2)
   for (const c of roomCards) {
     c.el.hidden = !M.roomOffered(m, c.r)
     if (c.el.hidden) continue
@@ -1139,9 +1140,9 @@ function chop(i: number) {
 function happened(ev: M.Event[] | null, full: string) {
   if (!ev) { tip(full); return }
   for (const e of ev) {
-    if (e.type === 'wood') { rise(`+${e.n}`, e.x, -40); view.sparks(e.x, -14, [0.7, 1, 0.35], 14); view.ping('forester') }
-    else if (e.type === 'crop') { rise(`+${e.n}`, e.x, -30); view.sparks(e.x, -14, [0.5, 0.65, 1], 12); view.ping('farm') }
-    else if (e.type === 'meat') { rise(`+${e.n}`, PLACE.butcher.x + 74, -40); view.sparks(PLACE.butcher.x + 74, -18, [1, 0.35, 0.4], 18); view.ping('butcher') }
+    if (e.type === 'wood') { rise(`+${e.n} wood`, e.x, -40); view.sparks(e.x, -14, [0.7, 1, 0.35], 14); view.ping('forester') }
+    else if (e.type === 'crop') { rise(`+${e.n} ${M.CROPS[e.k].name.toLowerCase()}`, e.x, -30); view.sparks(e.x, -14, [0.5, 0.65, 1], 12); view.ping('farm') }
+    else if (e.type === 'meat') { rise(`+${e.n} meat`, PLACE.butcher.x + 74, -40); view.sparks(PLACE.butcher.x + 74, -18, [1, 0.35, 0.4], 18); view.ping('butcher') }
   }
 }
 function rise(text: string, x: number, y: number, cls: boolean | string = true) {

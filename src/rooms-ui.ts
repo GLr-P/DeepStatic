@@ -6,13 +6,21 @@ import { nameOf, quirkText } from './hero-ui'
 interface Deps { m: M.Mine; url: (name: string, size: number) => string; bar: (k: number) => string; changed: () => void; tip: (t: string) => void; sparks: (r: M.Room) => void; raise: (k: number) => void }
 /** Icons for prices, by name; filled in when the pages are set up. */
 const PRICE_ICON: Record<string, string> = {}
-/** A price as icons with amounts; what is missing is marked. */
+/** Where to get what a price asks for. */
+const SOURCE: Record<string, string> = { gems: 'come up with the ore from the drill', ingots: 'are made in the forge', wood: 'comes from the forester', 'static ore': 'is a rare find of the drill', 'boss cores': 'drop when you beat the boss of a raid' }
+const bitsOf = (m: M.Mine, p: M.Price) => ([['$', m.money, p.cash ?? 0], ['gems', m.gems, p.gems ?? 0], ['ingots', M.allBars(m), p.bars ?? 0], ['wood', m.wood, p.wood ?? 0], ['static ore', m.rare, p.rare ?? 0], ['boss cores', m.raid.cores, p.cores ?? 0]] as [name: string, have: number, need: number][]).filter((q) => q[2])
+/** What is missing for a price, and where it comes from. */
+export function missing(m: M.Mine, p: M.Price): string {
+  const short = bitsOf(m, p).filter(([, have, n]) => have < n), first = short.find(([name]) => name !== '$')
+  if (!first) return short.length ? `You need $${fmt(short[0][2])}` : ''
+  return `${first[0][0].toUpperCase()}${first[0].slice(1)} ${SOURCE[first[0]]}. You have ${fmt(first[1])} of ${fmt(first[2])}`
+}
+/** A price as icons with amounts and names; what is missing is marked and shows how much you have. */
 export function priceText(m: M.Mine, p: M.Price): string {
-  const bits: [string, number, number | undefined][] = [['$', m.money, p.cash], ['gems', m.gems, p.gems], ['ingots', M.allBars(m), p.bars], ['wood', m.wood, p.wood], ['static ore', m.rare, p.rare], [p.cores === 1 ? 'boss core' : 'boss cores', m.raid.cores, p.cores]]
-  return bits.filter(([, , n]) => n).map(([name, have, n]) => `<i class="chip${have < n! ? ' short' : ''}" title="${name === '$' ? 'cash' : name}">${name === '$' ? `$${fmt(n!)}` : `<img alt="${name}" src="${PRICE_ICON[name]}">${fmt(n!)}`}</i>`).join('')
+  return bitsOf(m, p).map(([name, have, n]) => `<i class="chip${have < n ? ' short' : ''}">${name === '$' ? `$${fmt(n)}` : `<img alt="" src="${PRICE_ICON[name]}">${have < n ? `${fmt(have)}/` : ''}${fmt(n)} ${name === 'boss cores' && n === 1 ? 'boss core' : name}`}</i>`).join('')
 }
 export function roomPages(d: Deps) {
-  Object.assign(PRICE_ICON, { gems: d.url('gem0', 16), ingots: d.bar(1), wood: d.url('log', 16), 'static ore': d.url('staticicon', 16), 'boss core': d.url('core', 16), 'boss cores': d.url('core', 16) })
+  Object.assign(PRICE_ICON, { gems: d.url('gem0', 16), ingots: d.bar(1), wood: d.url('log', 16), 'static ore': d.url('staticicon', 16), 'boss cores': d.url('core', 16) })
   const { m } = d, lab = document.getElementById('p-lab')!, shop = document.getElementById('p-trade')!, town = document.getElementById('p-town')!
   let labKey = '', shopKey = '', townKey = ''
   const effects = (p: { fx: M.Project['fx'] }) => Object.entries(p.fx).map(([f, n]) => M.fxText(f as M.FxId, n)).join('. ')

@@ -557,3 +557,13 @@ input:focus, textarea:focus { border-color: #6eecff; } input::placeholder { colo
 #p-settings .up { min-height: 40px; } #p-settings > .up:not([role]) { align-content: center; } .risky b { color: #ff8d7d; } .gifts { width: 100%; }
 @media (max-width: 720px) { .modal { padding: 12px; place-items: start center; padding-top: calc(var(--safe-t) + 24px); } }
 .modal .lost { color: #ffd772; line-height: 16px; }
+/* names next to item icons */
+.chip { white-space: nowrap; }
+.gear .pick { align-content: start; } .gear .pick b { line-height: 16px; text-align: center; } .gear .pick small { text-align: center; }
+.f-in b, .f-out b { display: grid; font-weight: inherit; line-height: 18px; } .f-in small, .f-out small { color: var(--dim); line-height: 14px; }
+/* several buildings on offer: rows on a wide screen, a strip to swipe on a phone */
+@media (min-width: 721px) { #cards { flex-wrap: wrap; max-width: min(100%, calc(100vw - 170px)); margin: 0 auto; } .card:not(.room) { flex: 0 1 auto; } }
+@media (max-width: 720px) {
+  #cards { overflow-x: auto; justify-content: safe center; scrollbar-width: none; touch-action: pan-x; }
+  .card:not(.room) { flex: 1 0 142px; } #cards.many .card:not(.room) { flex-basis: 168px; } .card:not(.room) span { flex-wrap: wrap; gap: 2px 4px; display: grid; grid-template-columns: auto 1fr; }
+}
