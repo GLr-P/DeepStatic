@@ -178,3 +178,20 @@ describe('goals', () => {
   })
 })
 const info = (m: M.Mine) => { const h = M.hero(m); return `| atk ${h.atk} def ${h.def} hp ${h.hp} ${M.STATS.map((s) => s[0] + M.statLevel(m, s)).join(' ')} gear ${M.worn(m).map((i) => i.tier + ':' + i.lv + '+' + i.plus).join(' ')} tree ${m.tree.length} mod ${['atk', 'def', 'hp', 'hpp', 'crush'].map((f) => f + (M.mod(m, f as M.FxId)).toFixed(1)).join(' ')} scrap ${Math.round(m.scrap)} gems ${m.gems} rare ${m.rare}` }
+
+describe('the goal leads to whatever holds things up', () => {
+  const at = (m: M.Mine) => M.aim(m).at
+  const start = () => { const m = M.newMine(); m.forge = m.jeweler = true; m.quest = M.quests().findIndex((q) => q.id === 'cash'); m.gems = 5; m.bars[0] = 0; m.stock[0] = 0; return m }
+  it('sends you from the empty jeweler to the forge, the drill, and back', () => {
+    const m = start(); m.focus = 'jeweler'; m.ore[0] = 100
+    expect(M.blockedBy(m, 'jeweler')).toBe('forge')
+    expect(at(m)).toMatchObject({ place: 'forge' })
+    m.focus = 'forge'; m.ore[0] = 0
+    expect(at(m)).toMatchObject({ place: 'drill' })
+    m.ore[0] = 100; m.bars[0] = 1
+    expect(at(m)).toMatchObject({ place: 'drill' }) // a few more first
+    m.bars[0] = 5
+    expect(at(m)).toMatchObject({ place: 'jeweler' })
+  })
+  it('looks for gems when there are none', () => { const m = start(); m.focus = 'jeweler'; m.bars[0] = m.stock[0] = 3; m.gems = 0; expect(at(m)).toMatchObject({ gem: true }) })
+})

@@ -123,6 +123,19 @@ function doing(b: M.Place): [text: string, ok: boolean] {
   if (b === 'butcher') return m.meat >= M.maxMeat(m) ? ['Cold store full of meat', false] : m.pen.some((q) => q.fed < 1) && !m.crops.some((n) => n > 0) ? ['The beasts are hungry. Grow more crops', false] : ['Raising beasts', true]
   return m.focus === b || m.also.includes(b) ? ['Training ' + M.STAT_NAME[m.train].toLowerCase(), true] : ['Resting. Focus the yard to train', false]
 }
+/** The waiting line of a building's page leads to whatever it waits for. */
+let blocked: M.Place | 'gem' | null = null
+function showBlock(at: M.Place) {
+  blocked = M.blockedBy(m, at)
+  const el = $('p-doing') as HTMLButtonElement, em = el.querySelector('em')!
+  em.textContent = blocked === 'gem' ? 'Find gems' : blocked ? NAME[blocked] : ''
+  em.hidden = !blocked
+  el.disabled = !blocked
+}
+$('p-doing').addEventListener('click', () => {
+  if (blocked === 'gem') { closePanel(); const g = m.field[0]; if (g) view.peek(g.x, g.y); else tip('No gems right now. The drill will shake one loose soon') }
+  else if (blocked) { if (blocked === 'drill') view.home(); else view.town(blocked); openPanel(blocked) }
+})
 const shows = (b: M.Place, part: Part) => (shown === 'gear' ? b === 'armory' && (part === 'gear' || part === 'focus') : shown === b && ON_TAB[part] === tab) || (isPage(shown) && !!PARTS[shown]?.includes(part) && (b === 'drill' || m[b]))
 const sec = (n: number) => (n < 10 ? `${n.toFixed(1)}s` : n < 90 ? `${Math.round(n)}s` : fmtTime(n))
 /** Neon colour of each building's icons and tabs. */
@@ -417,7 +430,7 @@ function updatePanel() {
   for (const c of cells) { c.n.textContent = c.get(); c.el.classList.toggle('none', !c.some()) }
   $('p-smeltauto').hidden = !shows('forge', 'smeltauto') || m.veins < 2
   updateStoke()
-  if (focusAt) { skillRow(focusEl, focusAt, true); updatePerks(focusAt); const [text, ok] = doing(focusAt); $('p-doing').querySelector('span')!.textContent = text; $('p-doing').classList.toggle('stuck', !ok); updateFlow(focusAt, ok); updateTabs(focusAt) }
+  if (focusAt) { skillRow(focusEl, focusAt, true); updatePerks(focusAt); const [text, ok] = doing(focusAt); $('p-doing').querySelector('span')!.textContent = text; $('p-doing').classList.toggle('stuck', !ok); showBlock(focusAt); updateFlow(focusAt, ok); updateTabs(focusAt) }
   if (shown === 'all') updateHome()
   if (shown === 'yard') trainPicks.forEach((q, k) => { q.note.textContent = `Level ${M.statLevel(m, M.TRAINS[k])}`; q.el.setAttribute('aria-pressed', String(m.train === M.TRAINS[k])) })
   navs.find((q) => q.b === 'hero')?.el.classList.toggle('due', heroUi.fresh())
@@ -904,7 +917,7 @@ function updateNav() {
 // ------------------------------------------------------------------ goals
 /** Seconds the arrow still shows after a tap on the goal. The first goals always show it. */
 let pointT = 0
-const ALWAYS_POINT = 13
+const ALWAYS_POINT = 19
 const rewardText = (r: M.Reward) => [r.gems ? `${r.gems} gem${r.gems > 1 ? 's' : ''}` : '', r.cash ? `$${fmt(r.cash)}` : '', r.rare ? `${r.rare} static ore` : ''].filter(Boolean).join(', ')
 function updateGoal() {
   const q = M.quest(m), el = $('goal'), done = M.questDone(m)
@@ -913,7 +926,7 @@ function updateGoal() {
   const [n, of] = q.count(m), say = (c: string, text: string) => { const e = el.querySelector(c)!; if (e.textContent !== text) e.textContent = text }
   say('.g-n', `Goal ${m.quest + 1} of ${M.quests().length}`)
   say('b', q.name)
-  say('.g-t', q.text)
+  say('.g-t', (!done && M.aim(m).hint) || q.text)
   say('.g-r', done ? `Done! Tap to get ${rewardText(q.get)}` : `Reward: ${rewardText(q.get)}`)
   ;(el.querySelector('.g-t') as HTMLElement).hidden = done
   ;(el.querySelector('.g-bar') as HTMLElement).hidden = done || of < 2
@@ -937,7 +950,7 @@ $('goal').addEventListener('click', () => {
 function goThere() {
   const q = M.quest(m)
   if (!q) return
-  const at = q.at
+  const { at } = M.aim(m)
   pointT = 8
   if ('page' in at) { if (NAV_OPEN[at.page]?.() ?? true) openPanel(at.page); return }
   if ('gem' in at) { closePanel(); const g = m.field[0]; if (g) view.peek(g.x, g.y); else tip('No gems right now. The drill will shake one loose soon'); return }
@@ -954,7 +967,7 @@ function placeArrow() {
   let x = -1, y = -1
   const over = (e: Element | null | undefined) => { const r = e?.getBoundingClientRect(); if (r?.width) { x = r.left + r.width / 2; y = r.top + 4 } }
   if (q && prefs.goal && !run && !M.questDone(m) && (m.quest < ALWAYS_POINT || pointT > 0) && $('away').hidden) {
-    const at = q.at, world = (wx: number, wy: number) => { const p = view.toScreen(wx, wy); if (p.x > 10 && p.x < innerWidth - 10 && p.y > 50 && p.y < innerHeight - 60) { x = p.x; y = p.y } }
+    const { at } = M.aim(m), world = (wx: number, wy: number) => { const p = view.toScreen(wx, wy); if (p.x > 10 && p.x < innerWidth - 10 && p.y > 50 && p.y < innerHeight - 60) { x = p.x; y = p.y } }
     if ('page' in at) { if (shown !== at.page) over(navs.find((n) => n.b === at.page)?.el); else if (at.page === 'upgrades') over(rows.find((r) => !r.el.disabled && r.el.getBoundingClientRect().bottom < $('panel').getBoundingClientRect().bottom)?.cost) }
     else if ('build' in at) over(cards.find((c) => c.b === at.build)?.el)
     else if ('room' in at) over(roomCards.find((c) => c.r === at.room)?.el)
@@ -964,9 +977,10 @@ function placeArrow() {
       else if (at.place === 'drill' && !at.panel) { if ((q.id !== 'smelt' && q.id !== 'more') || m.ore[0] < M.barOre(m)) world(0, -60) }
       else if (!at.panel || !M.focused(m, at.place)) { const p = at.place === 'drill' ? null : PLACE[at.place]; if (p) world(p.x + p.w / 2, -p.h * 0.62); else world(MARK.drill.bx + 6, MARK.drill.by - 4) }
     } else if ('place' in at && at.panel && shown === at.place && !M.focused(m, at.place)) over(focusEl)
+    else if ('place' in at && at.gear && shown === 'gear') { if (!($('make-gear') as HTMLButtonElement).disabled) over($('make-gear')) }
     else if ('place' in at && at.gear && shown === 'armory') over(tabEls.find((t) => t.t === 'gear')?.el)
     // over the panel's edge there is nothing to point at
-    if (shown !== null && !('page' in at) && !('work' in at) && x >= 0) { const r = $('panel').getBoundingClientRect(); if (!('panel' in at) && x > r.left && y > r.top) x = -1 }
+    if (shown !== null && !('page' in at) && !('work' in at) && x >= 0) { const r = $('panel').getBoundingClientRect(); if (!('panel' in at) && !('gear' in at) && x > r.left && y > r.top) x = -1 }
   }
   el.hidden = x < 0
   if (x >= 0) el.style.transform = `translate(${Math.round(x - 13)}px, ${Math.round(y - 38)}px)`

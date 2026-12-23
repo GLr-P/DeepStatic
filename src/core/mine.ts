@@ -113,7 +113,7 @@ export const GEAR: Gear[] = [
   { name: 'Sap cloak', kind: 'Back', bars: [1, 0, 0, 0], gems: 0, rare: 0, wood: 8, hide: 10, lv: 22, stat: { slot: 'cape', def: 2, hp: 8, attr: { vigour: 3 } } },
   { name: 'Gut bow', kind: 'Weapon', bars: [0, 1, 0, 0], gems: 0, rare: 0, wood: 10, hide: 6, lv: 26, stat: { slot: 'weapon', style: 'ranged', atk: 10, attr: { precision: 3 } } },
   // the first things anyone can make, and gear against what the deeper zones do
-  { name: 'Scrap blade', kind: 'Weapon', bars: [3, 0, 0, 0], gems: 0, rare: 0, lv: 1, stat: { slot: 'weapon', style: 'melee', atk: 3 } },
+  { name: 'Scrap blade', kind: 'Weapon', bars: [2, 0, 0, 0], gems: 0, rare: 0, lv: 1, stat: { slot: 'weapon', style: 'melee', atk: 3 } },
   { name: 'Scrap vest', kind: 'Body', bars: [4, 0, 0, 0], gems: 0, rare: 0, lv: 1, stat: { slot: 'chest', def: 3, hp: 5 } },
   { name: 'Filter mask', kind: 'Head', bars: [0, 3, 0, 0], gems: 0, rare: 0, wood: 6, hide: 8, lv: 13, stat: { slot: 'helmet', def: 3, hp: 4, ward: { rot: 16 } } },
   { name: 'Rubber soles', kind: 'Feet', bars: [0, 0, 3, 0], gems: 0, rare: 0, wood: 10, hide: 10, lv: 19, stat: { slot: 'boots', def: 4, ward: { shock: 16 } } },
@@ -189,7 +189,7 @@ export type Event = { type: 'wood'; x: number; n: number } | { type: 'crop'; x: 
 
 export const ORE_PER_SEC = 1
 /** Ore for each click on the drill. */
-export const ORE_PER_TAP = 3
+export const ORE_PER_TAP = 5
 /** Chance that a dug ore comes with a piece of static ore. */
 export const STATIC_CHANCE = 0.01
 export const STATIC_PRICE = 20

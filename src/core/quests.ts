@@ -1,5 +1,5 @@
 // The goals that lead a new player through the game: one at a time, each with a reward to collect. Part of core/mine.ts.
-import { BUILD_COST, type Hot, METALS, type Building, type Mine, type Place } from './mine'
+import { barOre, BUILD_COST, GEAR, holds, type Hot, jewelerState, maxBars, METALS, RINGS, type Building, type Mine, type Place, WARES, wareState } from './mine'
 import { hero, statLevel, STATS } from './hero'
 import { LEGEND_BASE } from './legends'
 import { RANKS, ROUTE, ZONES } from './raid'
@@ -31,8 +31,8 @@ export const quests = (): Quest[] => (list ??= [
   { id: 'gems', name: 'Pick up 5 gems', text: 'Look around underground. Drag to move, and zoom out to see more.', get: { gems: 2 }, count: (m) => [m.gemsFound, 5], at: { gem: true } },
   make('jeweler', 'Build the jeweler', 'It turns ingots and gems into rings.', { gems: 3 }),
   { id: 'more', name: 'Smelt 3 more ingots', text: 'The jeweler needs them. Keep the forge in focus, and tap the drill if ore runs out.', get: { gems: 1 }, count: (m) => [m.st.smelted, 8], at: { place: 'drill' } },
-  { id: 'ring', name: 'Sell a ring', text: 'Now focus the jeweler. Tap the crucible in its window to heat it, like the forge. Customers buy the rings.', get: { cash: 25 }, count: (m) => [m.sold, 1], at: { place: 'jeweler', panel: true } },
-  { id: 'upgrade', name: 'Buy an upgrade', text: 'Upgrades cost cash and last for good.', get: { cash: 50 }, count: (m) => yes(Object.values(m.up).some((n) => n > 0)), at: { page: 'upgrades' } },
+  { id: 'ring', name: 'Sell a ring', text: 'Now focus the jeweler. Tap the crucible in its window to heat it, like the forge. Customers buy the rings.', get: { cash: 100 }, count: (m) => [m.sold, 1], at: { place: 'jeweler', panel: true } },
+  { id: 'upgrade', name: 'Buy an upgrade', text: 'Upgrades cost cash and last for good.', get: { cash: 150 }, count: (m) => yes(Object.values(m.up).some((n) => n > 0)), at: { page: 'upgrades' } },
   { id: 'cash', name: 'Have $500 at once', text: 'Swap the focus: the forge when ingots run out, then the jeweler again. A new shop opens up at $500.', get: { gems: 3 }, count: (m) => [m.seen.armory ? 500 : Math.floor(m.money), 500], at: { place: 'jeweler', panel: true } },
   make('armory', 'Build the weaponsmith', 'It makes tools and weapons to sell, and gear for your hero later.', { gems: 3 }),
   { id: 'gear', name: 'Make a weapon for yourself', text: 'Something is scratching under the drill. At the weaponsmith, go to My gear and make the Scrap blade.', get: { gems: 6 }, count: (m) => yes(m.own.some((n) => n > 0)), at: { place: 'armory', gear: true } },
@@ -78,6 +78,51 @@ export const STOKE_GOAL = 4
 const OLD_ORDER = 'dig gem forge focus stoke smelt gems jeweler more ring upgrade cash armory iron ironbar goods forester wood farm crops butcher meat perk gear yard train worn raid tree boss0 crew lab research trade beacon boss1 town boss2 boss3'.split(' ')
 export function moveQuests(m: Mine, was: number) { m.paid = OLD_ORDER.slice(0, was); skipQuests(m) }
 export const quest = (m: Mine): Quest | undefined => quests()[m.quest]
+/** The first piece a new player makes. */
+const FIRST_BLADE = 15
+/** What keeps a building waiting: another building, or gems. */
+export function blockedBy(m: Mine, at: Place | 'gear'): Place | 'gem' | null {
+  if (at === 'forge') return m.smelt < 0 && !m.ore.some((n, k) => k < m.veins && m.bars[k] < maxBars(m) && n >= barOre(m)) && m.bars.some((n, k) => k < m.veins && n < maxBars(m)) ? 'drill' : null
+  if (at === 'jeweler') {
+    const s = jewelerState(m)
+    return s === 'bar' && !holds(m, 'bars') && !stocked(m, at, 1) ? 'forge' : s === 'gem' ? 'gem' : s === 'static' ? 'drill' : null
+  }
+  if (at === 'armory') return wareState(m) !== 'need' ? null : !stocked(m, at, 1) ? 'forge' : m.wood < (WARES[m.ware].wood ?? 0) ? 'forester' : null
+  if (at === 'butcher') return m.pen.some((q) => q.fed < 1) && !m.crops.some((n) => n > 0) ? 'farm' : null
+  return null
+}
+/** Are there ingots for the next n pieces of this shop? */
+const stocked = (m: Mine, at: 'jeweler' | 'armory', n: number) => (at === 'jeweler' ? RINGS[m.ring] : WARES[m.ware]).bars.every((b, k) => m.bars[k] + m.stock[k] >= Math.min(b * n, Math.max(b, maxBars(m))))
+/** Where to go for the goal right now: its own place, or whatever holds that place up. */
+export function aim(m: Mine): { at: Target; hint?: string } {
+  const q = quest(m)!, at = q.at
+  if ('build' in at) {
+    const c = BUILD_COST[at.build], short = METALS.reduce((a, _, k) => a + Math.floor(m.bars[k]), 0) < c.bars
+    if (m.seen[at.build] && short && m.forge) return blockedBy(m, 'forge') === 'drill' ? { at: { place: 'drill' }, hint: 'The forge is out of ore. Tap the drill a few times.' }
+      : { at: focused(m, 'forge') ? { work: 'forge' } : { place: 'forge', panel: true }, hint: `It takes ${c.bars} ingots. Focus the forge and keep the fire hot.` }
+    if (m.seen[at.build] && m.gems < c.gems) return { at: { gem: true }, hint: `It takes ${c.gems} gems. Pick up the ones that glow underground.` }
+  }
+  if (q.id === 'gear' && !questDone(m)) {
+    if (m.wait !== null || m.job?.keep) return focused(m, 'armory') ? { at: { work: 'armory' }, hint: 'It is being made. Tap the workbench to speed it up.' } : { at: { place: 'armory', panel: true }, hint: 'It is being made. Focus the weaponsmith so it goes faster.' }
+    const n = GEAR[FIRST_BLADE].bars[0]
+    if (m.bars[0] < n) return blockedBy(m, 'forge') === 'drill' ? { at: { place: 'drill' }, hint: 'The forge is out of ore. Tap the drill a few times.' }
+      : { at: focused(m, 'forge') ? { work: 'forge' } : { place: 'forge', panel: true }, hint: `The Scrap blade takes ${n} ingots. Focus the forge until you have them.` }
+  }
+  if (!('place' in at) || at.gear) return { at }
+  const p = at.place, dry = { at: { place: 'drill' } as Target, hint: 'The forge is out of ore. Tap the drill a few times.' }
+  if (p === 'forge') return blockedBy(m, p) === 'drill' ? dry : { at }
+  if (p !== 'jeweler' && p !== 'armory') return { at }
+  const shop = p === 'jeweler' ? 'jeweler' : 'weaponsmith', by = blockedBy(m, p)
+  if (focused(m, p) ? by === 'forge' : focused(m, 'forge') && !stocked(m, p, 3)) {
+    if (blockedBy(m, 'forge') === 'drill') return dry
+    if (!focused(m, 'forge')) return { at: { place: 'forge', panel: true }, hint: `The ${shop} is out of ingots. Focus the forge for a while.` }
+    return { at: m.smelt >= 0 && m.heat.forge < 0.5 ? { work: 'forge' } : { place: 'drill' }, hint: `Make a few ingots, then focus the ${shop} again. Keep the fire hot, and tap the drill for ore.` }
+  }
+  if (by === 'gem') return { at: { gem: true }, hint: `The ${shop} is out of gems. Pick one up underground.` }
+  const busy = p === 'jeweler' ? m.craft >= 0 : !!m.job
+  if (focused(m, p) && busy && m.heat[p] < 0.4) return { at: { work: p }, hint: p === 'jeweler' ? 'Tap the crucible in the jeweler\'s window. Hot, it makes rings up to 3x faster.' : 'Tap the workbench at the weaponsmith. Hot, it works up to 3x faster.' }
+  return focused(m, p) ? { at } : { at, hint: focused(m, 'forge') ? `There are enough ingots now. Focus the ${shop}.` : undefined }
+}
 export const questDone = (m: Mine) => { const q = quest(m); if (!q) return false; const [n, of] = q.count(m); return n >= of }
 /** Take the reward and move on. */
 export function claimQuest(m: Mine): Reward | null {

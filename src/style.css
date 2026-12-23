@@ -416,7 +416,8 @@ button:focus-visible { outline: 2px solid #6eecff; outline-offset: 2px; }
 #p-about { color: #c3c5cc; line-height: 18px; margin-bottom: 8px; }
 #p-about:empty { display: none; }
 #p-doing { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; line-height: 18px; color: #a5ffb0; }
-#p-doing[hidden] { display: none; }
+#p-doing[hidden] { display: none; } #p-doing { width: 100%; text-align: left; } #p-doing span { flex: 1; }
+#p-doing em { flex: none; padding: 5px 8px; background: #ffb84a; color: #17151b; } #p-doing em[hidden] { display: none; }
 #p-doing i { flex: none; width: 8px; height: 8px; background: #5cf09a; }
 #p-doing.stuck { color: #ffb84a; } #p-doing.stuck i { background: #ff9a4a; }
 #p-focus { margin-bottom: 10px; }
