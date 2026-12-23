@@ -179,3 +179,26 @@ describe('what the deeper zones ask for', () => {
     expect(t.r.mines.length).toBe(0); expect(t.ev.some((e) => e.type === 'boom')).toBe(true)
   })
 })
+
+describe('after a fall', () => {
+  it('says what would have helped', () => {
+    const m = M.newMine(); m.yard = m.dug.beacon = true; m.raid.won = m.raid.won.map(() => 1); m.raid.rank = m.raid.rank.map(() => 1)
+    const go = (z: number) => { m.raid.broken = false; const r = M.startRaid(m, z, 1)!; for (let i = 0; i < 40000 && r.phase !== 'lost' && r.phase !== 'won'; i++) { if (r.phase === 'boon') M.pickBoon(r, 0); M.stepRaid(r, m, 0.05, () => 0.6, []) } return r }
+    const weak = go(5)
+    expect(weak.phase).toBe('lost')
+    expect(M.whyLost(m, weak)[1]).toMatch(/rot ward to/)
+    const r = go(0)
+    expect(r.phase).toBe('lost')
+    expect(M.whyLost(m, r)[1]).toMatch(/power/)
+    expect(r.took.hits).toBeGreaterThan(0)
+  })
+  it('knows how much power a piece adds', () => {
+    const m = M.newMine(), i = M.newItem(m, 15, 3, 1, () => 0.5)
+    M.stow(m, i); m.worn.weapon = -1
+    const p = M.hero(m).power, g = M.gainOf(m, i)
+    expect(g).toBeGreaterThan(0)
+    expect(m.worn.weapon).toBe(-1)
+    M.wear(m, i.id)
+    expect(Math.round(M.hero(m).power - p)).toBe(g)
+  })
+})

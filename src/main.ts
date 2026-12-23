@@ -705,13 +705,29 @@ function endRun() {
   ended = true
   $('r-end-h').textContent = r.phase === 'won' ? M.FOE[r.area.boss].name + ' is down' : r.phase === 'lost' ? 'Your hero fell' + (r.endless ? ' on floor ' + (r.wave + 1) : '') : r.endless ? 'Back from floor ' + (r.wave + 1) : 'You left the cave'
   $('r-end-p').innerHTML = r.phase === 'lost'
-    ? 'The loot from this run is lost. Your hero needs repair before the next raid: <b>' + M.REPAIR_BARS + ' ingots</b>.'
+    ? M.whyLost(m, r).filter(Boolean).map((s, k) => (k ? '<b>' + s + '</b>' : s)).join(' ') + '<br><br>The loot from this run is lost, and repairs take ' + M.REPAIR_BARS + ' ingots.'
     : (r.endless ? 'Floors cleared: <b>' + M.floorsDone(r) + '</b>, deepest ' + m.raid.depth + '. ' : '') + (got ? 'You brought home <b>' + got + '</b>.' : 'You brought nothing home.') + (r.parries ? ' Parries: <b>' + r.parries + '</b>.' : '')
-  $('r-end-items').innerHTML = loot.items.map((i) => '<div class="found t' + i.tier + '"><img alt="" src="' + url(M.iconOf(i.base), 20) + '"><div><b>' + nameOf(i) + '</b><small>' + M.TIERS[i.tier].name + ' ' + M.SLOT_NAME[M.slotOf(i)].toLowerCase() + '. ' + quirkText(i) + '</small></div></div>').join('')
+  found = loot.items
+  showFound()
   $('r-boons').hidden = true
   $('r-end').hidden = false
   save()
 }
+/** What the raid brought back, and whether it beats what is on. */
+let found: M.Item[] = []
+function showFound() {
+  $('r-end-items').innerHTML = found.filter((i) => m.bag.includes(i)).map((i) => '<div class="found t' + i.tier + '"><img alt="" src="' + url(M.iconOf(i.base), 20) + '"><div><b>' + nameOf(i) + '</b><small>' + M.TIERS[i.tier].name + ' ' + M.SLOT_NAME[M.slotOf(i)].toLowerCase() + '. ' + quirkText(i) + '</small>' + foundNote(i) + '</div>').join('')
+}
+function foundNote(i: M.Item): string {
+  if (M.isWorn(m, i)) return '<em>Your hero is wearing it</em></div>'
+  if (!M.canWear(m, i)) return '<em class="no">Needs combat level ' + M.needLevel(i) + '</em></div>'
+  const g = M.gainOf(m, i)
+  return '<em class="' + (g > 0 ? '' : 'no') + '">' + (g > 0 ? '+' + g + ' power' : g < 0 ? g + ' power' : 'Same power') + '</em></div><button type="button" class="up' + (g > 0 ? '' : ' sell') + '" data-wear="' + i.id + '"><b>Wear</b></button>'
+}
+$('r-end-items').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-wear]')
+  if (b && M.wear(m, +b.dataset.wear!)) { showFound(); save() }
+})
 $('r-end-ok').addEventListener('click', () => {
   run = null
   $('raid').hidden = true

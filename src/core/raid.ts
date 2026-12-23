@@ -3,7 +3,7 @@
 import type { Mine } from './mine'
 import { dropItem, type Item, LEGENDARY, mods, type Mods, newItem, stow, takeBars } from './loot'
 import type { FxId } from './tree'
-import { ATTRS, hero, HEALTH_SHARE, statLevel, type Attr, type Stat, type Style, type Ward } from './hero'
+import { ATTRS, hero, HEALTH_SHARE, WARD_NAME, statLevel, type Attr, type Stat, type Style, type Ward } from './hero'
 import { CLASS_FX, LEGEND_BASE, LEGEND_DROP, LEGENDS, TROPHY_DROP } from './legends'
 import { level, MAX_LEVEL, XP_AT } from './skills'
 
@@ -176,6 +176,8 @@ export type Phase = 'drop' | 'fight' | 'boon' | 'boss' | 'won' | 'lost'
 
 export interface Run {
   wards: Record<Ward, number>; zone: number; area: Zone; endless: boolean; phase: Phase; t: number; wave: number; queue: FoeKind[]; spawnT: number; clearT: number; endT: number
+  /** Health lost to: every hit, the boss's big hits, the air of the place, abilities thrown back. */
+  took: { hits: number; big: number; air: number; mirror: number }
   atk: number; def: number; max: number; hp: number; style: Style; attr: Record<Attr, number>; title: string; mods: Mods
   rank: number; lack: number; x: number; swing: number; acts: Ability[]; charge: number[]; auto: boolean; parryLock: number
   /** Hits in a row on one foe, and which; seconds of haste after a parry; charges laid (spots); triple hits left. */
@@ -269,7 +271,7 @@ export function startRaid(m: Mine, zone = FIRST, rank = 1): Run | null {
     zone, area, endless, rank: endless ? 1 : rank, lack: lackOf(area, h.wards), wards: h.wards, streak: 0, last: 0, tempo: 0, mines: [], fury: 0, triple: 0, phase: 'drop', t: 0, wave: 0, queue: [], spawnT: 0, clearT: -1, endT: -1,
     atk: h.atk, def: h.def, max: h.hp, hp: h.hp, style: h.style, attr: h.attr, title: h.title, mods: mix,
     x: ARENA.hero, swing: 0.5, acts, charge: acts.map((_, i) => (mix.primed ? 1 : 0.5 - 0.2 * i)), auto: false, parryLock: 0,
-    shield: 0, frenzy: 0, mark: 0, turret: 0, turretT: 0,
+    shield: 0, frenzy: 0, mark: 0, turret: 0, turretT: 0, took: { hits: 0, big: 0, air: 0, mirror: 0 },
     foes: [], orbs: [], flies: [], boons: {}, offer: [], pot: { cash: 0, gems: 0, static: 0, cores: 0, items: [], trophies: ZONES.map(() => 0) }, kills: 0, parries: 0, nextId: 1, ate: 0, blows: 0, risen: false,
   }
 }
@@ -351,10 +353,23 @@ function hurt(r: Run, base: number, rnd: () => number, ev: RaidEvent[], from: nu
   let dmg = Math.max(1, Math.round(base * STYLE[r.style].taken * (1 + quirk(r, 'frail')) * (1 + HARM.hurt * r.lack) * (1 - Math.min(0.5, quirk(r, 'sturdy'))) * (30 / (30 + r.def)) * (0.9 + rnd() * 0.2)))
   const soak = Math.min(r.shield, dmg)
   r.shield -= soak; dmg -= soak
-  r.hp -= dmg
+  r.hp -= dmg; r.took.hits += dmg
   const spikes = (boon(r, 'thorns') ? 3 + Math.round(r.def / 2) * boon(r, 'thorns') : 0) + Math.round(r.def * quirk(r, 'thorns'))
   if (f && spikes) { f.hp -= spikes; f.hurt = 1 }
   ev.push({ type: 'hurt', dmg: dmg + soak, blocked: false, dodged: false, from })
+}
+/** After a fall: how close it was, and the one thing that would have helped most. */
+export function whyLost(m: Mine, r: Run): [close: string, help: string] {
+  const boss = r.foes.find((f) => f.kind === r.area.boss), t = r.took, all = Math.max(1, t.hits + t.air + t.mirror), h = hero(m)
+  const close = boss ? `${FOE[r.area.boss].name} had ${Math.max(1, Math.ceil((boss.hp / boss.max) * 100))}% health left.` : r.endless ? '' : `You fell in wave ${r.wave + 1} of ${r.area.waves.length}, before the boss.`
+  const short = r.area.harm.filter(([w, n]) => r.wards[w] < n).sort((a, b) => r.wards[a[0]] / a[1] - r.wards[b[0]] / b[1])[0]
+  if (short && r.lack > 0.15) return [close, `The place itself wore you down. Get ${WARD_NAME[short[0]].toLowerCase()} ward to ${short[1]}, you have ${Math.floor(r.wards[short[0]])}.`]
+  if (t.mirror / all > 0.25) return [close, 'Your own abilities came back at you. Hold them while its mirror is up.']
+  if (h.power < r.area.power * 0.9) return [close, `This fight wants about ${r.area.power} power, you have ${Math.round(h.power)}. Upgrade your gear or train first.`]
+  if (r.auto) return [close, 'Auto fights weaker and never parries. Try this one yourself.']
+  if (t.big / all > 0.35) return [close, 'Its big hits did most of it. Tap Parry when the ring turns white.']
+  if (r.area.harm.length || h.hp > h.def * 4) return [close, 'Defence and health would help most. Upgrade your armour.']
+  return [close, 'You are strong enough for this one. Use your abilities as soon as they light up.']
 }
 function award(r: Run, m: Mine, xp: number, ev: RaidEvent[]) {
   xp *= 1 + quirk(r, 'scholar')
@@ -413,7 +428,7 @@ export function cast(r: Run, i: number, rnd: () => number, ev: RaidEvent[], powe
   else if (a === 'cloud') list.forEach((f) => { if ((f.mirror ?? 0) > 0) thrown = true; else { f.burn += r.atk * STYLE[r.style].mult * 4 * p; f.burnT = 6; quiet(f) } to.push(f.id) })
   else if (a === 'rain') { for (let k = 0; k < 10 && list.length; k++) dmgTo(list[Math.floor(rnd() * list.length)], 0.8) }
   else if (a === 'mine') { const x = Math.min(ARENA.far, r.x + 34); r.mines.push(x); r.fury = p; ev.push({ type: 'layed', x }) }
-  if (thrown) { const d = Math.round(r.max * MIRROR.back); r.hp -= d; ev.push({ type: 'thrown', dmg: d }) }
+  if (thrown) { const d = Math.round(r.max * MIRROR.back); r.hp -= d; r.took.mirror += d; ev.push({ type: 'thrown', dmg: d }) }
   if (i === 0 && quirk(r, 'l-twin')) for (const id of to) { const f = r.foes.find((q) => q.id === id); if (f && f.hp > 0 && !thrown) { const s = strike(r, p * (a === 'cleave' ? 3 : a === 'nova' ? 2 : 1.2), rnd); hit(r, f, s.dmg, s.crit, ev) } }
   if (quirk(r, 'l-glass')) for (const f of list.slice(0, 3)) { ev.push({ type: 'arc', from: r.x, to: f.x }); const s = strike(r, 0.9, rnd); hit(r, f, s.dmg, s.crit, ev); quiet(f) }
   if (rnd() < quirk(r, 'echo')) r.charge[i] = 1
@@ -483,7 +498,7 @@ export function stepRaid(r: Run, m: Mine, dt: number, rnd: () => number, ev: Rai
   if (r.queue.length && r.spawnT <= 0) { spawn(r, r.queue.shift()!); r.spawnT = r.phase === 'boss' ? 0.5 : 1.1 }
   // the hero: regen, buffs, charging abilities
   heal(r, (0.15 * r.attr.vigour + r.max * quirk(r, 'regen')) * dt)
-  if (r.lack > 0) r.hp -= r.max * HARM.drain * r.lack * dt
+  if (r.lack > 0) { const d = r.max * HARM.drain * r.lack * dt; r.hp -= d; r.took.air += d }
   r.tempo = Math.max(0, r.tempo - dt)
   r.turret = Math.max(0, r.turret - dt); r.frenzy = Math.max(0, r.frenzy - dt); r.parryLock = Math.max(0, r.parryLock - dt)
   for (let i = 0; i < r.acts.length; i++) r.charge[i] = Math.min(1, r.charge[i] + (dt / ABILITY[r.acts[i]].cd) * (1 + 0.35 * boon(r, 'focus') + quirk(r, 'haste')) * (quirk(r, 'l-zero') && r.hp < r.max / 2 ? 2 : 1))
@@ -564,7 +579,7 @@ export function stepRaid(r: Run, m: Mine, dt: number, rnd: () => number, ev: Rai
       const helps: FoeKind[][] = f.kind === 'murmur' ? [['mote', 'mote', 'mote']] : f.kind === 'choir' ? [['tick', 'tick', 'tick', 'tick']] : f.kind === 'lattice' ? [['husk']] : f.kind === 'signal' ? [['flick', 'flick'], ['flick', 'flick', 'wisp']] : f.kind === 'conductor' ? [['cart', 'cart'], ['cart', 'cart', 'cart']] : f.kind === 'double' ? [['page', 'page', 'page']] : f.kind === 'source' ? [['page', 'page'], ['cart', 'cart'], ['husk', 'flick', 'flick']] : []
       if (f.summoned < helps.length && f.hp < f.max * (1 - (f.summoned + 1) / (helps.length + 1))) { r.queue.push(...helps[f.summoned++]); r.spawnT = 0.3; ev.push({ type: 'summon', x: f.x }) }
       if (f.wind > 0) {
-        if ((f.wind -= dt) <= 0) { if ((f.chain ?? 0) > 1) { f.chain!--; f.wind = CHAIN.wind } else { f.chain = 0; f.wind = -1; f.big = enraged ? BIG.enraged : BIG.every } const hp = r.hp; hurt(r, (r.max * BIG.share + d.atk * 2 * Math.sqrt(r.area.scale)) * (f.kind === 'conductor' ? 0.7 : 1), rnd, ev, f.x, f); ev.push({ type: 'slam', dmg: Math.round(hp - r.hp), x: f.x }); if (f.wind < 0) back(f, ev) }
+        if ((f.wind -= dt) <= 0) { if ((f.chain ?? 0) > 1) { f.chain!--; f.wind = CHAIN.wind } else { f.chain = 0; f.wind = -1; f.big = enraged ? BIG.enraged : BIG.every } const hp = r.hp, before = r.took.hits; hurt(r, (r.max * BIG.share + d.atk * 2 * Math.sqrt(r.area.scale)) * (f.kind === 'conductor' ? 0.7 : 1), rnd, ev, f.x, f); r.took.big += r.took.hits - before; ev.push({ type: 'slam', dmg: Math.round(hp - r.hp), x: f.x }); if (f.wind < 0) back(f, ev) }
         continue
       }
       if (dist <= d.range + 2 && (f.big -= dt) <= 0) { f.wind = BIG.wind; f.chain = f.kind === 'conductor' || (f.kind === 'source' && f.hp <= f.max * 0.66) ? CHAIN.hits : 1; ev.push({ type: 'wind', id: f.id }); continue }

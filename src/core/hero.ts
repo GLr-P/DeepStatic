@@ -100,6 +100,14 @@ export function wear(m: Mine, id: number): boolean {
   refit(m)
   return true
 }
+/** How much power a piece would add, put on in place of what is there. */
+export function gainOf(m: Mine, i: Item): number {
+  const s = slotOf(i), was = m.worn[s], p = hero(m).power
+  m.worn[s] = i.id; refit(m)
+  const q = hero(m).power
+  m.worn[s] = was; refit(m)
+  return Math.round(q - p)
+}
 /** For each slot, a piece from the bag that would make the hero stronger than what is on, if there is one. */
 export function strongest(m: Mine): (Item | undefined)[] {
   const was = { ...m.worn }, style = hero(m).style
